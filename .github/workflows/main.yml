@@ -17,11 +17,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Install dependencies & Build Web App
         run: |
@@ -33,7 +33,14 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications --legacy-peer-deps
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
-          npx cap init "حصن المسلم" "com.hisn.muslim.app" --web-dir=$WEB_DIR
+          rm -f capacitor.config.ts capacitor.config.js
+          cat << EOF > capacitor.config.json
+          {
+            "appId": "com.hisn.muslim.app",
+            "appName": "حصن المسلم",
+            "webDir": "$WEB_DIR"
+          }
+          EOF
           npx cap add android
           npx cap sync android
 

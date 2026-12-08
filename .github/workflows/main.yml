@@ -25,12 +25,12 @@ jobs:
 
       - name: Install dependencies & Build Web App
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Setup Capacitor & Android
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications --legacy-peer-deps
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
           npx cap init "حصن المسلم" "com.hisn.muslim.app" --web-dir=$WEB_DIR

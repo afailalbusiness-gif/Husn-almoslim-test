@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -23,82 +25,32 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies & Build Web App
+      - name: Restore Clean App.tsx & Build Web App
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/local-notifications@6 --legacy-peer-deps
-          cat << 'EOF' > inject_notif.cjs
-          const fs = require('fs');
-          let code = fs.readFileSync('src/App.tsx', 'utf8');
-          if (!code.includes('@capacitor/local-notifications')) {
-            const header = `import { Capacitor } from '@capacitor/core';\nimport { LocalNotifications } from '@capacitor/local-notifications';\n`;
-            code = header + code;
-            code = code.replace(
-              "if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';",
-              "if (Capacitor.isNativePlatform()) return 'default';\n    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';"
-            );
-            code = code.replace(
-              "const handleRequestNotificationPermission = async () => {",
-              "const handleRequestNotificationPermission = async () => {\n    if (Capacitor.isNativePlatform()) {\n      try {\n        const res = await LocalNotifications.requestPermissions();\n        setPermissionState(res.display === 'granted' ? 'granted' : 'denied');\n      } catch {}\n      return;\n    }"
-            );
-            const nativeBlock = `
-            if (Capacitor.isNativePlatform()) {
-              try {
-                const perm = await LocalNotifications.checkPermissions();
-                if (perm.display === 'granted') {
-                  await LocalNotifications.schedule({
-                    notifications: [{
-                      id: Math.floor(Math.random() * 90000) + 100,
-                      title: categoryLabel + ' · ' + targetCount,
-                      body: picked.text,
-                      schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true }
-                    }]
-                  });
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+            let code = fs.readFileSync("src/App.tsx", "utf8");
+            if (code.includes("<FavoritesView") === false) {
+              const revs = execSync("git rev-list HEAD -- src/App.tsx").toString().trim().split("\n");
+              for (const r of revs) {
+                const old = execSync(`git show ${r}:src/App.tsx`).toString();
+                if (old.includes("<FavoritesView")) {
+                  fs.writeFileSync("src/App.tsx", old);
+                  code = old;
+                  break;
                 }
-              } catch {}
-              return;
+              }
             }
-            `;
-            code = code.replace("if (\n        typeof window !== 'undefined' &&\n        'Notification' in window", nativeBlock + "\n      if (\n        typeof window !== 'undefined' &&\n        'Notification' in window");
-            const bgEffect = `
-            useEffect(() => {
-              if (!Capacitor.isNativePlatform()) return;
-              const sync = async () => {
-                try {
-                  const perm = await LocalNotifications.requestPermissions();
-                  if (perm.display !== 'granted') return;
-                  const pending = await LocalNotifications.getPending();
-                  if (pending.notifications.length > 0) await LocalNotifications.cancel({ notifications: pending.notifications });
-                  const active = reminders.filter(r => r.enabled);
-                  if (!active.length) return;
-                  const list = [];
-                  let id = 2000;
-                  const now = Date.now();
-                  for (const r of active) {
-                    const cat = r.category || 'baqiyat';
-                    const ms = getIntervalMs(r.frequency);
-                    for (let i = 1; i <= 15; i++) {
-                      const p = pickAbsoluteDhikr(cat, r.dhikrText);
-                      const c = pickRandomTargetCount();
-                      list.push({
-                        id: id++,
-                        title: t.absoluteCategories[p.category] + ' · ' + c,
-                        body: p.text,
-                        schedule: { at: new Date(now + ms * i), allowWhileIdle: true }
-                      });
-                    }
-                  }
-                  if (list.length) await LocalNotifications.schedule({ notifications: list.slice(0, 45) });
-                } catch {}
-              };
-              void sync();
-            }, [reminders, t]);
-            `;
-            code = code.replace("const morningEveningChapter = useMemo(", bgEffect + "\n  const morningEveningChapter = useMemo(");
-            fs.writeFileSync('src/App.tsx', code);
-          }
-          EOF
-          node inject_notif.cjs
+            if (!code.includes("Capacitor.isNativePlatform")) {
+              const inject = "import { Capacitor } from \"@capacitor/core\";\nimport { LocalNotifications } from \"@capacitor/local-notifications\";\n";
+              const hook = "\nif (typeof window !== \"undefined\" && Capacitor.isNativePlatform()) {\n  const orig = window.Notification;\n  window.Notification = function(title, opts) {\n    LocalNotifications.requestPermissions().then(p => {\n      if (p.display === \"granted\") {\n        LocalNotifications.schedule({ notifications: [{ id: Math.floor(Math.random()*90000)+1, title, body: (opts && opts.body) || \"\", schedule: { at: new Date(Date.now()+1000), allowWhileIdle: true } }] });\n      }\n    }).catch(() => {});\n    return orig ? new orig(title, opts) : {};\n  };\n  Object.defineProperty(window.Notification, \"permission\", { get: () => \"granted\" });\n  window.Notification.requestPermission = async () => ((await LocalNotifications.requestPermissions()).display === \"granted\" ? \"granted\" : \"denied\");\n}\n";
+              code = inject + code.replace("export default function App()", hook + "export default function App()");
+              fs.writeFileSync("src/App.tsx", code);
+            }
+          '
           npm run build
 
       - name: Setup Capacitor & Android

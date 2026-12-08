@@ -23,19 +23,46 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies & Inject Native Notifications
+      - name: Install dependencies & Build Web App
         run: |
+          npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/local-notifications@6 --legacy-peer-deps
-          node -e '
-            const fs = require("fs");
-            let code = fs.readFileSync("src/App.tsx", "utf8");
-            if (!code.includes("@capacitor/local-notifications")) {
-              code = "import { Capacitor } from \"@capacitor/core\";\nimport { LocalNotifications } from \"@capacitor/local-notifications\";\n" + code;
-              code = code.replace("new Notification(", "if(Capacitor.isNativePlatform()){LocalNotifications.requestPermissions().then(()=>LocalNotifications.schedule({notifications:[{id:Math.floor(Math.random()*90000)+1,title:`${categoryLabel} · ${t.targetLabel}: ${targetCount}`,body:picked.text,schedule:{at:new Date(Date.now()+1000),allowWhileIdle:true}}]}));} new Notification(");
-              code = code.replace("const handleRequestNotificationPermission = async () => {", "const handleRequestNotificationPermission = async () => { if(Capacitor.isNativePlatform()){await LocalNotifications.requestPermissions(); setPermissionState(\"granted\"); return;}");
-              fs.writeFileSync("src/App.tsx", code);
-            }
-          '
+          cat << 'EOF' > fix_and_inject.cjs
+          const fs = require('fs');
+          let code = fs.readFileSync('src/App.tsx', 'utf8');
+          if (!code.includes('Capacitor.isNativePlatform')) {
+            const importLine = "import { Capacitor } from '@capacitor/core';\nimport { LocalNotifications } from '@capacitor/local-notifications';\n";
+            code = importLine + code;
+            const helperFn = `
+          if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+            const origNotif = window.Notification;
+            window.Notification = function(title, options) {
+              LocalNotifications.requestPermissions().then((p) => {
+                if (p.display === 'granted') {
+                  LocalNotifications.schedule({
+                    notifications: [{
+                      id: Math.floor(Math.random() * 90000) + 1,
+                      title: title,
+                      body: (options && options.body) || '',
+                      schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }
+                    }]
+                  });
+                }
+              }).catch(() => {});
+              return origNotif ? new origNotif(title, options) : {};
+            };
+            Object.defineProperty(window.Notification, 'permission', { get: () => 'granted' });
+            window.Notification.requestPermission = async () => {
+              const res = await LocalNotifications.requestPermissions();
+              return res.display === 'granted' ? 'granted' : 'denied';
+            };
+          }
+          `;
+            code = code.replace('export default function App()', helperFn + '\nexport default function App()');
+            fs.writeFileSync('src/App.tsx', code);
+          }
+          EOF
+          node fix_and_inject.cjs
           npm run build
 
       - name: Setup Capacitor & Android

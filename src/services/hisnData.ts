@@ -1,0 +1,226 @@
+import { FALLBACK_CHAPTERS } from '../data/fallbackHisn';
+import type { Chapter, DhikrItem } from '../types/hisn';
+import { classifyChapterGroup, normalizeArabic } from '../utils/arabicText';
+
+const CACHE_KEY = 'hisn_almuslim_dataset_v1';
+const CACHE_TIME_KEY = 'hisn_almuslim_dataset_time_v1';
+const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+
+const GT_HISN_URL =
+  'https://raw.githubusercontent.com/SalehGNUTUX/GT_HISNMUSLIM/main/hisnmuslim.json';
+const RN0X_HISN_URL =
+  'https://raw.githubusercontent.com/rn0x/hisn_almuslim_json/main/hisn_almuslim.json';
+
+interface RawGtItem {
+  id: number;
+  text: string;
+  count?: number;
+  audio?: string;
+}
+
+interface RawGtChapter {
+  id: number;
+  category: string;
+  array: RawGtItem[];
+}
+
+interface RawRnChapter {
+  text?: string[];
+  footnote?: string[];
+}
+
+type RawRnDataset = Record<string, RawRnChapter>;
+
+function cleanFootnoteText(note: string): string {
+  return note
+    .replace(/^[\d٠-٩]+\s*[-–.)]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildNormalizedRnMap(rnData: RawRnDataset | null): Map<string, RawRnChapter> {
+  const map = new Map<string, RawRnChapter>();
+  if (!rnData) return map;
+  for (const [key, value] of Object.entries(rnData)) {
+    map.set(normalizeArabic(key), value);
+  }
+  return map;
+}
+
+function findBestReference(
+  itemIndex: number,
+  totalItems: number,
+  rnChapter: RawRnChapter | undefined
+): string | undefined {
+  if (!rnChapter?.footnote || rnChapter.footnote.length === 0) {
+    return undefined;
+  }
+  const notes = rnChapter.footnote.map(cleanFootnoteText).filter(Boolean);
+  if (notes.length === 0) return undefined;
+
+  if (notes.length === totalItems) {
+    return notes[itemIndex];
+  }
+
+  // Filter out short variation notes like "وإذا أمسى قال..." when matching direct hadith references
+  const hadithNotes = notes.filter(
+    (n) =>
+      n.includes('البخاري') ||
+      n.includes('مسلم') ||
+      n.includes('أبو داود') ||
+      n.includes('الترمذي') ||
+      n.includes('النسائي') ||
+      n.includes('ابن ماجه') ||
+      n.includes('أحمد') ||
+      n.includes('الحاكم') ||
+      n.includes('الطبراني') ||
+      n.includes('سورة') ||
+      n.includes('أخرجه') ||
+      n.includes('صحيح') ||
+      n.includes('متفق')
+  );
+
+  if (hadithNotes.length === totalItems) {
+    return hadithNotes[itemIndex];
+  }
+
+  if (itemIndex < notes.length) {
+    return notes[itemIndex];
+  }
+
+  return hadithNotes[itemIndex % Math.max(1, hadithNotes.length)] ?? notes[0];
+}
+
+function parseGtDataset(
+  gtChapters: RawGtChapter[],
+  rnData: RawRnDataset | null
+): Chapter[] {
+  const rnMap = buildNormalizedRnMap(rnData);
+
+  return gtChapters.map((raw) => {
+    const normTitle = normalizeArabic(raw.category);
+    const rnChapter = rnMap.get(normTitle);
+    const items: DhikrItem[] = (raw.array || []).map((entry, idx) => ({
+      id: entry.id || idx + 1,
+      text: (entry.text || '').trim(),
+      count: Math.max(1, Number(entry.count) || 1),
+      reference: findBestReference(idx, raw.array.length, rnChapter),
+      audio: entry.audio,
+    }));
+
+    return {
+      id: raw.id,
+      title: raw.category.trim(),
+      categoryGroup: classifyChapterGroup(raw.category),
+      items,
+    };
+  });
+}
+
+function parseRnOnlyDataset(rnData: RawRnDataset): Chapter[] {
+  const entries = Object.entries(rnData).filter(
+    ([title]) => title !== 'المقدمة' && title !== 'فضل الذكر'
+  );
+
+  return entries.map(([title, data], idx) => {
+    const texts = data.text || [];
+    const items: DhikrItem[] = texts.map((text, itemIdx) => ({
+      id: itemIdx + 1,
+      text: text.trim(),
+      count: inferCountFromText(text),
+      reference: findBestReference(itemIdx, texts.length, data),
+    }));
+
+    return {
+      id: idx + 1,
+      title: title.trim(),
+      categoryGroup: classifyChapterGroup(title),
+      items,
+    };
+  });
+}
+
+function inferCountFromText(text: string): number {
+  const norm = normalizeArabic(text);
+  if (norm.includes('مائه مره') || norm.includes('مئه مره')) return 100;
+  if (norm.includes('سبع مرات')) return 7;
+  if (norm.includes('اربع مرات')) return 4;
+  if (norm.includes('ثلاث مرات')) return 3;
+  if (norm.includes('عشر مرات')) return 10;
+  return 1;
+}
+
+export function getCachedChapters(): {
+  chapters: Chapter[];
+  isComplete: boolean;
+} {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Chapter[];
+      if (Array.isArray(parsed) && parsed.length >= 100) {
+        return { chapters: parsed, isComplete: true };
+      }
+    }
+  } catch {
+    // Ignore cache read error
+  }
+  return { chapters: FALLBACK_CHAPTERS, isComplete: false };
+}
+
+export async function fetchAndCacheHisnChapters(): Promise<{
+  chapters: Chapter[];
+  isComplete: boolean;
+}> {
+  try {
+    const cachedRaw = localStorage.getItem(CACHE_KEY);
+    const cachedTime = Number(localStorage.getItem(CACHE_TIME_KEY) || '0');
+    if (cachedRaw && Date.now() - cachedTime < CACHE_TTL_MS) {
+      const parsed = JSON.parse(cachedRaw) as Chapter[];
+      if (Array.isArray(parsed) && parsed.length >= 132) {
+        return { chapters: parsed, isComplete: true };
+      }
+    }
+  } catch {
+    // Proceed to fetch
+  }
+
+  try {
+    const [gtRes, rnRes] = await Promise.allSettled([
+      fetch(GT_HISN_URL),
+      fetch(RN0X_HISN_URL),
+    ]);
+
+    let rnData: RawRnDataset | null = null;
+    if (rnRes.status === 'fulfilled' && rnRes.value.ok) {
+      rnData = (await rnRes.value.json()) as RawRnDataset;
+    }
+
+    let chapters: Chapter[] | null = null;
+
+    if (gtRes.status === 'fulfilled' && gtRes.value.ok) {
+      const gtData = (await gtRes.value.json()) as RawGtChapter[];
+      if (Array.isArray(gtData) && gtData.length > 0) {
+        chapters = parseGtDataset(gtData, rnData);
+      }
+    }
+
+    if (!chapters && rnData) {
+      chapters = parseRnOnlyDataset(rnData);
+    }
+
+    if (chapters && chapters.length > 0) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(chapters));
+        localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+      } catch {
+        // Storage quota fallback
+      }
+      return { chapters, isComplete: chapters.length >= 132 };
+    }
+  } catch {
+    // Offline fallback
+  }
+
+  return getCachedChapters();
+}

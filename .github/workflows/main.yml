@@ -1,163 +1,10 @@
-package com.hisn.muslim.app;
-
-import android.app.Service;
-import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.PixelFormat;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
-import android.os.IBinder;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
-import android.widget.TextView;
-import java.util.ArrayList;
-import java.util.List;
-
-public class FloatingTasbihService extends Service {
-    private WindowManager wm;
-    private FrameLayout root;
-    private View edgeView;
-    private TextView counter;
-    private int count = 0;
-    private boolean visible = true;
-
-    @Override
-    public IBinder onBind(Intent intent) { return null; }
-
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-        float d = getResources().getDisplayMetrics().density;
-
-        WindowManager.LayoutParams edgeP = new WindowManager.LayoutParams(
-                (int) (22 * d), (int) (220 * d), type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
-                PixelFormat.TRANSLUCENT);
-        edgeP.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-        edgeView = new View(this);
-        edgeView.setBackgroundColor(Color.parseColor("#01000000"));
-        edgeView.setOnTouchListener(new View.OnTouchListener() {
-            final List<float[]> pts = new ArrayList<>();
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN) { pts.clear(); pts.add(new float[]{e.getRawX(), e.getRawY()}); return true; }
-                if (e.getAction() == MotionEvent.ACTION_MOVE) { pts.add(new float[]{e.getRawX(), e.getRawY()}); return true; }
-                if (e.getAction() == MotionEvent.ACTION_UP) {
-                    if (isCircle(pts, d)) { visible = !visible; root.setVisibility(visible ? View.VISIBLE : View.GONE); vibe(35); }
-                    pts.clear(); return true;
-                }
-                return false;
-            }
-        });
-        wm.addView(edgeView, edgeP);
-
-        final WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
-                PixelFormat.TRANSLUCENT);
-        p.gravity = Gravity.TOP | Gravity.START;
-        p.x = 60; p.y = 350;
-
-        root = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.parseColor("#E6064E3B"));
-        bg.setStroke((int) (2.5f * d), Color.parseColor("#F59E0B"));
-
-        counter = new TextView(this);
-        counter.setText("0");
-        counter.setTextColor(Color.WHITE);
-        counter.setTextSize(20);
-        counter.setTypeface(Typeface.DEFAULT_BOLD);
-        counter.setGravity(Gravity.CENTER);
-        counter.setBackground(bg);
-
-        int sz = (int) (72 * d);
-        FrameLayout.LayoutParams orbP = new FrameLayout.LayoutParams(sz, sz);
-        orbP.setMargins(0, (int) (8 * d), (int) (8 * d), 0);
-        root.addView(counter, orbP);
-
-        GradientDrawable xBg = new GradientDrawable();
-        xBg.setShape(GradientDrawable.OVAL);
-        xBg.setColor(Color.parseColor("#DC2626"));
-        xBg.setStroke((int) (1.5f * d), Color.WHITE);
-
-        TextView close = new TextView(this);
-        close.setText("×");
-        close.setTextColor(Color.WHITE);
-        close.setTextSize(14);
-        close.setTypeface(Typeface.DEFAULT_BOLD);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(xBg);
-
-        FrameLayout.LayoutParams closeP = new FrameLayout.LayoutParams((int) (24 * d), (int) (24 * d));
-        closeP.gravity = Gravity.TOP | Gravity.END;
-        root.addView(close, closeP);
-        close.setOnClickListener(v -> { visible = false; root.setVisibility(View.GONE); });
-
-        counter.setOnTouchListener(new View.OnTouchListener() {
-            int ix, iy; float tx, ty; boolean drag;
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN) { ix = p.x; iy = p.y; tx = e.getRawX(); ty = e.getRawY(); drag = false; return true; }
-                if (e.getAction() == MotionEvent.ACTION_MOVE) {
-                    int dx = (int) (e.getRawX() - tx), dy = (int) (e.getRawY() - ty);
-                    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) { drag = true; p.x = ix + dx; p.y = iy + dy; wm.updateViewLayout(root, p); }
-                    return true;
-                }
-                if (e.getAction() == MotionEvent.ACTION_UP && !drag) { count++; counter.setText(String.valueOf(count)); vibe(25); return true; }
-                return false;
-            }
-        });
-        wm.addView(root, p);
-    }
-
-    private boolean isCircle(List<float[]> pts, float d) {
-        if (pts.size() < 8) return false;
-        float minX = 9999, maxX = -9999, minY = 9999, maxY = -9999;
-        for (float[] pt : pts) {
-            if (pt[0] < minX) minX = pt[0]; if (pt[0] > maxX) maxX = pt[0];
-            if (pt[1] < minY) minY = pt[1]; if (pt[1] > maxY) maxY = pt[1];
-        }
-        float dist = (float) Math.hypot(pts.get(pts.size() - 1)[0] - pts.get(0)[0], pts.get(pts.size() - 1)[1] - pts.get(0)[1]);
-        return (maxX - minX) > 35 * d && (maxY - minY) > 35 * d && dist < 65 * d;
-    }
-
-    private void vibe(int ms) {
-        Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-        if (v != null) { if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, -1)); else v.vibrate(ms); }
-    }
-
-    @Override
-    public int onStartCommand(Intent i, int f, int id) { if (root != null) { visible = true; root.setVisibility(View.VISIBLE); } return START_STICKY; }
-
-    @Override
-    public void onDestroy() { super.onDestroy(); if (root != null) wm.removeView(root); if (edgeView != null) wm.removeView(edgeView); }
-}
-name: Build Android APK
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -165,30 +12,22 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-
-      - name: Build Web App
+      - name: Build App
         run: |
           npm install --legacy-peer-deps
-          npm install @capacitor/core@6 @capacitor/local-notifications@6 --legacy-peer-deps
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 --legacy-peer-deps
           npm run build
-
-      - name: Build Android with Tasbih Tile & Overlay
-        run: |
-          npm install @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
           printf '{"appId":"com.hisn.muslim.app","appName":"حصن المسلم","webDir":"%s"}' "$WEB_DIR" > capacitor.config.json
           npx cap add android
-
           mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
           cp android_custom/FloatingTasbihService.java android/app/src/main/java/com/hisn/muslim/app/
-
           cat << 'EOF' > android/app/src/main/res/drawable/ic_tasbih_tile.xml
           <vector xmlns:android="http://android.com" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
             <path android:fillColor="#FFFFFF" android:pathData="M12,2A1.8,1.8 0 1,0 12,5.6A1.8,1.8 0 1,0 12,2ZM7.2,3.8A1.8,1.8 0 1,0 7.2,7.4A1.8,1.8 0 1,0 7.2,3.8ZM16.8,3.8A1.8,1.8 0 1,0 16.8,7.4A1.8,1.8 0 1,0 16.8,3.8ZM4.2,8A1.8,1.8 0 1,0 4.2,11.6A1.8,1.8 0 1,0 4.2,8ZM19.8,8A1.8,1.8 0 1,0 19.8,11.6A1.8,1.8 0 1,0 19.8,8ZM4.8,13.2A1.8,1.8 0 1,0 4.8,16.8A1.8,1.8 0 1,0 4.8,13.2ZM19.2,13.2A1.8,1.8 0 1,0 19.2,16.8A1.8,1.8 0 1,0 19.2,13.2ZM8.2,17A1.8,1.8 0 1,0 8.2,20.6A1.8,1.8 0 1,0 8.2,17ZM15.8,17A1.8,1.8 0 1,0 15.8,20.6A1.8,1.8 0 1,0 15.8,17ZM11.2,18.5h1.6v4.5h-1.6z"/>
           </vector>
           EOF
-
           cat << 'EOF' > android/app/src/main/java/com/hisn/muslim/app/TasbihTileService.java
           package com.hisn.muslim.app;
           import android.app.PendingIntent;
@@ -199,16 +38,11 @@ jobs:
           import android.provider.Settings;
           import android.service.quicksettings.Tile;
           import android.service.quicksettings.TileService;
-          import androidx.annotation.RequiresApi;
-
-          @RequiresApi(api = Build.VERSION_CODES.N)
           public class TasbihTileService extends TileService {
-              @Override
               public void onStartListening() {
                   Tile t = getQsTile();
                   if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); }
               }
-              @Override
               public void onClick() {
                   if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
                       Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
@@ -221,17 +55,9 @@ jobs:
               }
           }
           EOF
-
-          node -e '
-            const fs = require("fs");
-            let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
-            const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;
-            const s = `<service android:name=".FloatingTasbihService" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
-            fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("<application", p + "<application").replace("</application>", s + "</application>"));
-          '
+          node -e 'const fs=require("fs");let x=fs.readFileSync("android/app/src/main/AndroidManifest.xml","utf8");const p=`<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;const s=`<service android:name=".FloatingTasbihService" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;fs.writeFileSync("android/app/src/main/AndroidManifest.xml",x.replace("<application",p+"<application").replace("</application>",s+"</application>"));'
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
-
       - uses: actions/upload-artifact@v4
         with:
           name: Hisn-Almuslim-APK

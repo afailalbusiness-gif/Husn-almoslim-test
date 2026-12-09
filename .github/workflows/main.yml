@@ -23,39 +23,44 @@ jobs:
           npx cap add android
           mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
           cp android_custom/FloatingTasbihService.java android/app/src/main/java/com/hisn/muslim/app/
-          cat << 'EOF' > android/app/src/main/res/drawable/ic_tasbih_tile.xml
-          <vector xmlns:android="http://android.com" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-            <path android:fillColor="#FFFFFF" android:pathData="M12,2A1.8,1.8 0 1,0 12,5.6A1.8,1.8 0 1,0 12,2ZM7.2,3.8A1.8,1.8 0 1,0 7.2,7.4A1.8,1.8 0 1,0 7.2,3.8ZM16.8,3.8A1.8,1.8 0 1,0 16.8,7.4A1.8,1.8 0 1,0 16.8,3.8ZM4.2,8A1.8,1.8 0 1,0 4.2,11.6A1.8,1.8 0 1,0 4.2,8ZM19.8,8A1.8,1.8 0 1,0 19.8,11.6A1.8,1.8 0 1,0 19.8,8ZM4.8,13.2A1.8,1.8 0 1,0 4.8,16.8A1.8,1.8 0 1,0 4.8,13.2ZM19.2,13.2A1.8,1.8 0 1,0 19.2,16.8A1.8,1.8 0 1,0 19.2,13.2ZM8.2,17A1.8,1.8 0 1,0 8.2,20.6A1.8,1.8 0 1,0 8.2,17ZM15.8,17A1.8,1.8 0 1,0 15.8,20.6A1.8,1.8 0 1,0 15.8,17ZM11.2,18.5h1.6v4.5h-1.6z"/>
-          </vector>
-          EOF
-          cat << 'EOF' > android/app/src/main/java/com/hisn/muslim/app/TasbihTileService.java
-          package com.hisn.muslim.app;
-          import android.app.PendingIntent;
-          import android.content.Intent;
-          import android.graphics.drawable.Icon;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.provider.Settings;
-          import android.service.quicksettings.Tile;
-          import android.service.quicksettings.TileService;
-          public class TasbihTileService extends TileService {
-              public void onStartListening() {
-                  Tile t = getQsTile();
-                  if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); }
-              }
-              public void onClick() {
-                  if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-                      Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE));
-                      else startActivityAndCollapse(i);
-                      return;
-                  }
-                  startService(new Intent(this, FloatingTasbihService.class));
-              }
-          }
-          EOF
-          node -e 'const fs=require("fs");let x=fs.readFileSync("android/app/src/main/AndroidManifest.xml","utf8");const p=`<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;const s=`<service android:name=".FloatingTasbihService" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;fs.writeFileSync("android/app/src/main/AndroidManifest.xml",x.replace("<application",p+"<application").replace("</application>",s+"</application>"));'
+          node -e '
+            const fs = require("fs");
+            const ns = "http" + "://https://android.com";
+            const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2A1.8,1.8 0 1,0 12,5.6A1.8,1.8 0 1,0 12,2ZM7.2,3.8A1.8,1.8 0 1,0 7.2,7.4A1.8,1.8 0 1,0 7.2,3.8ZM16.8,3.8A1.8,1.8 0 1,0 16.8,7.4A1.8,1.8 0 1,0 16.8,3.8ZM4.2,8A1.8,1.8 0 1,0 4.2,11.6A1.8,1.8 0 1,0 4.2,8ZM19.8,8A1.8,1.8 0 1,0 19.8,11.6A1.8,1.8 0 1,0 19.8,8ZM4.8,13.2A1.8,1.8 0 1,0 4.8,16.8A1.8,1.8 0 1,0 4.8,13.2ZM19.2,13.2A1.8,1.8 0 1,0 19.2,16.8A1.8,1.8 0 1,0 19.2,13.2ZM8.2,17A1.8,1.8 0 1,0 8.2,20.6A1.8,1.8 0 1,0 8.2,17ZM15.8,17A1.8,1.8 0 1,0 15.8,20.6A1.8,1.8 0 1,0 15.8,17ZM11.2,18.5h1.6v4.5h-1.6z"/></vector>`;
+            fs.writeFileSync("android/app/src/main/res/drawable/ic_tasbih_tile.xml", svg);
+
+            const tileJava = `package com.hisn.muslim.app;
+            import android.app.PendingIntent;
+            import android.content.Intent;
+            import android.graphics.drawable.Icon;
+            import android.net.Uri;
+            import android.os.Build;
+            import android.provider.Settings;
+            import android.service.quicksettings.Tile;
+            import android.service.quicksettings.TileService;
+            public class TasbihTileService extends TileService {
+                public void onStartListening() {
+                    Tile t = getQsTile();
+                    if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); }
+                }
+                public void onClick() {
+                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                        Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE));
+                        else startActivityAndCollapse(i);
+                        return;
+                    }
+                    startService(new Intent(this, FloatingTasbihService.class));
+                }
+            }`;
+            fs.writeFileSync("android/app/src/main/java/com/hisn/muslim/app/TasbihTileService.java", tileJava);
+
+            let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+            const p = "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/><uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/><uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/><uses-permission android:name=\"android.permission.SYSTEM_ALERT_WINDOW\"/><uses-permission android:name=\"android.permission.VIBRATE\"/><uses-permission android:name=\"android.permission.WAKE_LOCK\"/>";
+            const s = "<service android:name=\".FloatingTasbihService\" android:exported=\"false\"/><service android:name=\".TasbihTileService\" android:label=\"مسبحة\" android:icon=\"@drawable/ic_tasbih_tile\" android:permission=\"android.permission.BIND_QUICK_SETTINGS_TILE\" android:exported=\"true\"><intent-filter><action android:name=\"android.service.quicksettings.action.QS_TILE\"/></intent-filter></service>";
+            fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("<application", p + "<application").replace("</application>", s + "</application>"));
+          '
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4

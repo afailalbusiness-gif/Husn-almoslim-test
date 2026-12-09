@@ -168,6 +168,8 @@ export function getCachedChapters(): {
   return { chapters: FALLBACK_CHAPTERS, isComplete: false };
 }
 
+export const HISN_DATASET_URLS = [GT_HISN_URL, RN0X_HISN_URL];
+
 export async function fetchAndCacheHisnChapters(): Promise<{
   chapters: Chapter[];
   isComplete: boolean;
@@ -175,14 +177,20 @@ export async function fetchAndCacheHisnChapters(): Promise<{
   try {
     const cachedRaw = localStorage.getItem(CACHE_KEY);
     const cachedTime = Number(localStorage.getItem(CACHE_TIME_KEY) || '0');
-    if (cachedRaw && Date.now() - cachedTime < CACHE_TTL_MS) {
+    if (cachedRaw) {
       const parsed = JSON.parse(cachedRaw) as Chapter[];
-      if (Array.isArray(parsed) && parsed.length >= 132) {
+      const isFresh = Date.now() - cachedTime < CACHE_TTL_MS;
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (Array.isArray(parsed) && parsed.length >= 132 && (isFresh || isOffline)) {
         return { chapters: parsed, isComplete: true };
       }
     }
   } catch {
     // Proceed to fetch
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return getCachedChapters();
   }
 
   try {

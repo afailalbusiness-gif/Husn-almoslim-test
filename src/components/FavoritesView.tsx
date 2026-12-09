@@ -1,8 +1,9 @@
 import React from 'react';
 import { BookOpen, Heart, Trash2 } from 'lucide-react';
-import type { Chapter, DhikrItem, LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type Chapter, type DhikrItem, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
+import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { ChapterIcon } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 
@@ -92,13 +93,13 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
                   >
                     <ChapterIcon title={chapter.title} className="w-7 h-7" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
                       {String(chapter.id).padStart(2, '0')} · {chapter.items.length} {t.dhikrCountLabel}
                     </div>
                     <h3
-                      className="text-base font-semibold truncate mt-0.5"
-                      dir={language === 'ar' ? 'rtl' : 'ltr'}
+                      className="chapter-title-scaled font-semibold leading-relaxed line-clamp-2"
+                      dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {getTranslatedChapterTitle(chapter.title, language)}
@@ -129,40 +130,55 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
             </span>
           </h2>
           <div className="space-y-4">
-            {savedAdhkar.map(({ key, chapter, item }) => (
-              <article key={key} className="glass-panel rounded-3xl p-5 sm:p-7 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => onSelectChapter(chapter)}
-                    className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer hover:underline"
-                    style={{ color: 'var(--accent)' }}
+            {savedAdhkar.map(({ key, chapter, item }) => {
+              const meaning = getDhikrMeaning(item.text, language);
+              return (
+                <article key={key} className="glass-panel rounded-3xl p-5 sm:p-7 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onSelectChapter(chapter)}
+                      className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
+                        {getTranslatedChapterTitle(chapter.title, language)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavoriteDhikr(key)}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                      aria-label={t.removeFromFavorites}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p
+                    dir="rtl"
+                    lang="ar"
+                    className="font-amiri dhikr-text-scaled text-center"
+                    style={{ color: 'var(--text-primary)' }}
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span dir={language === 'ar' ? 'rtl' : 'ltr'}>
-                      {getTranslatedChapterTitle(chapter.title, language)}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavoriteDhikr(key)}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer"
-                    style={{ color: 'var(--text-muted)' }}
-                    aria-label={t.removeFromFavorites}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-                <p
-                  dir="rtl"
-                  lang="ar"
-                  className="font-amiri text-xl sm:text-2xl leading-[2.1] text-center"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {item.text}
-                </p>
-              </article>
-            ))}
+                    {item.text}
+                  </p>
+                  {meaning && (
+                    <p
+                      dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
+                      className="text-xs sm:text-sm leading-relaxed text-center opacity-90"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                        {t.meaningLabel}:{' '}
+                      </span>
+                      {meaning}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}

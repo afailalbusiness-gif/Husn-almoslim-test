@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#0d2f26" />
+      <stop offset="65%" stop-color="#071b16" />
+      <stop offset="100%" stop-color="#040f0c" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="50%" stop-color="#eab308" />
+      <stop offset="100%" stop-color="#ca8a04" />
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <circle cx="256" cy="256" r="196" fill="none" stroke="url(#emeraldGrad)" stroke-opacity="0.22" stroke-width="2.5" />
+
+  <!-- Eight-pointed Rub el Hizb -->
+  <rect x="142" y="142" width="228" height="228" rx="18" fill="rgba(16, 185, 129, 0.08)" stroke="url(#goldGrad)" stroke-width="10" />
+  <rect x="142" y="142" width="228" height="228" rx="18" transform="rotate(45 256 256)" fill="rgba(234, 179, 8, 0.06)" stroke="url(#emeraldGrad)" stroke-width="10" />
+
+  <!-- Inner Medallion -->
+  <circle cx="256" cy="256" r="88" fill="#061914" stroke="url(#goldGrad)" stroke-width="4" stroke-opacity="0.7" />
+
+  <!-- Crescent + Shining Star -->
+  <path
+    d="M276 208a52 52 0 1 0 46 76 42 42 0 1 1-46-76z"
+    fill="url(#goldGrad)"
+  />
+  <path
+    d="M294 222l5 12 12 5-12 5-5 12-5-12-12-5 12-5 5-12z"
+    fill="#fef3c7"
+  />
+</svg>

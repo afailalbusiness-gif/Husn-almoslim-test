@@ -8,7 +8,11 @@ export type ThemeId =
   | 'digital-aurora'
   | 'obsidian-titanium';
 
-export type LanguageCode = 'ar' | 'en' | 'fr';
+export type LanguageCode = 'ar' | 'en' | 'fr' | 'es' | 'tr' | 'ur' | 'id';
+
+export function isRtlLanguage(lang: LanguageCode): boolean {
+  return lang === 'ar' || lang === 'ur';
+}
 
 export type ActiveScreen = 'chapters' | 'favorites' | 'remind' | 'analytics' | 'challenge';
 
@@ -34,9 +38,18 @@ export interface Chapter {
   items: DhikrItem[];
 }
 
-export type ReminderFrequency = '15m' | '30m' | '1h' | 'daily';
+export type ReminderFrequency =
+  | 'smart-random'
+  | '10m'
+  | '15m'
+  | '30m'
+  | '1h'
+  | '3h'
+  | '5h'
+  | 'daily';
 
 export type AbsoluteDhikrCategory =
+  | 'auto'
   | 'baqiyat'
   | 'salawat'
   | 'istighfar'
@@ -52,8 +65,30 @@ export interface ReminderRule {
   dhikrText: string;
   isRandom: boolean;
   frequency: ReminderFrequency;
-  dailyTime: string; // HH:mm
+  dailyTime: string; // HH:mm (24h)
+  targetCount?: number; // 0 or undefined = smart random target
   lastTriggeredAt?: number;
+  nextSmartDelayMs?: number;
+}
+
+export interface SunnahAlertsConfig {
+  rawatib12: boolean;
+  duhaAndWitr: boolean;
+  fridayHour: boolean;
+  lastThirdNight: boolean;
+}
+
+export interface FastingReminderDays {
+  monday: boolean;
+  thursday: boolean;
+  whiteDays: boolean;
+}
+
+export interface FastingReminderConfig {
+  enabled: boolean;
+  mode: 'auto' | 'custom';
+  notifyTime: string; // HH:mm (24h)
+  days: FastingReminderDays;
 }
 
 export interface DailyTasbihLog {

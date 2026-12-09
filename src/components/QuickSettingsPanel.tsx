@@ -1,8 +1,10 @@
 import React from 'react';
-import { Check, Globe, Palette, RotateCcw, Type, X } from 'lucide-react';
+import { Check, Download, Globe, Palette, RotateCcw, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { AppSettings, LanguageCode, ThemeId } from '../types/hisn';
-import type { Translations } from '../data/i18n';
+import type { AppSettings, ThemeId } from '../types/hisn';
+import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
+import { useBodyScrollLock } from '../utils/scrollLock';
+import { usePWAInstall } from '../utils/pwaInstall';
 
 interface QuickSettingsPanelProps {
   isOpen: boolean;
@@ -31,12 +33,6 @@ const THEME_OPTIONS: {
 
 const ACCENT_SWATCHES = ['#10B981', '#0EA5E9', '#EAB308', '#D97706', '#14B8A6', '#8B5CF6'];
 
-const LANGUAGES: { code: LanguageCode; label: string }[] = [
-  { code: 'ar', label: 'العربية' },
-  { code: 'en', label: 'English' },
-  { code: 'fr', label: 'Français' },
-];
-
 export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
   isOpen,
   onClose,
@@ -44,6 +40,9 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
   onUpdateSettings,
   t,
 }) => {
+  useBodyScrollLock(isOpen);
+  const { canInstall, isIOS, promptInstall } = usePWAInstall();
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -55,7 +54,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs"
+            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs overscroll-contain"
             aria-hidden="true"
           />
 
@@ -65,18 +64,26 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed top-16 sm:top-20 inset-x-4 sm:inset-x-auto sm:end-8 z-50 sm:w-[420px] max-h-[calc(100vh-5.5rem)] overflow-y-auto glass-strong rounded-2xl p-5 sm:p-6"
+            className="fixed top-16 sm:top-20 inset-x-4 sm:inset-x-auto sm:end-8 z-50 sm:w-[420px] max-h-[calc(100vh-5.5rem)] flex flex-col overflow-hidden glass-strong rounded-2xl"
             role="dialog"
+            aria-modal="true"
             aria-label={t.settingsTitle}
           >
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {/* Sticky Modal Header */}
+            <div
+              className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 sm:px-6 py-3.5 border-b flex items-center justify-between gap-2"
+              style={{
+                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <h2 className="text-base font-semibold leading-relaxed" style={{ color: 'var(--text-primary)' }}>
                 {t.settingsTitle}
               </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                className="touch-pan-y select-none w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   color: 'var(--text-secondary)',
@@ -87,8 +94,9 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
               </button>
             </div>
 
-            <div className="space-y-6">
-              {/* 4 Luxury Digital Themes */}
+            {/* Scrollable Body */}
+            <div className="overflow-y-auto overscroll-contain flex-1 px-5 sm:px-6 pt-4 pb-8 space-y-6">
+              {/* 8 Luxury Digital Themes */}
               <div>
                 <div className="flex items-center gap-2 text-xs font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>
                   <Palette className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
@@ -102,7 +110,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => onUpdateSettings({ theme: opt.id })}
-                        className="relative flex items-center gap-3 p-3 rounded-xl border text-start transition-all duration-200 cursor-pointer"
+                        className="touch-pan-y select-none relative flex items-center gap-2 p-2.5 rounded-xl border text-start transition-all duration-200 cursor-pointer"
                         style={{
                           backgroundColor: active ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
                           borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -110,7 +118,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         }}
                       >
                         <span
-                          className="relative w-7 h-7 rounded-lg shrink-0 border flex items-center justify-center"
+                          className="relative w-6 h-6 sm:w-7 sm:h-7 rounded-lg shrink-0 border flex items-center justify-center"
                           style={{
                             background: `linear-gradient(135deg, ${opt.bg} 55%, ${opt.accent} 100%)`,
                             borderColor: 'rgba(255,255,255,0.2)',
@@ -118,7 +126,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         >
                           {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
                         </span>
-                        <span className="text-xs font-medium leading-snug truncate">
+                        <span className="text-xs font-medium leading-relaxed whitespace-normal break-words flex-1 min-w-0">
                           {t.themeNames[opt.id]}
                         </span>
                       </button>
@@ -153,7 +161,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         key={hex}
                         type="button"
                         onClick={() => onUpdateSettings({ customAccent: hex })}
-                        className={`relative w-8 h-8 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                        className={`touch-pan-y select-none relative w-8 h-8 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
                           isSelected ? 'scale-110 breathing-active' : 'hover:scale-105'
                         }`}
                         style={{
@@ -186,72 +194,128 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                 </div>
               </div>
 
-              {/* Multi-Language Switcher */}
+              {/* 7 Global Languages Switcher */}
               <div>
                 <div className="flex items-center gap-2 text-xs font-medium mb-2.5" style={{ color: 'var(--text-secondary)' }}>
                   <Globe className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                   <span>{t.languageLabel}</span>
                 </div>
                 <div
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border"
+                  className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
                   }}
                 >
-                  {LANGUAGES.map((lang) => {
+                  {SUPPORTED_LANGUAGES.map((lang) => {
                     const active = settings.language === lang.code;
                     return (
                       <button
                         key={lang.code}
                         type="button"
                         onClick={() => onUpdateSettings({ language: lang.code })}
-                        className="py-2 px-2.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap"
+                        dir={lang.dir}
+                        className="touch-pan-y select-none py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-between gap-1.5"
                         style={{
                           backgroundColor: active ? 'var(--accent)' : 'transparent',
                           color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
                       >
-                        {lang.label}
+                        <span className="truncate">{lang.nativeName}</span>
+                        <span className="text-[10px] opacity-70 shrink-0" dir="ltr">
+                          {lang.code.toUpperCase()}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Dhikr Font Size */}
-              <div>
-                <div className="flex items-center justify-between text-xs font-medium mb-2.5" style={{ color: 'var(--text-secondary)' }}>
-                  <span className="inline-flex items-center gap-2">
-                    <Type className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                    <span>{t.readingSizeLabel}</span>
-                  </span>
-                  <span className="tabular-nums" style={{ color: 'var(--accent)' }}>
-                    {['S', 'M', 'L', 'XL'][settings.fontSizeStep] ?? 'M'}
-                  </span>
+              {/* Subtle Offline PWA Install Card (only shown in supported web browsers when installable) */}
+              {(canInstall || isIOS) && (
+                <div
+                  className="rounded-2xl p-4 border space-y-2.5"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-rgb), 0.16)',
+                        borderColor: 'var(--border-luminous)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      <Smartphone className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                        {t.installAppLabel}
+                      </div>
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        {canInstall ? t.installAppDesc : t.installIOSHint}
+                      </p>
+                    </div>
+                  </div>
+                  {canInstall && (
+                    <button
+                      type="button"
+                      onClick={promptInstall}
+                      className="touch-pan-y select-none w-full py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.98]"
+                      style={{
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-contrast)',
+                      }}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{t.installAppButton}</span>
+                    </button>
+                  )}
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[0, 1, 2, 3].map((step) => {
-                    const active = settings.fontSizeStep === step;
-                    const labels = ['صغير', 'متوسط', 'كبير', 'أكبر'];
-                    const enLabels = ['Small', 'Medium', 'Large', 'XL'];
-                    const label = settings.language === 'ar' ? labels[step] : enLabels[step];
-                    return (
-                      <button
-                        key={step}
-                        type="button"
-                        onClick={() => onUpdateSettings({ fontSizeStep: step })}
-                        className="py-2 rounded-lg text-xs font-medium border transition-all cursor-pointer"
-                        style={{
-                          backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                        }}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+              )}
+
+              {/* Privacy Policy & About App (Google Play Compliance & Zero-Telemetry Guarantee) */}
+              <div
+                className="rounded-2xl p-4 border space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/pwa-192x192.png"
+                    alt=""
+                    className="w-10 h-10 rounded-xl shadow-sm object-cover border shrink-0"
+                    style={{ borderColor: 'var(--border-luminous)' }}
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                      {t.privacyAndAboutTitle}
+                    </div>
+                    <p className="text-[11px] font-mono opacity-85" style={{ color: 'var(--accent-gold)' }}>
+                      {t.appVersionLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className="rounded-xl p-3 border space-y-1.5"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold" style={{ color: 'var(--accent)' }}>
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>{t.privacyBadgeOffline}</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-start" style={{ color: 'var(--text-secondary)' }}>
+                    {t.privacyDescription}
+                  </p>
                 </div>
               </div>
             </div>

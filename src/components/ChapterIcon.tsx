@@ -128,7 +128,7 @@ export const ChapterIcon: React.FC<ChapterIconProps> = React.memo(({ title, clas
       return (
         <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
           <path d="M20.5 24C14.7 24 10 19.3 10 13.5C10 10.6 11.2 8 13.1 6.1C8.5 7 5 11 5 15.9C5 21.4 9.5 25.9 15 25.9C19.3 25.9 22.9 23.2 24.3 19.4C23.2 22.1 22 24 20.5 24Z" fill={primary} fillOpacity="0.28" stroke={primary} strokeWidth="1.75" strokeLinejoin="round" />
-          <path d="M23 7L23.8 9.2L26 10L23.8 10.8L23 13L22.2 10.8L20 10L22.2 9.2L23 7Z" fill={secondary} stroke={secondary} strokeWidth="1.2" strokeLinejoin="round" />
+          <circle cx="22.5" cy="9.5" r="2" fill={secondary} fillOpacity="0.65" stroke={secondary} strokeWidth="1.2" />
           <circle cx="17.5" cy="7.5" r="1.1" fill={secondary} />
         </svg>
       );
@@ -263,8 +263,9 @@ export const ChapterIcon: React.FC<ChapterIconProps> = React.memo(({ title, clas
     case 'coin':
       return (
         <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <circle cx="16" cy="16" r="10" fill={secondary} fillOpacity="0.25" stroke={secondary} strokeWidth="1.75" />
-          <path d="M16 10.5V21.5M12.5 14H19.5M12.5 18H19.5" stroke={primary} strokeWidth="1.75" strokeLinecap="round" />
+          <circle cx="16" cy="16" r="10" fill={secondary} fillOpacity="0.22" stroke={secondary} strokeWidth="1.75" />
+          <circle cx="16" cy="16" r="6.5" stroke={primary} strokeWidth="1.35" strokeDasharray="3 2.5" />
+          <path d="M18 18.8C15.8 18.8 14 17 14 14.8C14 13.9 14.3 13.1 14.8 12.4C13.1 12.8 11.8 14.3 11.8 16.2C11.8 18.4 13.6 20.2 15.8 20.2C17.2 20.2 18.5 19.4 19.2 18.2C18.8 18.6 18.4 18.8 18 18.8Z" fill={primary} fillOpacity="0.4" stroke={primary} strokeWidth="1.4" strokeLinejoin="round" />
         </svg>
       );
     case 'kaaba':
@@ -302,7 +303,7 @@ export const ChapterIcon: React.FC<ChapterIconProps> = React.memo(({ title, clas
     default:
       return (
         <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <path d="M16 5L17.6 8.2L21 9.5L17.6 10.8L16 14L14.4 10.8L11 9.5L14.4 8.2L16 5Z" fill={secondary} fillOpacity="0.4" stroke={secondary} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M18.2 11.6C15.9 11.6 14.1 9.8 14.1 7.5C14.1 6.5 14.5 5.6 15.1 4.9C13.1 5.3 11.6 7 11.6 9.1C11.6 11.5 13.6 13.5 16 13.5C17.7 13.5 19.2 12.6 19.9 11.2C19.3 11.5 18.8 11.6 18.2 11.6Z" fill={secondary} fillOpacity="0.45" stroke={secondary} strokeWidth="1.4" strokeLinejoin="round" />
           <path d="M7 18.5C7 22.8 10.5 26 15 26H17C21.5 26 25 22.8 25 18.5V15.5C25 14.4 24.1 13.5 23 13.5C21.9 13.5 21 14.4 21 15.5V19.5H11V15.5C11 14.4 10.1 13.5 9 13.5C7.9 13.5 7 14.4 7 15.5V18.5Z" fill={primary} fillOpacity="0.22" stroke={primary} strokeWidth="1.75" strokeLinejoin="round" />
         </svg>
       );

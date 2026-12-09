@@ -9,9 +9,10 @@ import {
   Copy,
   RotateCcw,
 } from 'lucide-react';
-import type { Chapter, DailyProgressMap, LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type Chapter, type DailyProgressMap, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
+import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { ChapterIcon } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 
@@ -35,13 +36,6 @@ interface ChapterReaderProps {
   onToggleAutoAdvance: () => void;
 }
 
-const FONT_SIZE_CLASSES = [
-  'text-lg sm:text-xl leading-[1.8]',
-  'text-xl sm:text-2xl leading-[1.9]',
-  'text-2xl sm:text-[28px] leading-[2.0]',
-  'text-[26px] sm:text-[32px] leading-[2.1]',
-];
-
 export const ChapterReader: React.FC<ChapterReaderProps> = ({
   t,
   language,
@@ -63,9 +57,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 }) => {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [burstIds, setBurstIds] = useState<Record<number, number>>({});
+  const [flashIds, setFlashIds] = useState<Record<number, number>>({});
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
-  const isRtl = language === 'ar';
+  const isRtl = isRtlLanguage(language);
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
   const PrevIcon = isRtl ? ChevronRight : ChevronLeft;
   const NextIcon = isRtl ? ChevronLeft : ChevronRight;
@@ -92,6 +87,19 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     }
 
     setBurstIds((prev) => ({ ...prev, [dhikrId]: Date.now() }));
+    if (isJustCompleted) {
+      const token = Date.now();
+      setFlashIds((prev) => ({ ...prev, [dhikrId]: token }));
+      window.setTimeout(() => {
+        setFlashIds((prev) => {
+          if (prev[dhikrId] !== token) return prev;
+          const next = { ...prev };
+          delete next[dhikrId];
+          return next;
+        });
+      }, 750);
+    }
+
     onTapDhikr(chapter.id, dhikrId, targetCount);
 
     if (isJustCompleted && autoAdvance) {
@@ -119,29 +127,27 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     }
   };
 
-  const fontClass = FONT_SIZE_CLASSES[fontSizeStep] ?? FONT_SIZE_CLASSES[1];
-
   return (
-    <div className="min-h-[calc(100dvh-130px)] flex flex-col justify-between gap-3">
+    <div className="min-h-[calc(100dvh-195px)] flex flex-col justify-between gap-3 pb-2">
       {/* Compact Two-Line Header */}
-      <div className="glass-panel rounded-2xl px-3 py-2 space-y-2 shrink-0">
+      <div className="glass-panel rounded-2xl px-2.5 sm:px-3 py-2 space-y-2 shrink-0">
         {/* Line 1: Back button + compact micro controls */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 h-8 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
-            <BackIcon className="w-3.5 h-3.5" />
+            <BackIcon className="w-3.5 h-3.5 shrink-0" />
             <span>{t.backToChapters}</span>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Font size */}
             <div
               className="inline-flex items-center rounded-lg border h-8 px-1"
@@ -154,9 +160,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 type="button"
                 disabled={fontSizeStep <= 0}
                 onClick={() => onChangeFontSize(Math.max(0, fontSizeStep - 1))}
-                className="px-1.5 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="px-1 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
-                title="تصغير الخط"
+                title={t.fontSmallerTitle}
               >
                 أ↓
               </button>
@@ -167,9 +173,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 type="button"
                 disabled={fontSizeStep >= 3}
                 onClick={() => onChangeFontSize(Math.min(3, fontSizeStep + 1))}
-                className="px-1.5 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="px-1 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
-                title="تكبير الخط"
+                title={t.fontLargerTitle}
               >
                 أ↑
               </button>
@@ -180,7 +186,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               type="button"
               onClick={onToggleAutoAdvance}
               title={t.autoAdvanceLabel}
-              className="h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="h-8 px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: autoAdvance ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
                 borderColor: autoAdvance ? 'var(--accent)' : 'var(--border-subtle)',
@@ -195,7 +201,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <button
               type="button"
               onClick={() => onResetChapter(chapter.id)}
-              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer shrink-0"
               style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               title={t.resetChapter}
             >
@@ -206,7 +212,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <button
               type="button"
               onClick={() => onToggleFavoriteChapter(chapter.id)}
-              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer shrink-0"
               style={{
                 backgroundColor: isChapterFavorite ? 'rgba(var(--accent-gold-rgb), 0.15)' : 'var(--bg-surface)',
                 borderColor: isChapterFavorite ? 'var(--accent-gold)' : 'var(--border-subtle)',
@@ -236,7 +242,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               </span>
             </div>
             <h1
-              className="text-sm sm:text-base font-bold leading-snug truncate"
+              className="chapter-title-scaled font-bold leading-relaxed line-clamp-2"
               dir={isRtl ? 'rtl' : 'ltr'}
               style={{ color: 'var(--text-primary)' }}
             >
@@ -255,10 +261,13 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           const remaining = Math.max(0, item.count - currentCount);
           const pct = Math.min(100, (currentCount / item.count) * 100);
           const isFavDhikr = favoriteDhikrKeys.includes(key);
+          const meaning = getDhikrMeaning(item.text, language);
 
           const btnRadius = 32;
           const btnCirc = 2 * Math.PI * btnRadius;
           const btnOffset = btnCirc - (pct / 100) * btnCirc;
+
+          const flashToken = flashIds[item.id];
 
           return (
             <article
@@ -266,11 +275,20 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               ref={(el) => {
                 cardRefs.current[item.id] = el as HTMLDivElement | null;
               }}
-              className="glass-panel rounded-2xl p-4 sm:p-5 transition-all duration-300"
+              className={`glass-panel relative overflow-hidden rounded-2xl p-4 sm:p-5 transition-all duration-300 ${
+                flashToken ? 'dhikr-lightning-card' : ''
+              }`}
               style={{
-                borderColor: isCompleted ? 'rgba(var(--accent-rgb), 0.45)' : 'var(--border-subtle)',
+                borderColor: isCompleted ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-subtle)',
+                boxShadow:
+                  isCompleted && !flashToken
+                    ? 'var(--shadow-deep), 0 0 16px -4px rgba(var(--accent-rgb), 0.25)'
+                    : undefined,
               }}
             >
+              {flashToken && (
+                <div key={flashToken} className="dhikr-lightning-beam" aria-hidden="true" />
+              )}
               {/* Card Top Strip */}
               <div className="flex items-center justify-between gap-3 mb-2">
                 <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
@@ -311,21 +329,35 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 </div>
               </div>
 
-              {/* Dhikr Text */}
+              {/* Vocalized Arabic Dhikr Text */}
               <div
                 dir="rtl"
                 lang="ar"
-                className={`font-amiri text-center max-w-4xl mx-auto select-text ${fontClass}`}
+                className="font-amiri text-center max-w-4xl mx-auto select-text dhikr-text-scaled"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {item.text}
               </div>
 
+              {/* Translated Meaning (displayed cleanly beneath Arabic dhikr when language !== 'ar') */}
+              {meaning && (
+                <p
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  className="mt-2.5 text-xs sm:text-sm leading-relaxed text-center max-w-3xl mx-auto opacity-90"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                    {t.meaningLabel}:{' '}
+                  </span>
+                  {meaning}
+                </p>
+              )}
+
               {/* Reference */}
               {item.reference && (
                 <p
                   dir="rtl"
-                  className="mt-3 pt-2.5 border-t text-[11px] sm:text-xs text-center max-w-3xl mx-auto leading-relaxed"
+                  className="mt-3 pt-2.5 border-t dhikr-ref-scaled text-center max-w-3xl mx-auto"
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
                 >
                   <span style={{ color: 'var(--accent-gold)' }}>{t.sourceReference}: </span>

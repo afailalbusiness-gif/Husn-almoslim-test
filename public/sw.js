@@ -1,13 +1,150 @@
-/* Service Worker for Hisn al-Muslim Interactive Tasbih Notifications */
+/* Service Worker for Hisn al-Muslim — Full Offline PWA + Interactive Tasbih Notifications */
 
 const CHANNEL_NAME = 'hisn_tasbih_channel';
+const SHELL_CACHE = 'hisn-shell-v2';
+const ASSETS_CACHE = 'hisn-assets-v2';
+const FONTS_CACHE = 'hisn-fonts-v1';
+const DATA_CACHE = 'hisn-data-v2';
+const ACTIVE_CACHES = [SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE, DATA_CACHE];
+
+const PRECACHE_URLS = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png',
+];
+
+async function safeCacheUrl(cache, url) {
+  try {
+    const req = new Request(url, { mode: url.startsWith(self.location.origin) ? 'same-origin' : 'cors' });
+    const res = await fetch(req);
+    if (res && (res.ok || res.type === 'opaque')) {
+      await cache.put(req, res);
+    }
+  } catch {
+    // Skip failed optional asset during precache
+  }
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => Promise.allSettled(PRECACHE_URLS.map((u) => safeCacheUrl(cache, u))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => !ACTIVE_CACHES.includes(k)).map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (event) => {
+  const payload = event.data;
+  if (!payload || payload.type !== 'WARM_CACHE' || !Array.isArray(payload.urls)) return;
+
+  event.waitUntil(
+    (async () => {
+      const shellCache = await caches.open(SHELL_CACHE);
+      const assetsCache = await caches.open(ASSETS_CACHE);
+      const fontsCache = await caches.open(FONTS_CACHE);
+      const dataCache = await caches.open(DATA_CACHE);
+
+      await Promise.allSettled(
+        payload.urls.map((rawUrl) => {
+          if (typeof rawUrl !== 'string' || !rawUrl.startsWith('http')) return Promise.resolve();
+          if (rawUrl.includes('fonts.googleapis.com') || rawUrl.includes('fonts.gstatic.com')) {
+            return safeCacheUrl(fontsCache, rawUrl);
+          }
+          if (rawUrl.includes('raw.githubusercontent.com')) {
+            return safeCacheUrl(dataCache, rawUrl);
+          }
+          if (rawUrl.includes('/assets/') || /\.(js|css|svg|png|woff2)(\?.*)?$/i.test(rawUrl)) {
+            return safeCacheUrl(assetsCache, rawUrl);
+          }
+          return safeCacheUrl(shellCache, rawUrl);
+        })
+      );
+    })()
+  );
+});
+
+async function networkFirst(request, cacheName, fallbackUrls = []) {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    for (const fallbackUrl of fallbackUrls) {
+      const fallback = await caches.match(fallbackUrl);
+      if (fallback) return fallback;
+    }
+    return new Response('', { status: 503, statusText: 'Offline' });
+  }
+}
+
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (response && (response.ok || response.type === 'opaque')) {
+      cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    return new Response('', { status: 504, statusText: 'Offline Asset Unavailable' });
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Navigation requests (SPA App Shell)
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, SHELL_CACHE, ['/index.html', '/']));
+    return;
+  }
+
+  // Google Fonts stylesheets & font files
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(cacheFirst(request, FONTS_CACHE));
+    return;
+  }
+
+  // Hisn al-Muslim dataset on GitHub
+  if (url.hostname === 'raw.githubusercontent.com') {
+    event.respondWith(networkFirst(request, DATA_CACHE));
+    return;
+  }
+
+  // Same-origin compiled assets, icons, manifests
+  if (url.origin === self.location.origin) {
+    event.respondWith(cacheFirst(request, ASSETS_CACHE));
+  }
 });
 
 function broadcastTasbihEvent(payload) {

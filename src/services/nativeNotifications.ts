@@ -1,0 +1,560 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  LocalNotifications,
+  type ActionPerformed,
+  type LocalNotificationSchema,
+} from '@capacitor/local-notifications';
+import type {
+  AbsoluteDhikrCategory,
+  LanguageCode,
+  ReminderFrequency,
+  ReminderRule,
+  SunnahAlertsConfig,
+} from '../types/hisn';
+import { pickAbsoluteDhikr, pickRandomTargetCount } from '../data/absoluteAdhkar';
+import { getDhikrMeaning } from '../data/dhikrMeanings';
+import { getUpcomingSunnahScheduleEvents } from '../utils/solarTime';
+import { getUpcomingFastingEvents } from './fastingService';
+import type { FastingReminderConfig } from '../types/hisn';
+
+export const NATIVE_POPUP_CHANNEL_ID = 'hisn_popup_channel';
+export const NATIVE_ACTION_TYPE_ID = 'HISN_TASBIH_ACTIONS';
+export const NATIVE_TASBIH_ACTION_ID = 'tasbih_plus_one';
+
+const MAX_PRE_SCHEDULED_COUNT = 32;
+const SCHEDULE_ID_OFFSET = 10000;
+const SUNNAH_SCHEDULE_OFFSET = 20000;
+const MAX_SUNNAH_PRE_SCHEDULED = 20;
+const FASTING_SCHEDULE_OFFSET = 30000;
+const MAX_FASTING_PRE_SCHEDULED = 14;
+
+export interface NativeNotificationPayload {
+  alertId: string;
+  categoryLabel: string;
+  dhikrText: string;
+  meaning?: string;
+  reference?: string;
+  targetCount: number;
+  currentCount: number;
+}
+
+export function isNativePlatform(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeNotificationPermission(): Promise<NotificationPermission> {
+  if (!isNativePlatform()) {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.requestPermission();
+    }
+    return 'denied';
+  }
+
+  try {
+    const status = await LocalNotifications.requestPermissions();
+    if (status.display === 'granted') return 'granted';
+    if (status.display === 'denied') return 'denied';
+    return 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export async function checkNativeNotificationPermission(): Promise<NotificationPermission> {
+  if (!isNativePlatform()) {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.permission;
+    }
+    return 'denied';
+  }
+
+  try {
+    const status = await LocalNotifications.checkPermissions();
+    if (status.display === 'granted') return 'granted';
+    if (status.display === 'denied') return 'denied';
+    return 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export async function registerNativeTasbihAction(tapPlusOneTitle = 'سبّح الآن +1'): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: NATIVE_ACTION_TYPE_ID,
+          actions: [
+            {
+              id: NATIVE_TASBIH_ACTION_ID,
+              title: tapPlusOneTitle,
+              foreground: false,
+            },
+          ],
+        },
+      ],
+    });
+  } catch {
+    // Ignore if platform rejects action registration
+  }
+}
+
+export async function initNativeNotifications(
+  tapPlusOneTitle = 'سبّح الآن +1'
+): Promise<NotificationPermission> {
+  if (!isNativePlatform()) {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.permission;
+    }
+    return 'default';
+  }
+
+  let perm: NotificationPermission = 'default';
+  try {
+    const status = await LocalNotifications.checkPermissions();
+    if (status.display === 'granted') {
+      perm = 'granted';
+    } else {
+      const requested = await LocalNotifications.requestPermissions();
+      perm =
+        requested.display === 'granted'
+          ? 'granted'
+          : requested.display === 'denied'
+            ? 'denied'
+            : 'default';
+    }
+  } catch {
+    // Continue creating channel & action types
+  }
+
+  try {
+    await LocalNotifications.createChannel({
+      id: NATIVE_POPUP_CHANNEL_ID,
+      name: 'تنبيهات ذَكِّرني والسنن العائمة',
+      description: 'إشعارات الأذكار والسنن الرواتب وأوقات الإجابة أعلى الشاشة',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: '#10b981',
+    });
+  } catch {
+    // Channel may not be supported on iOS/web
+  }
+
+  await registerNativeTasbihAction(tapPlusOneTitle);
+
+  return perm;
+}
+
+function getFrequencyIntervalMs(freq: ReminderFrequency): number {
+  if (freq === 'smart-random') {
+    return (25 + Math.floor(Math.random() * 61)) * 60 * 1000;
+  }
+  if (freq === '10m') return 10 * 60 * 1000;
+  if (freq === '15m') return 15 * 60 * 1000;
+  if (freq === '30m') return 30 * 60 * 1000;
+  if (freq === '1h') return 60 * 60 * 1000;
+  if (freq === '3h') return 3 * 60 * 60 * 1000;
+  if (freq === '5h') return 5 * 60 * 60 * 1000;
+  return 24 * 60 * 60 * 1000;
+}
+
+function getInitialFireTimestamp(rule: ReminderRule, nowMs: number): number {
+  if (rule.frequency === 'daily') {
+    const [hhRaw, mmRaw] = (rule.dailyTime || '09:00').split(':');
+    const hh = Number(hhRaw) || 9;
+    const mm = Number(mmRaw) || 0;
+    const candidate = new Date(nowMs);
+    candidate.setHours(hh, mm, 0, 0);
+    if (candidate.getTime() <= nowMs + 5000) {
+      candidate.setDate(candidate.getDate() + 1);
+    }
+    return candidate.getTime();
+  }
+  return nowMs + getFrequencyIntervalMs(rule.frequency);
+}
+
+export async function cancelAllScheduledNativeReminders(): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications && pending.notifications.length > 0) {
+      await LocalNotifications.cancel({ notifications: pending.notifications });
+    }
+  } catch {
+    try {
+      await LocalNotifications.cancelAll();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export async function scheduleNativeReminders(
+  reminders: ReminderRule[],
+  categoryLabels: Record<AbsoluteDhikrCategory, string>,
+  targetLabel: string,
+  timesLabel: string,
+  language: LanguageCode = 'ar',
+  sunnahAlerts?: SunnahAlertsConfig,
+  coords?: { lat: number; lng: number } | null,
+  fastingConfig?: FastingReminderConfig
+): Promise<void> {
+  if (!isNativePlatform()) return;
+
+  await cancelAllScheduledNativeReminders();
+
+  const notifications: LocalNotificationSchema[] = [];
+  const activeRules = reminders.filter((r) => r.enabled);
+  const now = new Date();
+  const nowMs = now.getTime();
+
+  if (activeRules.length > 0) {
+    const cursors = activeRules.map((rule) => ({
+      rule,
+      nextAt: getInitialFireTimestamp(rule, nowMs),
+      intervalMs: getFrequencyIntervalMs(rule.frequency),
+    }));
+
+    for (let i = 0; i < MAX_PRE_SCHEDULED_COUNT; i++) {
+      cursors.sort((a, b) => a.nextAt - b.nextAt);
+      const chosenCursor = cursors[0];
+      const fireAtMs = chosenCursor.nextAt;
+      chosenCursor.nextAt +=
+        chosenCursor.rule.frequency === 'smart-random'
+          ? getFrequencyIntervalMs('smart-random')
+          : chosenCursor.intervalMs;
+
+      const category: AbsoluteDhikrCategory = chosenCursor.rule.category || 'baqiyat';
+      const picked = pickAbsoluteDhikr(category, chosenCursor.rule.dhikrText, language);
+      const targetCount =
+        chosenCursor.rule.targetCount && chosenCursor.rule.targetCount > 0
+          ? chosenCursor.rule.targetCount
+          : pickRandomTargetCount();
+      const categoryLabel = categoryLabels[picked.category] || categoryLabels.baqiyat;
+      const notifId = SCHEDULE_ID_OFFSET + i;
+      const alertId = `native-${notifId}-${fireAtMs}`;
+
+      const extra: NativeNotificationPayload = {
+        alertId,
+        categoryLabel,
+        dhikrText: picked.text,
+        meaning: picked.meaning,
+        reference: picked.reference,
+        targetCount,
+        currentCount: 0,
+      };
+
+      const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
+
+      notifications.push({
+        id: notifId,
+        title: `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`,
+        body: bodyText,
+        largeBody: picked.reference ? `${bodyText}\n(${picked.reference})` : bodyText,
+        channelId: NATIVE_POPUP_CHANNEL_ID,
+        actionTypeId: NATIVE_ACTION_TYPE_ID,
+        foreground: true,
+        autoCancel: true,
+        schedule: {
+          at: new Date(fireAtMs),
+          allowWhileIdle: true,
+        },
+        extra,
+      });
+    }
+  }
+
+  if (sunnahAlerts) {
+    const sunnahEvents = getUpcomingSunnahScheduleEvents(
+      now,
+      coords,
+      sunnahAlerts,
+      language,
+      3
+    ).slice(0, MAX_SUNNAH_PRE_SCHEDULED);
+
+    sunnahEvents.forEach((ev, idx) => {
+      const notifId = SUNNAH_SCHEDULE_OFFSET + idx;
+      const meaning = getDhikrMeaning(ev.dhikrArabic, language) ?? undefined;
+      const extra: NativeNotificationPayload = {
+        alertId: `sunnah-${ev.idKey}`,
+        categoryLabel: ev.title,
+        dhikrText: ev.dhikrArabic,
+        meaning,
+        reference: ev.body,
+        targetCount: 3,
+        currentCount: 0,
+      };
+
+      notifications.push({
+        id: notifId,
+        title: ev.title,
+        body: ev.body,
+        largeBody: `${ev.body}\n\n${ev.dhikrArabic}${meaning ? `\n${meaning}` : ''}`,
+        channelId: NATIVE_POPUP_CHANNEL_ID,
+        actionTypeId: NATIVE_ACTION_TYPE_ID,
+        foreground: true,
+        autoCancel: true,
+        schedule: {
+          at: ev.at,
+          allowWhileIdle: true,
+        },
+        extra,
+      });
+    });
+  }
+
+  if (fastingConfig?.enabled) {
+    const fastingEvents = getUpcomingFastingEvents(
+      now,
+      fastingConfig,
+      language,
+      14
+    ).slice(0, MAX_FASTING_PRE_SCHEDULED);
+
+    fastingEvents.forEach((ev, idx) => {
+      const notifId = FASTING_SCHEDULE_OFFSET + idx;
+      const extra: NativeNotificationPayload = {
+        alertId: `fasting-${ev.idKey}`,
+        categoryLabel: ev.title,
+        dhikrText: ev.dhikrArabic,
+        reference: ev.body,
+        targetCount: 1,
+        currentCount: 0,
+      };
+
+      notifications.push({
+        id: notifId,
+        title: ev.title,
+        body: ev.body,
+        largeBody: `${ev.body}\n\n${ev.dhikrArabic}`,
+        channelId: NATIVE_POPUP_CHANNEL_ID,
+        foreground: true,
+        autoCancel: true,
+        schedule: {
+          at: ev.at,
+          allowWhileIdle: true,
+        },
+        extra,
+      });
+    });
+  }
+
+  if (notifications.length === 0) return;
+
+  try {
+    await LocalNotifications.schedule({ notifications });
+  } catch {
+    try {
+      await LocalNotifications.schedule({
+        notifications: notifications.map((n) => ({
+          ...n,
+          isExactNotification: false,
+        })),
+      });
+    } catch {
+      // Ignore scheduling errors gracefully
+    }
+  }
+}
+
+export async function fireImmediateNativePopup(
+  payload: NativeNotificationPayload,
+  title: string
+): Promise<boolean> {
+  if (!isNativePlatform()) return false;
+
+  const immediateId = Math.floor(1000 + (Date.now() % 8000));
+  const bodyText = payload.meaning
+    ? `${payload.dhikrText}\n${payload.meaning}`
+    : payload.dhikrText;
+  const notification: LocalNotificationSchema = {
+    id: immediateId,
+    title,
+    body: bodyText,
+    largeBody: payload.reference
+      ? `${bodyText}\n(${payload.reference})`
+      : bodyText,
+    channelId: NATIVE_POPUP_CHANNEL_ID,
+    actionTypeId: NATIVE_ACTION_TYPE_ID,
+    foreground: true,
+    autoCancel: true,
+    schedule: {
+      at: new Date(Date.now() + 180),
+      allowWhileIdle: true,
+    },
+    extra: payload,
+  };
+
+  try {
+    await LocalNotifications.schedule({ notifications: [notification] });
+    return true;
+  } catch {
+    try {
+      await LocalNotifications.schedule({
+        notifications: [{ ...notification, isExactNotification: false }],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export async function updateNativeTasbihProgress(
+  notificationId: number,
+  payload: NativeNotificationPayload,
+  nextCount: number,
+  isCompleted: boolean,
+  completedMessage: string,
+  targetLabel: string,
+  timesLabel: string
+): Promise<void> {
+  if (!isNativePlatform()) return;
+
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: notificationId }] });
+  } catch {
+    // Ignore
+  }
+
+  const updatedPayload: NativeNotificationPayload = {
+    ...payload,
+    currentCount: nextCount,
+  };
+
+  const bodyText = payload.meaning
+    ? `${payload.dhikrText}\n${payload.meaning}`
+    : payload.dhikrText;
+
+  try {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: notificationId,
+          title: isCompleted
+            ? `${completedMessage} (${nextCount} / ${payload.targetCount})`
+            : `${payload.categoryLabel} · ${nextCount} / ${payload.targetCount}`,
+          body: bodyText,
+          largeBody: `${bodyText}\n(${targetLabel}: ${nextCount} / ${payload.targetCount} ${timesLabel})`,
+          channelId: NATIVE_POPUP_CHANNEL_ID,
+          actionTypeId: isCompleted ? undefined : NATIVE_ACTION_TYPE_ID,
+          foreground: true,
+          autoCancel: true,
+          schedule: {
+            at: new Date(Date.now() + 80),
+            allowWhileIdle: true,
+          },
+          extra: updatedPayload,
+        },
+      ],
+    });
+  } catch {
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: notificationId,
+            title: isCompleted
+              ? `${completedMessage} (${nextCount} / ${payload.targetCount})`
+              : `${payload.categoryLabel} · ${nextCount} / ${payload.targetCount}`,
+            body: bodyText,
+            channelId: NATIVE_POPUP_CHANNEL_ID,
+            actionTypeId: isCompleted ? undefined : NATIVE_ACTION_TYPE_ID,
+            foreground: true,
+            autoCancel: true,
+            isExactNotification: false,
+            schedule: {
+              at: new Date(Date.now() + 80),
+              allowWhileIdle: true,
+            },
+            extra: updatedPayload,
+          },
+        ],
+      });
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function attachNativeActionListener(callbacks: {
+  onTasbihAction: (payload: NativeNotificationPayload, notificationId: number) => void;
+  onNotificationTap: (payload: NativeNotificationPayload) => void;
+  onNotificationReceived?: (payload: NativeNotificationPayload) => void;
+}): () => void {
+  if (!isNativePlatform()) {
+    return () => {};
+  }
+
+  let removed = false;
+  let actionHandleRef: { remove: () => Promise<void> } | null = null;
+  let receivedHandleRef: { remove: () => Promise<void> } | null = null;
+
+  const extractPayload = (notification?: LocalNotificationSchema): NativeNotificationPayload => {
+    const rawExtra = (notification?.extra || {}) as Partial<NativeNotificationPayload>;
+    return {
+      alertId: rawExtra.alertId || String(notification?.id || Date.now()),
+      categoryLabel: rawExtra.categoryLabel || notification?.title || 'ذَكِّرني',
+      dhikrText: rawExtra.dhikrText || notification?.body || '',
+      meaning: rawExtra.meaning,
+      reference: rawExtra.reference,
+      targetCount: Number(rawExtra.targetCount) || 10,
+      currentCount: Number(rawExtra.currentCount) || 0,
+    };
+  };
+
+  LocalNotifications.addListener(
+    'localNotificationActionPerformed',
+    (event: ActionPerformed) => {
+      const payload = extractPayload(event.notification);
+      if (event.actionId === NATIVE_TASBIH_ACTION_ID) {
+        callbacks.onTasbihAction(payload, event.notification.id);
+      } else {
+        callbacks.onNotificationTap(payload);
+      }
+    }
+  )
+    .then((handle) => {
+      if (removed) {
+        void handle.remove();
+      } else {
+        actionHandleRef = handle;
+      }
+    })
+    .catch(() => {
+      // Ignore listener setup failure on unsupported runtimes
+    });
+
+  if (callbacks.onNotificationReceived) {
+    LocalNotifications.addListener(
+      'localNotificationReceived',
+      (notification: LocalNotificationSchema) => {
+        callbacks.onNotificationReceived?.(extractPayload(notification));
+      }
+    )
+      .then((handle) => {
+        if (removed) {
+          void handle.remove();
+        } else {
+          receivedHandleRef = handle;
+        }
+      })
+      .catch(() => {
+        // Ignore
+      });
+  }
+
+  return () => {
+    removed = true;
+    if (actionHandleRef) void actionHandleRef.remove();
+    if (receivedHandleRef) void receivedHandleRef.remove();
+  };
+}

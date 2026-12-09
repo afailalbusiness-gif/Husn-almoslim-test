@@ -1,14 +1,42 @@
 import React, { useState } from 'react';
-import { Award, Bell, BellRing, Clock, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowDownToLine,
+  Award,
+  Bell,
+  BellPlus,
+  BellRing,
+  CalendarClock,
+  Check,
+  Clock,
+  Crown,
+  Maximize2,
+  MoonStar,
+  RefreshCw,
+  Repeat,
+  ShieldCheck,
+  Shuffle,
+  Smartphone,
+  Sparkles,
+  Sun,
+  Trash2,
+  Waves,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type {
   AbsoluteDhikrCategory,
   DailyTasbihLog,
+  FastingReminderConfig,
   PopupAnimationOption,
   PopupStyleOption,
   ReminderFrequency,
   ReminderRule,
+  SunnahAlertsConfig,
 } from '../types/hisn';
 import type { Translations } from '../data/i18n';
+import { isNativePlatform } from '../services/nativeNotifications';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface RemindMeViewProps {
   t: Translations;
@@ -23,6 +51,13 @@ interface RemindMeViewProps {
   onToggleReminder: (id: string) => void;
   onDeleteReminder: (id: string) => void;
   onTestPopup: (category?: AbsoluteDhikrCategory) => void;
+  sunnahAlerts: SunnahAlertsConfig;
+  onToggleSunnahAlert: (key: keyof SunnahAlertsConfig) => void;
+  floatingTasbihEnabled: boolean;
+  onToggleFloatingTasbih: () => void;
+  fastingConfig: FastingReminderConfig;
+  onUpdateFastingConfig: (partial: Partial<FastingReminderConfig>) => void;
+  onTestFastingAlert: () => void;
 }
 
 const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
@@ -34,20 +69,93 @@ const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
   'custom',
 ];
 
-const POPUP_STYLES: { id: PopupStyleOption; labelKey: string }[] = [
-  { id: 'dynamic-island', labelKey: 'dynamic-island' },
-  { id: 'glass-card', labelKey: 'glass-card' },
-  { id: 'side-ribbon', labelKey: 'side-ribbon' },
-  { id: 'islamic-frame', labelKey: 'islamic-frame' },
-  { id: 'floating-bubble', labelKey: 'floating-bubble' },
+const POPUP_STYLES: PopupStyleOption[] = [
+  'dynamic-island',
+  'glass-card',
+  'islamic-frame',
+  'side-ribbon',
+  'floating-bubble',
 ];
 
-const POPUP_ANIMATIONS: { id: PopupAnimationOption; labelKey: string }[] = [
-  { id: 'slide-top', labelKey: 'slide-top' },
-  { id: 'glow-fade', labelKey: 'glow-fade' },
-  { id: 'elastic-bounce', labelKey: 'elastic-bounce' },
-  { id: 'center-expand', labelKey: 'center-expand' },
+const POPUP_ANIMATIONS: PopupAnimationOption[] = [
+  'slide-top',
+  'glow-fade',
+  'elastic-bounce',
+  'center-expand',
 ];
+
+const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean }> = ({
+  styleId,
+  active,
+}) => {
+  const stroke = active ? 'var(--accent)' : 'var(--text-secondary)';
+  const gold = 'var(--accent-gold)';
+
+  if (styleId === 'dynamic-island') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <rect x="8" y="6" width="28" height="9" rx="4.5" fill="#070b12" stroke={stroke} strokeWidth="1.2" />
+        <circle cx="13" cy="10.5" r="2" fill="var(--accent)" />
+        <line x1="18" y1="10.5" x2="31" y2="10.5" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (styleId === 'glass-card') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <rect x="6" y="5" width="32" height="15" rx="4" fill="rgba(var(--accent-rgb), 0.16)" stroke={stroke} strokeWidth="1.2" />
+        <line x1="11" y1="10.5" x2="33" y2="10.5" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="15" y1="15" x2="29" y2="15" stroke={gold} strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (styleId === 'islamic-frame') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-gold-rgb), 0.07)" stroke={gold} strokeOpacity="0.35" />
+        <rect x="6" y="5" width="32" height="16" rx="4" fill="rgba(var(--accent-gold-rgb), 0.14)" stroke={gold} strokeWidth="1.3" />
+        <rect x="8.5" y="7.5" width="27" height="11" rx="2.5" fill="none" stroke={gold} strokeOpacity="0.55" strokeWidth="0.7" />
+        <rect x="19" y="10" width="6" height="6" transform="rotate(45 22 13)" fill="none" stroke={gold} strokeWidth="1" />
+      </svg>
+    );
+  }
+
+  if (styleId === 'side-ribbon') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <rect x="4" y="8" width="25" height="14" rx="3.5" fill="rgba(var(--accent-rgb), 0.18)" stroke={stroke} strokeWidth="1.2" />
+        <circle cx="23.5" cy="15" r="3.6" fill="var(--accent)" />
+        <line x1="7.5" y1="13" x2="17" y2="13" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="7.5" y1="17" x2="15" y2="17" stroke={stroke} strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+      <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+      <circle cx="32" cy="20" r="6.5" fill="rgba(var(--accent-rgb), 0.22)" stroke={stroke} strokeWidth="1.3" />
+      <circle cx="32" cy="20" r="4.5" fill="none" stroke={gold} strokeWidth="1" strokeDasharray="18 6" />
+      <polygon points="32,17 34.8,20 32,23 29.2,20" fill={stroke} />
+    </svg>
+  );
+};
+
+const AnimationMiniIcon: React.FC<{ animId: PopupAnimationOption; active: boolean }> = ({
+  animId,
+  active,
+}) => {
+  const color = active ? 'var(--accent-gold)' : 'var(--text-secondary)';
+  if (animId === 'slide-top') return <ArrowDownToLine className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'glow-fade') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'elastic-bounce') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
+  return <Maximize2 className="w-4 h-4 shrink-0" style={{ color }} />;
+};
 
 export const RemindMeView: React.FC<RemindMeViewProps> = ({
   t,
@@ -62,26 +170,81 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   onToggleReminder,
   onDeleteReminder,
   onTestPopup,
+  sunnahAlerts,
+  onToggleSunnahAlert,
+  floatingTasbihEnabled,
+  onToggleFloatingTasbih,
+  fastingConfig,
+  onUpdateFastingConfig,
+  onTestFastingAlert,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<AbsoluteDhikrCategory>('baqiyat');
+  const [selectedCategory, setSelectedCategory] = useState<AbsoluteDhikrCategory>('auto');
   const [customText, setCustomText] = useState('');
-  const [frequency, setFrequency] = useState<ReminderFrequency>('1h');
-  const [dailyTime, setDailyTime] = useState('06:30');
+  const [frequency, setFrequency] = useState<ReminderFrequency>('smart-random');
+  const [dailyTime, setDailyTime] = useState('05:00');
+  const [targetCountChoice, setTargetCountChoice] = useState<number>(0);
 
-  const frequencyOptions: { id: ReminderFrequency; label: string }[] = [
+  const isNative = isNativePlatform();
+  const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+  useBodyScrollLock(isAdding);
+
+  const intervalOptions: { id: ReminderFrequency; label: string }[] = [
+    { id: '10m', label: t.freq10m },
     { id: '15m', label: t.freq15m },
     { id: '30m', label: t.freq30m },
     { id: '1h', label: t.freq1h },
-    { id: 'daily', label: t.freqDaily },
+    { id: '3h', label: t.freq3h },
+    { id: '5h', label: t.freq5h },
   ];
 
+  const minuteSteps = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+  const hourOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const tasbihCountChoices = [0, 3, 7, 10, 33, 100];
+
+  const timePresets = [
+    { id: 'fajr', label: t.presetFajr, time: '05:00' },
+    { id: 'duha', label: t.presetDuha, time: '09:00' },
+    { id: 'asr', label: t.presetAsr, time: '15:30' },
+    { id: 'maghrib', label: t.presetMaghrib, time: '18:15' },
+    { id: 'sleep', label: t.presetSleep, time: '22:30' },
+  ];
+
+  const parse24hTime = (hhmm: string) => {
+    const [hStr, mStr] = (hhmm || '05:00').split(':');
+    const h24 = Number.isFinite(Number(hStr)) ? Number(hStr) : 5;
+    const mRaw = Number.isFinite(Number(mStr)) ? Number(mStr) : 0;
+    const period: 'am' | 'pm' = h24 >= 12 ? 'pm' : 'am';
+    const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const snappedMin = (Math.round(mRaw / 5) * 5) % 60;
+    const minute = String(snappedMin).padStart(2, '0');
+    return { hour12, minute, period };
+  };
+
+  const updateDigitalTime = (hour12: number, minute: string, period: 'am' | 'pm') => {
+    let h24 = hour12 % 12;
+    if (period === 'pm') h24 += 12;
+    setDailyTime(`${String(h24).padStart(2, '0')}:${minute}`);
+  };
+
+  const formatDisplayTime = (hhmm: string) => {
+    const { hour12, minute, period } = parse24hTime(hhmm);
+    const periodLabel = period === 'am' ? t.amLabel : t.pmLabel;
+    return `${String(hour12).padStart(2, '0')}:${minute} ${periodLabel}`;
+  };
+
   const getFrequencyLabel = (rule: ReminderRule) => {
+    if (rule.frequency === 'smart-random') return t.freqSmartRandom;
+    if (rule.frequency === '10m') return t.freq10m;
     if (rule.frequency === '15m') return t.freq15m;
     if (rule.frequency === '30m') return t.freq30m;
     if (rule.frequency === '1h') return t.freq1h;
-    return `${t.freqDaily} · ${rule.dailyTime}`;
+    if (rule.frequency === '3h') return t.freq3h;
+    if (rule.frequency === '5h') return t.freq5h;
+    return `${t.freqDaily} · ${formatDisplayTime(rule.dailyTime)}`;
   };
+
+  const { hour12, minute, period } = parse24hTime(dailyTime);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,11 +259,13 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       isRandom: selectedCategory !== 'custom',
       frequency,
       dailyTime,
+      targetCount: targetCountChoice > 0 ? targetCountChoice : undefined,
     });
 
     setCustomText('');
-    setSelectedCategory('baqiyat');
-    setFrequency('1h');
+    setSelectedCategory('auto');
+    setFrequency('smart-random');
+    setTargetCountChoice(0);
     setIsAdding(false);
   };
 
@@ -151,7 +316,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       </section>
 
       {/* Pop-up Customization Studio */}
-      <section className="glass-panel rounded-3xl p-6 sm:p-7 space-y-6">
+      <section className="glass-panel rounded-3xl p-5 sm:p-7 space-y-6">
         <div>
           <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
             {t.popupStudioTitle}
@@ -161,27 +326,48 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           </p>
         </div>
 
-        {/* 1. Pop-up Visual Styles */}
-        <div className="space-y-2.5">
+        {/* 1. Five Ultra-Modern Pop-up Templates */}
+        <div className="space-y-3">
           <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
             {t.popupStyleLabel}
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {POPUP_STYLES.map((st) => {
-              const active = popupStyle === st.id;
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {POPUP_STYLES.map((styleId) => {
+              const active = popupStyle === styleId;
               return (
                 <button
-                  key={st.id}
+                  key={styleId}
                   type="button"
-                  onClick={() => onUpdatePopupSettings(st.id, popupAnimation)}
-                  className="p-3.5 rounded-2xl border text-xs font-medium text-start cursor-pointer transition-all"
+                  onClick={() => onUpdatePopupSettings(styleId, popupAnimation)}
+                  className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
                   style={{
                     backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
                     borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                    color: active ? 'var(--accent)' : 'var(--text-primary)',
+                    color: 'var(--text-primary)',
                   }}
                 >
-                  {t.popupStyles[st.id]}
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <PopupStyleMiniIcon styleId={styleId} active={active} />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div
+                        className="text-xs sm:text-sm font-bold leading-snug"
+                        style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                      >
+                        {t.popupStyles[styleId]}
+                      </div>
+                      <p className="text-[11px] leading-snug opacity-80" style={{ color: 'var(--text-secondary)' }}>
+                        {t.popupStyleDescs[styleId]}
+                      </p>
+                    </div>
+                  </div>
+                  {active && (
+                    <span
+                      className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -189,26 +375,37 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </div>
 
         {/* 2. Entrance & Exit Animations */}
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
             {t.popupAnimationStyleLabel}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {POPUP_ANIMATIONS.map((an) => {
-              const active = popupAnimation === an.id;
+            {POPUP_ANIMATIONS.map((animId) => {
+              const active = popupAnimation === animId;
               return (
                 <button
-                  key={an.id}
+                  key={animId}
                   type="button"
-                  onClick={() => onUpdatePopupSettings(popupStyle, an.id)}
-                  className="p-3.5 rounded-2xl border text-xs font-medium text-start cursor-pointer transition-all"
+                  onClick={() => onUpdatePopupSettings(popupStyle, animId)}
+                  className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold text-start cursor-pointer transition-all active:scale-[0.98]"
                   style={{
                     backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'var(--bg-surface)',
                     borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
                     color: active ? 'var(--accent-gold)' : 'var(--text-primary)',
                   }}
                 >
-                  {t.popupAnimations[an.id]}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <AnimationMiniIcon animId={animId} active={active} />
+                    <span className="leading-snug">{t.popupAnimations[animId]}</span>
+                  </span>
+                  {active && (
+                    <span
+                      className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-contrast)' }}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -262,249 +459,1041 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </div>
       </section>
 
-      {/* Browser Notifications Permission Row */}
-      <section className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <Bell className="w-5 h-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-          <div>
-            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t.browserAlertsTitle}
+      {/* Floating Independent Tasbih Orb Card */}
+      <section
+        className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
+        style={{
+          borderColor: floatingTasbihEnabled ? 'var(--border-luminous)' : 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-start gap-3.5 min-w-0">
+          <span
+            className="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0"
+            style={{
+              backgroundColor: floatingTasbihEnabled
+                ? 'rgba(var(--accent-rgb), 0.16)'
+                : 'rgba(var(--accent-gold-rgb), 0.1)',
+              borderColor: floatingTasbihEnabled
+                ? 'var(--border-luminous)'
+                : 'rgba(var(--accent-gold-rgb), 0.25)',
+              color: floatingTasbihEnabled ? 'var(--accent)' : 'var(--accent-gold)',
+            }}
+          >
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
+              <circle
+                cx="12"
+                cy="12"
+                r="8"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeDasharray="2.3 2.5"
+              />
+              <circle cx="12" cy="12" r="2.8" fill="var(--accent-gold)" />
+            </svg>
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <h2 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.floatingTasbihTitle}
             </h2>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              {permissionState === 'granted'
-                ? t.browserAlertsGranted
-                : permissionState === 'denied'
-                  ? t.browserAlertsDenied
-                  : t.browserAlertsPrompt}
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.floatingTasbihSubtitle}
             </p>
           </div>
         </div>
 
-        {permissionState !== 'granted' && permissionState !== 'unsupported' && (
-          <button
-            type="button"
-            onClick={onRequestPermission}
-            className="px-4 py-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            style={{
-              backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-              borderColor: 'var(--accent)',
-              color: 'var(--accent)',
-            }}
-          >
-            {t.enableAlertsButton}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onToggleFloatingTasbih}
+          aria-pressed={floatingTasbihEnabled}
+          className="touch-pan-y select-none px-4 py-2.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-all active:scale-[0.98]"
+          style={{
+            background: floatingTasbihEnabled
+              ? 'rgba(var(--accent-rgb), 0.16)'
+              : 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+            borderColor: floatingTasbihEnabled ? 'var(--accent)' : 'transparent',
+            color: floatingTasbihEnabled ? 'var(--accent)' : 'var(--accent-contrast)',
+          }}
+        >
+          {floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}
+        </button>
       </section>
 
-      {/* Scheduled Reminders Header + Add Button */}
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-          {t.activeRemindersTitle}
-        </h2>
-        {!isAdding && (
-          <button
-            type="button"
-            onClick={() => setIsAdding(true)}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-transform active:scale-[0.98]"
+      {/* Sunnah & Golden Windows Alerts Card */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+        <div className="flex items-start gap-3.5">
+          <span
+            className="w-11 h-11 rounded-2xl flex items-center justify-center border shrink-0"
             style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--accent-contrast)',
+              backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
+              color: 'var(--accent-gold)',
             }}
           >
-            <Sparkles className="w-4 h-4" />
-            <span>{t.addReminderButton}</span>
-          </button>
-        )}
-      </div>
-
-      {/* Add New Reminder Form */}
-      {isAdding && (
-        <form onSubmit={handleSave} className="glass-strong rounded-3xl p-5 sm:p-6 space-y-5">
-          {/* Curated Absolute Dhikr Categories */}
-          <div className="space-y-2.5">
-            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              {t.dhikrCategoryLabel}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {CATEGORY_LIST.map((cat) => {
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className="p-3 rounded-2xl border text-xs sm:text-sm font-medium text-start cursor-pointer transition-all"
-                    style={{
-                      backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                      borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                      color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {t.absoluteCategories[cat]}
-                  </button>
-                );
-              })}
-            </div>
+            <Crown className="w-5 h-5" />
+          </span>
+          <div className="space-y-1 min-w-0">
+            <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.sunnahAlertsTitle}
+            </h2>
+            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.sunnahAlertsSubtitle}
+            </p>
           </div>
+        </div>
 
-          {selectedCategory === 'custom' && (
-            <textarea
-              rows={3}
-              value={customText}
-              onChange={(e) => setCustomText(e.target.value)}
-              placeholder={t.reminderCustomPlaceholder}
-              dir="rtl"
-              className="w-full rounded-2xl border p-4 text-base font-amiri focus:outline-none focus:ring-2"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-              required
-            />
-          )}
-
-          {/* Frequency Selector */}
-          <div className="space-y-2.5">
-            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              {t.reminderFrequencyLabel}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {frequencyOptions.map((opt) => {
-                const active = frequency === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFrequency(opt.id)}
-                    className="py-2.5 px-3 rounded-xl border text-xs font-medium cursor-pointer transition-all"
-                    style={{
-                      backgroundColor: active ? 'var(--accent)' : 'var(--bg-surface)',
-                      borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                      color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+        <div className="space-y-3">
+          {/* Rawatib 12 */}
+          <div
+            className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+            style={{ borderColor: sunnahAlerts.rawatib12 ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
+          >
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <Sparkles className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {t.sunnahRawatib12Title}
+                </div>
+                <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {t.sunnahRawatib12Desc}
+                </p>
+              </div>
             </div>
-          </div>
-
-          {frequency === 'daily' && (
-            <div className="flex items-center gap-3">
-              <label
-                htmlFor="daily-time-input"
-                className="text-xs font-medium"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {t.dailyTimeLabel}:
-              </label>
-              <input
-                id="daily-time-input"
-                type="time"
-                value={dailyTime}
-                onChange={(e) => setDailyTime(e.target.value)}
-                className="px-3 py-2 rounded-xl border text-sm tabular-nums"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => setIsAdding(false)}
-              className="px-4 py-2.5 rounded-xl text-xs font-medium border cursor-pointer"
+              role="switch"
+              aria-checked={sunnahAlerts.rawatib12}
+              aria-label={t.sunnahRawatib12Title}
+              onClick={() => onToggleSunnahAlert('rawatib12')}
+              className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
+                backgroundColor: sunnahAlerts.rawatib12 ? 'var(--accent)' : 'var(--border-subtle)',
               }}
             >
-              {t.cancelLabel}
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              {t.saveReminder}
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                  sunnahAlerts.rawatib12 ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
+                }`}
+              />
             </button>
           </div>
-        </form>
-      )}
 
-      {/* Existing Reminder Rules List */}
-      <div className="space-y-3">
-        {reminders.map((rule) => (
+          {/* Duha & Witr */}
           <div
-            key={rule.id}
-            className="glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4"
+            className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+            style={{ borderColor: sunnahAlerts.duhaAndWitr ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
           >
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2 text-xs tabular-nums" style={{ color: 'var(--accent-gold)' }}>
-                <Clock className="w-3.5 h-3.5" />
-                <span>{getFrequencyLabel(rule)}</span>
-                <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
-                  ·
-                </span>
-                <span style={{ color: 'var(--accent)' }}>
-                  {t.absoluteCategories[rule.category || 'baqiyat']}
-                </span>
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <Sun className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {t.sunnahDuhaWitrTitle}
+                </div>
+                <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {t.sunnahDuhaWitrDesc}
+                </p>
               </div>
-              <p
-                dir="rtl"
-                className={`text-sm sm:text-base font-medium leading-relaxed ${
-                  rule.dhikrText ? 'font-amiri text-lg sm:text-xl' : ''
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sunnahAlerts.duhaAndWitr}
+              aria-label={t.sunnahDuhaWitrTitle}
+              onClick={() => onToggleSunnahAlert('duhaAndWitr')}
+              className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0"
+              style={{
+                backgroundColor: sunnahAlerts.duhaAndWitr ? 'var(--accent)' : 'var(--border-subtle)',
+              }}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                  sunnahAlerts.duhaAndWitr ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
                 }`}
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {rule.category === 'custom' && rule.dhikrText
-                  ? rule.dhikrText
-                  : t.absoluteCategories[rule.category || 'baqiyat']}
-              </p>
+              />
+            </button>
+          </div>
+
+          {/* Golden Windows Group */}
+          <div className="pt-1 space-y-2.5">
+            <div className="text-xs font-semibold px-1" style={{ color: 'var(--accent-gold)' }}>
+              {t.sunnahGoldenWindowsGroup}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Friday Last Hour */}
+            <div
+              className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+              style={{
+                borderColor: sunnahAlerts.fridayHour ? 'rgba(var(--accent-gold-rgb), 0.4)' : 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <Sparkles className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {t.sunnahFridayHourTitle}
+                  </div>
+                  <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {t.sunnahFridayHourDesc}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={rule.enabled}
-                onClick={() => onToggleReminder(rule.id)}
-                className="relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1"
+                aria-checked={sunnahAlerts.fridayHour}
+                aria-label={t.sunnahFridayHourTitle}
+                onClick={() => onToggleSunnahAlert('fridayHour')}
+                className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0"
                 style={{
-                  backgroundColor: rule.enabled ? 'var(--accent)' : 'var(--border-subtle)',
+                  backgroundColor: sunnahAlerts.fridayHour ? 'var(--accent-gold)' : 'var(--border-subtle)',
                 }}
               >
                 <span
                   className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                    rule.enabled
-                      ? 'ltr:translate-x-5 rtl:-translate-x-5'
-                      : 'translate-x-0'
+                    sunnahAlerts.fridayHour ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>
+            </div>
 
+            {/* Last Third of Night */}
+            <div
+              className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+              style={{
+                borderColor: sunnahAlerts.lastThirdNight ? 'var(--border-luminous)' : 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {t.sunnahLastThirdTitle}
+                  </div>
+                  <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {t.sunnahLastThirdDesc}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => onDeleteReminder(rule.id)}
-                className="w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={t.deleteLabel}
+                role="switch"
+                aria-checked={sunnahAlerts.lastThirdNight}
+                aria-label={t.sunnahLastThirdTitle}
+                onClick={() => onToggleSunnahAlert('lastThirdNight')}
+                className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0"
+                style={{
+                  backgroundColor: sunnahAlerts.lastThirdNight ? 'var(--accent)' : 'var(--border-subtle)',
+                }}
               >
-                <Trash2 className="w-4 h-4" />
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                    sunnahAlerts.lastThirdNight ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
+                  }`}
+                />
               </button>
             </div>
           </div>
-        ))}
+        </div>
+      </section>
+
+      {/* Voluntary Fasting Reminder (Mon & Thu & White Days) Card */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <span
+              className="w-11 h-11 rounded-2xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor: fastingConfig.enabled
+                  ? 'rgba(var(--accent-rgb), 0.16)'
+                  : 'rgba(var(--accent-gold-rgb), 0.12)',
+                borderColor: fastingConfig.enabled
+                  ? 'var(--border-luminous)'
+                  : 'rgba(var(--accent-gold-rgb), 0.28)',
+                color: fastingConfig.enabled ? 'var(--accent)' : 'var(--accent-gold)',
+              }}
+            >
+              <MoonStar className="w-5 h-5" />
+            </span>
+            <div className="space-y-1 min-w-0">
+              <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                {t.fastingReminderTitle}
+              </h2>
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {t.fastingReminderSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Toggle Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={fastingConfig.enabled}
+            aria-label={t.fastingReminderTitle}
+            onClick={() => onUpdateFastingConfig({ enabled: !fastingConfig.enabled })}
+            className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0"
+            style={{
+              backgroundColor: fastingConfig.enabled ? 'var(--accent)' : 'var(--border-subtle)',
+            }}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                fastingConfig.enabled ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        {fastingConfig.enabled && (
+          <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
+            {/* Mode Switch: Auto vs Custom */}
+            <div className="space-y-2">
+              <div
+                className="grid grid-cols-2 gap-2 p-1 rounded-2xl border"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onUpdateFastingConfig({ mode: 'auto' })}
+                  className="touch-pan-y select-none py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  style={{
+                    backgroundColor: fastingConfig.mode === 'auto' ? 'var(--accent)' : 'transparent',
+                    color: fastingConfig.mode === 'auto' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t.fastingModeAuto}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateFastingConfig({ mode: 'custom' })}
+                  className="touch-pan-y select-none py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  style={{
+                    backgroundColor: fastingConfig.mode === 'custom' ? 'var(--accent)' : 'transparent',
+                    color: fastingConfig.mode === 'custom' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{t.fastingModeCustom}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Custom Mode Details */}
+            {fastingConfig.mode === 'custom' && (
+              <div className="space-y-3 p-3.5 rounded-2xl border bg-black/10" style={{ borderColor: 'var(--border-subtle)' }}>
+                {/* Time selector */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-[var(--border-subtle)]">
+                  <span className="text-xs font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                    <Clock className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
+                    {t.fastingNotifyTimeLabel}
+                  </span>
+                  <input
+                    type="time"
+                    value={fastingConfig.notifyTime}
+                    onChange={(e) => onUpdateFastingConfig({ notifyTime: e.target.value })}
+                    className="touch-pan-y select-none px-3 py-1.5 rounded-xl border text-xs font-mono font-bold text-center"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-luminous)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                {/* Day Toggles */}
+                <div className="space-y-2">
+                  {[
+                    { key: 'monday', label: t.fastingDayMonday },
+                    { key: 'thursday', label: t.fastingDayThursday },
+                    { key: 'whiteDays', label: t.fastingDayWhiteDays },
+                  ].map(({ key, label }) => {
+                    const active = fastingConfig.days[key as keyof typeof fastingConfig.days];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          onUpdateFastingConfig({
+                            days: { ...fastingConfig.days, [key]: !active },
+                          })
+                        }
+                        className="touch-pan-y select-none w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: active ? 'rgba(var(--accent-rgb), 0.12)' : 'var(--bg-surface)',
+                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        <span>{label}</span>
+                        <span
+                          className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: active ? 'var(--accent)' : 'transparent',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: 'var(--accent-contrast)',
+                          }}
+                        >
+                          {active && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Test Fasting Alert Button */}
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={onTestFastingAlert}
+                className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+                style={{
+                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
+                  borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                  color: 'var(--accent-gold)',
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t.fastingTestNotificationBtn}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Browser Notifications Permission Row (hidden automatically inside Capacitor Android & preview iframe) */}
+      {!isNative && !isInIframe && (
+        <section className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Bell className="w-5 h-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+            <div>
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {t.browserAlertsTitle}
+              </h2>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {permissionState === 'granted'
+                  ? t.browserAlertsGranted
+                  : permissionState === 'denied'
+                    ? t.browserAlertsDenied
+                    : t.browserAlertsPrompt}
+              </p>
+            </div>
+          </div>
+
+          {permissionState !== 'granted' && permissionState !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={onRequestPermission}
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              style={{
+                backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                borderColor: 'var(--accent)',
+                color: 'var(--accent)',
+              }}
+            >
+              {t.enableAlertsButton}
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Native Android Notification Guidance Card (shown ONLY inside Capacitor APK) */}
+      {isNative && (
+        <section
+          className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
+          style={{
+            borderColor:
+              permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.35)',
+          }}
+        >
+          <div className="flex items-start gap-3.5">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor:
+                  permissionState === 'granted'
+                    ? 'rgba(var(--accent-rgb), 0.14)'
+                    : 'rgba(var(--accent-gold-rgb), 0.14)',
+                borderColor:
+                  permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.3)',
+                color: permissionState === 'granted' ? 'var(--accent)' : 'var(--accent-gold)',
+              }}
+            >
+              <Smartphone className="w-5 h-5" />
+            </span>
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {t.nativeAlertsGuideTitle}
+              </h2>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {permissionState === 'granted' ? t.nativeAlertsGuideReady : t.nativeAlertsGuideDesc}
+              </p>
+            </div>
+          </div>
+
+          {permissionState !== 'granted' && (
+            <button
+              type="button"
+              onClick={onRequestPermission}
+              className="touch-pan-y select-none px-4 py-2.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
+              style={{
+                background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                borderColor: 'transparent',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              {t.nativeEnableAlertsButton}
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Scheduled Reminders Header + Prominent Add Reminder CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+            {t.activeRemindersTitle}
+          </h2>
+          <span
+            className="text-xs font-semibold tabular-nums"
+            style={{ color: 'var(--text-muted)' }}
+            dir="ltr"
+          >
+            ({reminders.length})
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsAdding(true)}
+          className="px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-transform active:scale-[0.98]"
+          style={{
+            background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+            color: 'var(--accent-contrast)',
+            boxShadow: '0 10px 26px -8px rgba(var(--accent-rgb), 0.5)',
+          }}
+        >
+          <BellPlus className="w-4 h-4" />
+          <span>{t.addReminderButton}</span>
+        </button>
+      </div>
+
+      {/* Add New Reminder Modal (Bottom Sheet on mobile / Centered Card on desktop) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isAdding && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setIsAdding(false)}
+                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label={t.addReminderButton}
+              >
+                <motion.form
+                  initial={{ opacity: 0, y: 32, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 24, scale: 0.98 }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  onSubmit={handleSave}
+                  className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden glass-strong rounded-t-3xl sm:rounded-3xl border"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Sticky Modal Header */}
+                  <div
+                    className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 sm:px-6 pt-3 pb-3.5 border-b"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="sm:hidden w-10 h-1 rounded-full mx-auto opacity-30 bg-current mb-2.5" aria-hidden="true" />
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                            borderColor: 'var(--border-luminous)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          <BellPlus className="w-4 h-4" />
+                        </span>
+                        <h3 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                          {t.addReminderButton}
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsAdding(false)}
+                        className="touch-pan-y select-none w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-secondary)',
+                        }}
+                        aria-label={t.cancelLabel}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Form Body */}
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 sm:px-6 pt-4 pb-8 space-y-5">
+                    {/* 1. Curated Absolute Dhikr Categories */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>
+                        {t.dhikrCategoryLabel}
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {/* Featured First Option: Auto (All Mixed) */}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategory('auto')}
+                          className="touch-pan-y select-none col-span-2 sm:col-span-3 flex items-center justify-between gap-2.5 p-3 rounded-xl border text-xs sm:text-sm font-bold leading-relaxed text-start cursor-pointer transition-all"
+                          style={{
+                            backgroundColor:
+                              selectedCategory === 'auto' ? 'rgba(var(--accent-rgb), 0.18)' : 'var(--bg-surface)',
+                            borderColor:
+                              selectedCategory === 'auto' ? 'var(--accent)' : 'var(--border-subtle)',
+                            color:
+                              selectedCategory === 'auto' ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <RefreshCw className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                            <span className="leading-relaxed">{t.absoluteCategories.auto}</span>
+                          </span>
+                          {selectedCategory === 'auto' && (
+                            <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                          )}
+                        </button>
+
+                        {CATEGORY_LIST.map((cat) => {
+                          const active = selectedCategory === cat;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setSelectedCategory(cat)}
+                              className="touch-pan-y select-none p-2.5 rounded-xl border text-xs font-semibold leading-relaxed text-start cursor-pointer transition-all"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                color: active ? 'var(--accent)' : 'var(--text-primary)',
+                              }}
+                            >
+                              {t.absoluteCategories[cat]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {selectedCategory === 'custom' && (
+                      <textarea
+                        rows={3}
+                        value={customText}
+                        onChange={(e) => setCustomText(e.target.value)}
+                        placeholder={t.reminderCustomPlaceholder}
+                        dir="rtl"
+                        className="w-full rounded-2xl border p-3.5 text-base font-amiri leading-relaxed focus:outline-none focus:ring-2"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                        required
+                      />
+                    )}
+
+                    {/* 2. Tasbih Target Count Selector */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>
+                        {t.tasbihCountSelectorLabel}
+                      </label>
+                      <div className="grid grid-cols-6 gap-1.5">
+                        {tasbihCountChoices.map((cnt) => {
+                          const active = targetCountChoice === cnt;
+                          return (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => setTargetCountChoice(cnt)}
+                              className="touch-pan-y select-none py-2 px-1 rounded-xl border text-xs font-bold leading-relaxed cursor-pointer transition-all tabular-nums"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.18)' : 'var(--bg-surface)',
+                                borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                              }}
+                              dir={cnt === 0 ? undefined : 'ltr'}
+                            >
+                              {cnt === 0 ? t.tasbihCountAuto : cnt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 3. Simplified & Expanded Frequency Selector */}
+                    <div className="space-y-2.5">
+                      <label className="block text-xs font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>
+                        {t.reminderFrequencyLabel}
+                      </label>
+
+                      {/* Featured Smart Auto (Random) Option */}
+                      <button
+                        type="button"
+                        onClick={() => setFrequency('smart-random')}
+                        className="touch-pan-y select-none w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all"
+                        style={{
+                          backgroundColor:
+                            frequency === 'smart-random' ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                          borderColor:
+                            frequency === 'smart-random' ? 'var(--accent)' : 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span
+                            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: 'rgba(var(--accent-rgb), 0.15)',
+                              color: 'var(--accent)',
+                            }}
+                          >
+                            <Shuffle className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div
+                              className="text-xs sm:text-sm font-bold leading-relaxed"
+                              style={{ color: frequency === 'smart-random' ? 'var(--accent)' : 'var(--text-primary)' }}
+                            >
+                              {t.freqSmartRandom}
+                            </div>
+                            <p className="text-[11px] opacity-80 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                              {t.freqSmartRandomDesc}
+                            </p>
+                          </div>
+                        </div>
+                        {frequency === 'smart-random' && (
+                          <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                        )}
+                      </button>
+
+                      {/* Flexible Time Intervals Grid */}
+                      <div className="grid grid-cols-3 gap-2">
+                        {intervalOptions.map((opt) => {
+                          const active = frequency === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setFrequency(opt.id)}
+                              className="touch-pan-y select-none py-2.5 px-2 rounded-xl border text-xs font-semibold leading-relaxed cursor-pointer transition-all"
+                              style={{
+                                backgroundColor: active ? 'var(--accent)' : 'var(--bg-surface)',
+                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Daily Exact Time Option */}
+                      <button
+                        type="button"
+                        onClick={() => setFrequency('daily')}
+                        className="touch-pan-y select-none w-full flex items-center justify-between gap-3 p-3 rounded-2xl border text-start cursor-pointer transition-all"
+                        style={{
+                          backgroundColor:
+                            frequency === 'daily' ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'var(--bg-surface)',
+                          borderColor:
+                            frequency === 'daily' ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                        }}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <CalendarClock
+                            className="w-4 h-4 shrink-0"
+                            style={{ color: frequency === 'daily' ? 'var(--accent-gold)' : 'var(--text-secondary)' }}
+                          />
+                          <span
+                            className="text-xs sm:text-sm font-bold leading-relaxed"
+                            style={{ color: frequency === 'daily' ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                          >
+                            {t.freqDaily}
+                          </span>
+                        </span>
+                        <span className="text-xs font-semibold tabular-nums shrink-0" style={{ color: 'var(--accent-gold)' }}>
+                          {formatDisplayTime(dailyTime)}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Custom Modern Digital Time Selector (No native <input type="time">) */}
+                    {frequency === 'daily' && (
+                      <div
+                        className="rounded-2xl p-4 border space-y-4"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-luminous)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                            {t.dailyTimeLabel}
+                          </span>
+                          <span
+                            className="text-sm font-bold tabular-nums shrink-0"
+                            style={{ color: 'var(--accent-gold)' }}
+                            dir="ltr"
+                          >
+                            {String(hour12).padStart(2, '0')}:{minute} {period === 'am' ? t.amLabel : t.pmLabel}
+                          </span>
+                        </div>
+
+                        {/* Hour (1..12) + Minute (00..55) + AM/PM Quick Toggle */}
+                        <div className="grid grid-cols-3 gap-2.5 items-end" dir="ltr">
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="custom-hour-select"
+                              className="block text-[11px] font-medium text-center"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {t.hourLabel}
+                            </label>
+                            <select
+                              id="custom-hour-select"
+                              value={hour12}
+                              onChange={(e) => updateDigitalTime(Number(e.target.value), minute, period)}
+                              className="w-full h-11 px-2 rounded-xl border text-sm font-bold text-center tabular-nums cursor-pointer focus:outline-none focus:ring-2"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-primary)',
+                              }}
+                            >
+                              {hourOptions.map((h) => (
+                                <option key={h} value={h}>
+                                  {String(h).padStart(2, '0')}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="custom-minute-select"
+                              className="block text-[11px] font-medium text-center"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {t.minuteLabel}
+                            </label>
+                            <select
+                              id="custom-minute-select"
+                              value={minute}
+                              onChange={(e) => updateDigitalTime(hour12, e.target.value, period)}
+                              className="w-full h-11 px-2 rounded-xl border text-sm font-bold text-center tabular-nums cursor-pointer focus:outline-none focus:ring-2"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-primary)',
+                              }}
+                            >
+                              {minuteSteps.map((m) => (
+                                <option key={m} value={m}>
+                                  {m}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div
+                            className="grid grid-cols-2 gap-1 p-1 rounded-xl border h-11"
+                            style={{
+                              backgroundColor: 'var(--bg-surface)',
+                              borderColor: 'var(--border-subtle)',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => updateDigitalTime(hour12, minute, 'am')}
+                              className="touch-pan-y select-none rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
+                              style={{
+                                backgroundColor: period === 'am' ? 'var(--accent)' : 'transparent',
+                                color: period === 'am' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {t.amLabel}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateDigitalTime(hour12, minute, 'pm')}
+                              className="touch-pan-y select-none rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
+                              style={{
+                                backgroundColor: period === 'pm' ? 'var(--accent-gold)' : 'transparent',
+                                color: period === 'pm' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {t.pmLabel}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Best Recommended Time Presets */}
+                        <div className="space-y-1.5">
+                          <span className="block text-[11px] font-medium leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                            {t.bestTimesLabel}
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {timePresets.map((preset) => {
+                              const isSelected = dailyTime === preset.time;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  onClick={() => setDailyTime(preset.time)}
+                                  className="touch-pan-y select-none px-3 py-1.5 rounded-xl border text-xs font-semibold leading-relaxed cursor-pointer transition-all"
+                                  style={{
+                                    backgroundColor: isSelected ? 'rgba(var(--accent-gold-rgb), 0.18)' : 'var(--bg-surface)',
+                                    borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                    color: isSelected ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                                  }}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Footer Actions */}
+                    <div className="flex items-center justify-end gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsAdding(false)}
+                        className="touch-pan-y select-none px-4 py-2.5 rounded-xl text-xs font-medium border cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {t.cancelLabel}
+                      </button>
+                      <button
+                        type="submit"
+                        className="touch-pan-y select-none px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-transform active:scale-[0.98]"
+                        style={{
+                          background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                          color: 'var(--accent-contrast)',
+                        }}
+                      >
+                        {t.saveReminder}
+                      </button>
+                    </div>
+                  </div>
+                </motion.form>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* Existing Reminder Rules List */}
+      <div className="space-y-3">
+        {reminders.map((rule) => {
+          const countSummary =
+            rule.targetCount && rule.targetCount > 0
+              ? `${rule.targetCount} ${t.timesLabel}`
+              : t.tasbihCountAuto;
+
+          return (
+            <div
+              key={rule.id}
+              className="glass-card rounded-2xl p-4 sm:p-5 flex items-start sm:items-center justify-between gap-3 sm:gap-4"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-relaxed tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>
+                    {t.absoluteCategories[rule.category || 'baqiyat']}
+                  </span>
+                  <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 leading-relaxed" style={{ color: 'var(--accent-gold)' }}>
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{getFrequencyLabel(rule)}</span>
+                  </span>
+                  <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <Repeat className="w-3 h-3 shrink-0" />
+                    <span>{countSummary}</span>
+                  </span>
+                </div>
+
+                {rule.category === 'custom' && rule.dhikrText && (
+                  <p
+                    dir="rtl"
+                    className="font-amiri dhikr-text-scaled font-medium leading-relaxed"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {rule.dhikrText}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rule.enabled}
+                  onClick={() => onToggleReminder(rule.id)}
+                  className="touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1"
+                  style={{
+                    backgroundColor: rule.enabled ? 'var(--accent)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                      rule.enabled
+                        ? 'ltr:translate-x-5 rtl:-translate-x-5'
+                        : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onDeleteReminder(rule.id)}
+                  className="touch-pan-y select-none w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer hover:opacity-100 opacity-75"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label={t.deleteLabel}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

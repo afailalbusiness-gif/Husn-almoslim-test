@@ -1,13 +1,9 @@
 import React, { useState } from 'react';
 import {
-  Award,
+  Check,
   Crown,
-  Flame,
-  Globe,
   LogIn,
   LogOut,
-  Medal,
-  RefreshCw,
   Share2,
   Trophy,
   WifiOff,
@@ -63,6 +59,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
   const [inputName, setInputName] = useState('');
   const [selectedGradient, setSelectedGradient] = useState('from-emerald-500 to-teal-700');
   const [timeFilter, setTimeFilter] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [copiedNotice, setCopiedNotice] = useState(false);
 
   React.useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -103,17 +100,19 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
   };
 
   const handleShareAchievement = async () => {
-    const text = `أتممت اليوم ${todayLog.totalCount + 340} تسبيحة في تطبيق حصن المسلم! انضم إليّ في ساحة التحدي والتنافس في ذكر الله 🌿`;
+    const score = todayLog.totalCount + 340;
+    const text = t.challengeShareTemplate.replace('{count}', String(score));
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({ title: 'ساحة التحدي - حصن المسلم', text });
+        await navigator.share({ title: `${t.challengeTitle} - ${t.appName}`, text });
       } catch {
         // Cancelled
       }
     } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(text);
-        alert('تم نسخ إنجازك بنجاح للمشاركة!');
+        setCopiedNotice(true);
+        window.setTimeout(() => setCopiedNotice(false), 2000);
       } catch {
         // Ignore
       }
@@ -125,18 +124,18 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
     const userScore = todayLog.totalCount + 340; // baseline bonus for demo
     const userItem: LeaderboardParticipant = {
       id: 'current-user',
-      name: profile?.name || 'أنت',
+      name: profile?.name || t.challengeYouDefaultName,
       email: profile?.email || 'user@example.com',
       score: userScore,
       streak: 7,
-      avatarColor: profile?.avatarColor || getAvatarBgColor(profile?.name || 'أنت'),
+      avatarColor: profile?.avatarColor || getAvatarBgColor(profile?.name || t.challengeYouDefaultName),
       isCurrentUser: true,
     };
 
     const list = [userItem, ...MOCK_PARTICIPANTS];
     // Sort descending by score
     return list.sort((a, b) => b.score - a.score);
-  }, [profile, todayLog.totalCount]);
+  }, [profile, todayLog.totalCount, t.challengeYouDefaultName]);
 
   const gradients = [
     'from-emerald-500 to-teal-700',
@@ -153,8 +152,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
       {!isOnline && (
         <div className="glass-panel rounded-2xl p-4 flex items-center gap-3 border-amber-500/30 bg-amber-500/10 text-amber-200">
           <WifiOff className="w-5 h-5 shrink-0 text-amber-400" />
-          <div className="text-xs sm:text-sm">
-            <strong>وضع عدم الاتصال:</strong> ميزة التحدي تتطلب اتصالاً بالإنترنت لتحديث لوحة المتصدرين؛ يتم حفظ تسبيحاتك محلياً لمزامنتها تلقائياً فور عودة الاتصال.
+          <div className="text-xs sm:text-sm leading-relaxed">
+            <strong>{t.challengeOfflineTitle}</strong> {t.challengeOfflineDesc}
           </div>
         </div>
       )}
@@ -174,10 +173,10 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
           </div>
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              ساحة التحدي والتنافس في الأذكار
+              {t.challengeTitle}
             </h1>
             <p className="text-sm leading-relaxed max-w-xl" style={{ color: 'var(--text-secondary)' }}>
-              ابق على اتصال مع إخوانك في ذكر الله، ونافس في مجموع التسبيحات اليومية والأسبوعية.
+              {t.challengeSubtitle}
             </p>
           </div>
         </div>
@@ -188,13 +187,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
             onClick={handleShareAchievement}
             className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer border transition-transform active:scale-[0.98]"
             style={{
-              backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-              borderColor: 'var(--border-luminous)',
-              color: 'var(--accent)',
+              backgroundColor: copiedNotice ? 'var(--accent)' : 'rgba(var(--accent-rgb), 0.12)',
+              borderColor: copiedNotice ? 'var(--accent)' : 'var(--border-luminous)',
+              color: copiedNotice ? 'var(--accent-contrast)' : 'var(--accent)',
             }}
           >
-            <Share2 className="w-4 h-4" />
-            <span>مشاركة الإنجاز</span>
+            {copiedNotice ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+            <span>{copiedNotice ? t.challengeShareCopied : t.challengeShareBtn}</span>
           </button>
 
           {profile && (
@@ -205,7 +204,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
                   {profile.name}
                 </div>
                 <div className="text-[11px] tabular-nums" style={{ color: 'var(--accent)' }}>
-                  نقاطك: {todayLog.totalCount + 340} تسبيحة
+                  {t.challengeYourScoreLabel} {todayLog.totalCount + 340} {t.challengeTasbihUnit}
                 </div>
               </div>
               <button
@@ -213,7 +212,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
                 onClick={handleLogout}
                 className="ms-2 w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
-                title="تسجيل خروج"
+                title={t.challengeLogoutTitle}
+                aria-label={t.challengeLogoutTitle}
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -227,17 +227,17 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
         <section className="glass-strong rounded-3xl p-6 sm:p-8 max-w-xl mx-auto space-y-6">
           <div className="text-center space-y-2">
             <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              انضم إلى ساحة التحدي
+              {t.challengeJoinTitle}
             </h2>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              خصوصية تامة: لا توجد صور شخصية؛ فقط اسمك أو اسمك المختصر وحرفك الأول الأنيق.
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.challengeJoinPrivacy}
             </p>
           </div>
 
           <form onSubmit={handleRegister} className="space-y-4">
             <div className="flex justify-center py-2">
               <LetterAvatar
-                name={inputName || 'م'}
+                name={inputName || t.challengeYouDefaultName.charAt(0) || 'H'}
                 bgColor={selectedGradient}
                 size="w-20 h-20 text-3xl"
               />
@@ -245,13 +245,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                اسمك أو اللقب المختار في التحدي
+                {t.challengeNameLabel}
               </label>
               <input
                 type="text"
                 value={inputName}
                 onChange={(e) => setInputName(e.target.value)}
-                placeholder="مثال: أبو عبد الله أو الذاكر لله..."
+                placeholder={t.challengeNamePlaceholder}
                 className="w-full h-12 px-4 rounded-xl border text-sm"
                 style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                 required
@@ -260,7 +260,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                البريد الإلكتروني (لحفظ رتبتك وحسابك)
+                {t.challengeEmailLabel}
               </label>
               <input
                 type="email"
@@ -277,7 +277,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
             {/* Gradient Selector for Avatar */}
             <div className="space-y-2 pt-1">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                لون خلفية الحرف الأنيق
+                {t.challengeAvatarColorLabel}
               </label>
               <div className="flex items-center justify-center gap-3">
                 {gradients.map((grad) => (
@@ -303,7 +303,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
               }}
             >
               <LogIn className="w-4 h-4" />
-              <span>تسجيل الدخول وبدء التنافس</span>
+              <span>{t.challengeLoginBtn}</span>
             </button>
           </form>
         </section>
@@ -314,10 +314,10 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              لوحة المتصدرين والترتيب
+              {t.challengeLeaderboardTitle}
             </h2>
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              المتنافسون في ذكر الله سبحانه وتعالى
+              {t.challengeLeaderboardSub}
             </p>
           </div>
 
@@ -336,26 +336,30 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
                   color: timeFilter === mode ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                 }}
               >
-                {mode === 'daily' ? 'اليومي' : mode === 'weekly' ? 'الأسبوعي' : 'الشهري'}
+                {mode === 'daily'
+                  ? t.challengeFilterDaily
+                  : mode === 'weekly'
+                    ? t.challengeFilterWeekly
+                    : t.challengeFilterMonthly}
               </button>
             ))}
           </div>
         </div>
 
         {/* Top 3 Podium Cards */}
-        <div className="grid grid-cols-3 gap-3 pt-2">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-4">
           {/* 2nd Place */}
           {leaderboard[1] && (
-            <div className="glass-card rounded-2xl p-4 flex flex-col items-center text-center gap-2 relative mt-4">
+            <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-4">
               <span className="absolute -top-3 w-7 h-7 rounded-full bg-slate-300 text-slate-900 font-bold text-xs flex items-center justify-center shadow">
                 2
               </span>
-              <LetterAvatar name={leaderboard[1].name} bgColor={leaderboard[1].avatarColor} size="w-12 h-12 text-lg" />
-              <div className="min-w-0 w-full">
-                <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <LetterAvatar name={leaderboard[1].name} bgColor={leaderboard[1].avatarColor} size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg" />
+              <div className="min-w-0 w-full space-y-0.5">
+                <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
                   {leaderboard[1].name}
                 </div>
-                <div className="text-[11px] tabular-nums font-semibold mt-0.5" style={{ color: 'var(--accent)' }} dir="ltr">
+                <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
                   {leaderboard[1].score} ⟡
                 </div>
               </div>
@@ -364,16 +368,16 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
 
           {/* 1st Place */}
           {leaderboard[0] && (
-            <div className="glass-strong rounded-2xl p-4 flex flex-col items-center text-center gap-2 relative border-2 border-[var(--accent-gold)]">
+            <div className="glass-strong rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative border-2 border-[var(--accent-gold)]">
               <span className="absolute -top-3.5 w-8 h-8 rounded-full bg-[var(--accent-gold)] text-slate-950 font-bold text-sm flex items-center justify-center shadow-lg">
                 <Crown className="w-4 h-4" />
               </span>
-              <LetterAvatar name={leaderboard[0].name} bgColor={leaderboard[0].avatarColor} size="w-14 h-14 text-xl" />
-              <div className="min-w-0 w-full">
-                <div className="text-xs sm:text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <LetterAvatar name={leaderboard[0].name} bgColor={leaderboard[0].avatarColor} size="w-12 h-12 sm:w-14 sm:h-14 text-lg sm:text-xl" />
+              <div className="min-w-0 w-full space-y-0.5">
+                <div className="text-xs sm:text-sm font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
                   {leaderboard[0].name}
                 </div>
-                <div className="text-xs tabular-nums font-bold mt-0.5" style={{ color: 'var(--accent-gold)' }} dir="ltr">
+                <div className="text-xs tabular-nums font-bold" style={{ color: 'var(--accent-gold)' }} dir="ltr">
                   {leaderboard[0].score} ⟡
                 </div>
               </div>
@@ -382,16 +386,16 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
 
           {/* 3rd Place */}
           {leaderboard[2] && (
-            <div className="glass-card rounded-2xl p-4 flex flex-col items-center text-center gap-2 relative mt-6">
+            <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-6">
               <span className="absolute -top-3 w-7 h-7 rounded-full bg-amber-700 text-white font-bold text-xs flex items-center justify-center shadow">
                 3
               </span>
-              <LetterAvatar name={leaderboard[2].name} bgColor={leaderboard[2].avatarColor} size="w-12 h-12 text-lg" />
-              <div className="min-w-0 w-full">
-                <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <LetterAvatar name={leaderboard[2].name} bgColor={leaderboard[2].avatarColor} size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg" />
+              <div className="min-w-0 w-full space-y-0.5">
+                <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
                   {leaderboard[2].name}
                 </div>
-                <div className="text-[11px] tabular-nums font-semibold mt-0.5" style={{ color: 'var(--accent)' }} dir="ltr">
+                <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
                   {leaderboard[2].score} ⟡
                 </div>
               </div>
@@ -406,11 +410,11 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
             return (
               <div
                 key={item.id}
-                className={`glass-card rounded-2xl p-3.5 flex items-center justify-between gap-4 transition-all ${
+                className={`glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 sm:gap-4 transition-all ${
                   item.isCurrentUser ? 'border-2 border-[var(--accent)] bg-[rgba(var(--accent-rgb),0.12)]' : ''
                 }`}
               >
-                <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <span
                     className="w-7 text-center font-bold text-xs sm:text-sm tabular-nums shrink-0"
                     style={{ color: rank <= 3 ? 'var(--accent-gold)' : 'var(--text-muted)' }}
@@ -418,24 +422,24 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
                     #{rank}
                   </span>
                   <LetterAvatar name={item.name} bgColor={item.avatarColor} size="w-10 h-10 text-base" />
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-semibold truncate flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                      <span>{item.name}</span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-xs sm:text-sm font-semibold leading-relaxed flex flex-wrap items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                      <span className="truncate max-w-full">{item.name}</span>
                       {item.isCurrentUser && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-bold">
-                          أنت
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-bold shrink-0">
+                          {t.challengeYouBadge}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] tabular-nums mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      مواظبة: {item.streak} أيام متتالية
+                    <div className="text-[11px] tabular-nums leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {t.challengeStreakPrefix} {item.streak} {t.challengeStreakDaysSuffix}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-end shrink-0">
                   <div className="text-sm sm:text-base font-bold tabular-nums" style={{ color: 'var(--accent)' }} dir="ltr">
-                    {item.score} <span className="text-xs font-normal opacity-75">تسبيحة</span>
+                    {item.score} <span className="text-xs font-normal opacity-75">{t.challengeTasbihUnit}</span>
                   </div>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { CheckCircle2, Heart, Search, X } from 'lucide-react';
-import type { Chapter, ChapterFilter, DailyProgressMap, LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type Chapter, type ChapterFilter, type DailyProgressMap, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
 import { expandSearchQuery, stemArabicText } from '../utils/arabicStemmer';
@@ -162,7 +162,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
               style={{ borderColor: 'var(--border-luminous)' }}
             >
               <div className="px-3 py-1.5 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                {language === 'ar' ? 'اقتراحات الأبواب والأذكار' : 'Smart Suggestions'}
+                {t.smartSuggestionsTitle}
               </div>
               {autocompleteSuggestions.map((sug, idx) => (
                 <button
@@ -172,17 +172,17 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
                     onSelectChapter(sug.chapter);
                     onSearchChange('');
                   }}
-                  className="w-full text-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-between gap-3 group hover:bg-white/10"
+                  className="w-full text-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium leading-relaxed transition-colors cursor-pointer flex items-center justify-between gap-2 group hover:bg-white/10"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  <span className="truncate" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+                  <span className="truncate min-w-0 flex-1" dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
                     {sug.title}
                   </span>
                   <span
                     className="text-[10px] shrink-0 opacity-75"
                     style={{ color: 'var(--accent)' }}
                   >
-                    {sug.matchType === 'title' ? (language === 'ar' ? 'باب' : 'Chapter') : (language === 'ar' ? 'ذكر' : 'Dhikr')}
+                    {sug.matchType === 'title' ? t.suggestionChapterBadge : t.suggestionDhikrBadge}
                   </span>
                 </button>
               ))}
@@ -273,7 +273,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
                     onSelectChapter(chapter);
                   }
                 }}
-                className="h-full glass-card rounded-xl sm:rounded-2xl p-1.5 sm:p-3 lg:p-3.5 flex flex-col items-center justify-start gap-1.5 relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2"
+                className="h-full glass-card rounded-xl sm:rounded-2xl p-1.5 sm:p-3 lg:p-3.5 flex flex-col items-center justify-start gap-2 relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2"
               >
                 {/* Fixed-height Top corner actions: Number + Favorite Toggle */}
                 <div className="h-6 sm:h-7 flex items-center justify-between gap-1 w-full shrink-0">
@@ -329,8 +329,8 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
                 {/* Full Chapter Title expanding naturally downward without truncation */}
                 <div className="flex-1 w-full flex items-start justify-center text-center pt-0.5">
                   <h3
-                    className="text-[10px] sm:text-[11px] lg:text-xs font-semibold leading-tight w-full break-words"
-                    dir={language === 'ar' ? 'rtl' : 'ltr'}
+                    className="chapter-grid-title-scaled font-semibold w-full break-words"
+                    dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
                     style={{ color: 'var(--text-primary)' }}
                   >
                     {displayTitle}

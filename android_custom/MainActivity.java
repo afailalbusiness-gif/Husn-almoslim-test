@@ -1,14 +1,18 @@
 package com.hisn.muslim.app;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -24,6 +28,7 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void launchTasbih() {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                    Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
@@ -32,12 +37,13 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void showCapsule(String title) {
-                showStyledPopup("capsule", title, "", 0);
+                showStyledPopup("capsule", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10);
             }
 
             @JavascriptInterface
             public void showStyledPopup(String template, String title, String body, int target) {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                    Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
@@ -51,12 +57,19 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void requestExactAlarm() {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-                    if (am != null && !am.canScheduleExactAlarms()) {
-                        startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                runOnUiThread(() -> {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
                     }
-                }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                        if (am != null && !am.canScheduleExactAlarms()) {
+                            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                            return;
+                        }
+                    }
+                    Toast.makeText(MainActivity.this, "المنبهات الدقيقة والإشعارات مفعّلة وتعمل بالثانية ✓", Toast.LENGTH_SHORT).show();
+                });
             }
 
             @JavascriptInterface
@@ -83,5 +96,17 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         }, "HisnNative");
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+        int pending = prefs.getInt("pending_sync_count", 0);
+        if (pending > 0 && getBridge() != null && getBridge().getWebView() != null) {
+            prefs.edit().putInt("pending_sync_count", 0).apply();
+            String js = "window.dispatchEvent(new CustomEvent('hisn-native-tasbih', { detail: " + pending + " }));";
+            getBridge().getWebView().evaluateJavascript(js, null);
+        }
     }
 }

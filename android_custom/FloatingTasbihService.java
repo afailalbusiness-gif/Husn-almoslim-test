@@ -32,8 +32,8 @@ import android.widget.TextView;
 
 public class FloatingTasbihService extends Service {
     private WindowManager wm;
-    private FrameLayout root;
-    private LinearLayout orbContainer, expandedPanel;
+    private FrameLayout root, orbWrapper;
+    private LinearLayout expandedPanel;
     private TasbihOrbView orbView;
     private TextView panelDhikrLabel, panelCounterLabel;
     private int count = 0, target = 0, screenWidth = 1080;
@@ -65,32 +65,36 @@ public class FloatingTasbihService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.TOP | Gravity.START;
-        p.x = (int) (14 * d);
+        p.x = (int) (16 * d);
         p.y = (int) (240 * d);
 
         root = new FrameLayout(this);
 
-        orbContainer = new LinearLayout(this);
-        orbContainer.setOrientation(LinearLayout.HORIZONTAL);
-        orbContainer.setGravity(Gravity.CENTER_VERTICAL);
+        // 1. Exact Matching Orb Wrapper (Main Circle + Overlapping Top-Left Settings Badge)
+        orbWrapper = new FrameLayout(this);
+        int orbSize = (int) (82 * d);
+        int badgeSize = (int) (30 * d);
 
-        int orbSize = (int) (78 * d);
         orbView = new TasbihOrbView(this, d);
-        orbContainer.addView(orbView, new LinearLayout.LayoutParams(orbSize, orbSize));
+        FrameLayout.LayoutParams orbP = new FrameLayout.LayoutParams(orbSize, orbSize);
+        orbP.setMargins((int) (8 * d), (int) (8 * d), (int) (4 * d), (int) (4 * d));
+        orbWrapper.addView(orbView, orbP);
 
-        TextView expandBtn = makeIconBtn("⤢", "#1E1B16", "#F59E0B", d);
-        LinearLayout.LayoutParams expP = new LinearLayout.LayoutParams((int) (28 * d), (int) (28 * d));
-        expP.setMargins((int) (6 * d), 0, 0, 0);
-        orbContainer.addView(expandBtn, expP);
-        root.addView(orbContainer);
+        SlidersBadgeView settingsBadge = new SlidersBadgeView(this, d);
+        FrameLayout.LayoutParams badgeP = new FrameLayout.LayoutParams(badgeSize, badgeSize);
+        badgeP.gravity = Gravity.TOP | Gravity.START;
+        orbWrapper.addView(settingsBadge, badgeP);
+
+        root.addView(orbWrapper);
+        // 2. Expanded Control Panel (Dhikr + Targets + Reset + Hide)
         expandedPanel = new LinearLayout(this);
         expandedPanel.setOrientation(LinearLayout.VERTICAL);
         expandedPanel.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
         expandedPanel.setVisibility(View.GONE);
         GradientDrawable panelBg = new GradientDrawable();
         panelBg.setCornerRadius(24 * d);
-        panelBg.setColor(Color.parseColor("#FA12110E"));
-        panelBg.setStroke((int) (1.5f * d), Color.parseColor("#D97706"));
+        panelBg.setColor(Color.parseColor("#FA14120F"));
+        panelBg.setStroke((int) (1.5f * d), Color.parseColor("#F59E0B"));
         expandedPanel.setBackground(panelBg);
 
         LinearLayout header = new LinearLayout(this);
@@ -98,7 +102,7 @@ public class FloatingTasbihService extends Service {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView titleTv = new TextView(this);
         titleTv.setText("المسبحة العائمة");
-        titleTv.setTextColor(Color.parseColor("#FBBF24"));
+        titleTv.setTextColor(Color.parseColor("#F59E0B"));
         titleTv.setTextSize(14);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(titleTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -109,7 +113,7 @@ public class FloatingTasbihService extends Service {
         panelCounterLabel.setPadding(0, 0, (int) (10 * d), 0);
         header.addView(panelCounterLabel);
 
-        TextView collapseBtn = makeIconBtn("⤡", "#26231D", "#FBBF24", d);
+        TextView collapseBtn = makeIconBtn("⤡", "#26231D", "#F59E0B", d);
         TextView hideBtn = makeIconBtn("✕", "#3F1515", "#F87171", d);
         LinearLayout.LayoutParams hBtnP = new LinearLayout.LayoutParams((int) (28 * d), (int) (28 * d));
         hBtnP.setMargins((int) (6 * d), 0, 0, 0);
@@ -157,7 +161,7 @@ public class FloatingTasbihService extends Service {
         tRowP.setMargins(0, (int) (8 * d), 0, (int) (10 * d));
         int[] targets = {0, 33, 100, 1000};
         for (int tg : targets) {
-            TextView tChip = makeChip(tg == 0 ? "∞ مفتوح" : String.valueOf(tg), d);
+            TextView tChip = makeChip(tg == 0 ? "∞" : String.valueOf(tg), d);
             tChip.setOnClickListener(v -> {
                 target = tg;
                 prefs.edit().putInt("floating_target", tg).apply();
@@ -203,9 +207,8 @@ public class FloatingTasbihService extends Service {
 
         root.addView(expandedPanel, new FrameLayout.LayoutParams((int) (315 * d), FrameLayout.LayoutParams.WRAP_CONTENT));
         updateLabels();
-
-        expandBtn.setOnClickListener(v -> {
-            orbContainer.setVisibility(View.GONE);
+        settingsBadge.setOnClickListener(v -> {
+            orbWrapper.setVisibility(View.GONE);
             expandedPanel.setVisibility(View.VISIBLE);
             p.x = (screenWidth - (int) (315 * d)) / 2;
             wm.updateViewLayout(root, p);
@@ -213,10 +216,11 @@ public class FloatingTasbihService extends Service {
 
         collapseBtn.setOnClickListener(v -> {
             expandedPanel.setVisibility(View.GONE);
-            orbContainer.setVisibility(View.VISIBLE);
-            p.x = (int) (14 * d);
+            orbWrapper.setVisibility(View.VISIBLE);
+            p.x = (int) (16 * d);
             wm.updateViewLayout(root, p);
         });
+
         hideBtn.setOnClickListener(v -> { visible = false; root.setVisibility(View.GONE); });
         tapBigBtn.setOnClickListener(v -> incrementTasbih());
         resetBtn.setOnClickListener(v -> {
@@ -233,7 +237,7 @@ public class FloatingTasbihService extends Service {
             public boolean onTouch(View v, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
                     ix = p.x; iy = p.y; tx = e.getRawX(); ty = e.getRawY(); drag = false;
-                    orbView.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start();
+                    orbWrapper.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start();
                     return true;
                 }
                 if (e.getAction() == MotionEvent.ACTION_MOVE) {
@@ -244,9 +248,9 @@ public class FloatingTasbihService extends Service {
                     return true;
                 }
                 if (e.getAction() == MotionEvent.ACTION_UP) {
-                    orbView.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(new OvershootInterpolator(1.7f)).start();
+                    orbWrapper.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(new OvershootInterpolator(1.7f)).start();
                     if (drag) {
-                        p.x = (p.x + orbSize / 2 < screenWidth / 2) ? (int) (12 * d) : (screenWidth - orbSize - (int) (46 * d));
+                        p.x = (p.x + orbSize / 2 < screenWidth / 2) ? (int) (12 * d) : (screenWidth - orbSize - (int) (20 * d));
                         wm.updateViewLayout(root, p);
                     } else {
                         incrementTasbih();
@@ -273,7 +277,7 @@ public class FloatingTasbihService extends Service {
 
     private void updateLabels() {
         if (panelCounterLabel != null) {
-            panelCounterLabel.setText(target > 0 ? (count + " / " + target) : String.valueOf(count));
+            panelCounterLabel.setText(target > 0 ? (count + " / " + target) : (count + " / ∞"));
         }
     }
 
@@ -308,9 +312,42 @@ public class FloatingTasbihService extends Service {
         c.setLayoutParams(lp);
         return c;
     }
+    private static class SlidersBadgeView extends View {
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+
+        public SlidersBadgeView(android.content.Context ctx, float density) {
+            super(ctx);
+            this.d = density;
+            bgPaint.setColor(Color.parseColor("#FA1C1B1A"));
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(1.2f * d);
+            borderPaint.setColor(Color.parseColor("#4DFFFFFF"));
+            linePaint.setColor(Color.WHITE);
+            linePaint.setStrokeWidth(1.6f * d);
+            linePaint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 1 * d;
+            c.drawCircle(cx, cy, r, bgPaint);
+            c.drawCircle(cx, cy, r, borderPaint);
+            float w = 6.5f * d;
+            c.drawLine(cx - w, cy - 4 * d, cx + w, cy - 4 * d, linePaint);
+            c.drawCircle(cx + 2.5f * d, cy - 4 * d, 1.8f * d, linePaint);
+            c.drawLine(cx - w, cy, cx + w, cy, linePaint);
+            c.drawCircle(cx - 2.5f * d, cy, 1.8f * d, linePaint);
+            c.drawLine(cx - w, cy + 4 * d, cx + w, cy + 4 * d, linePaint);
+            c.drawCircle(cx + 2 * d, cy + 4 * d, 1.8f * d, linePaint);
+        }
+    }
 
     private class TasbihOrbView extends View {
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint outerRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ripplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -324,20 +361,24 @@ public class FloatingTasbihService extends Service {
             super(ctx);
             this.d = density;
             setLayerType(LAYER_TYPE_SOFTWARE, null);
-            bgPaint.setColor(Color.parseColor("#F5141310"));
+            bgPaint.setColor(Color.parseColor("#F51E1810"));
+            outerRimPaint.setStyle(Paint.Style.STROKE);
+            outerRimPaint.setStrokeWidth(1.2f * d);
+            outerRimPaint.setColor(Color.parseColor("#4DF59E0B"));
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setStrokeWidth(3f * d);
-            trackPaint.setColor(Color.parseColor("#26F59E0B"));
+            trackPaint.setStrokeWidth(5.2f * d);
+            trackPaint.setColor(Color.parseColor("#33F59E0B"));
             progressPaint.setStyle(Paint.Style.STROKE);
-            progressPaint.setStrokeWidth(3f * d);
+            progressPaint.setStrokeWidth(5.2f * d);
             progressPaint.setStrokeCap(Paint.Cap.ROUND);
             progressPaint.setColor(Color.parseColor("#F59E0B"));
             textPaint.setColor(Color.WHITE);
-            textPaint.setTextSize(20 * d);
+            textPaint.setTextSize(22 * d);
             textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             textPaint.setTextAlign(Paint.Align.CENTER);
-            subPaint.setColor(Color.parseColor("#FBBF24"));
-            subPaint.setTextSize(10 * d);
+            subPaint.setColor(Color.parseColor("#F59E0B"));
+            subPaint.setTextSize(13 * d);
+            subPaint.setTypeface(Typeface.DEFAULT_BOLD);
             subPaint.setTextAlign(Paint.Align.CENTER);
         }
 
@@ -352,9 +393,10 @@ public class FloatingTasbihService extends Service {
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            float radius = Math.min(cx, cy) - 4 * d;
+            float radius = Math.min(cx, cy) - 3 * d;
             bgPaint.setShadowLayer(6 * d, 0, 3 * d, Color.parseColor("#99000000"));
             canvas.drawCircle(cx, cy, radius, bgPaint);
+            canvas.drawCircle(cx, cy, radius, outerRimPaint);
 
             if (rippleProgress < 1f) {
                 float rRadius = radius * (0.25f + 0.72f * rippleProgress);
@@ -365,17 +407,20 @@ public class FloatingTasbihService extends Service {
                 canvas.drawCircle(cx, cy, rRadius, ripplePaint);
             }
 
-            float ringInset = radius - 4 * d;
+            float ringInset = radius - 6.5f * d;
             arcRect.set(cx - ringInset, cy - ringInset, cx + ringInset, cy + ringInset);
             canvas.drawCircle(cx, cy, ringInset, trackPaint);
 
-            int base = target > 0 ? target : 100;
-            int mod = count % base;
-            float sweep = (count > 0 && mod == 0) ? 360f : (mod / (float) base) * 360f;
-            canvas.drawArc(arcRect, -90f, sweep, false, progressPaint);
+            if (target == 0) {
+                canvas.drawCircle(cx, cy, ringInset, progressPaint);
+            } else {
+                int mod = count % target;
+                float sweep = (count > 0 && mod == 0) ? 360f : (mod / (float) target) * 360f;
+                canvas.drawArc(arcRect, -90f, sweep, false, progressPaint);
+            }
 
-            canvas.drawText(String.valueOf(count), cx, cy + (target > 0 ? 2 * d : 7 * d), textPaint);
-            if (target > 0) canvas.drawText("/ " + target, cx, cy + (16 * d), subPaint);
+            canvas.drawText(String.valueOf(count), cx, cy + (4 * d), textPaint);
+            canvas.drawText(target == 0 ? "∞" : ("/ " + target), cx, cy + (18 * d), subPaint);
         }
     }
 

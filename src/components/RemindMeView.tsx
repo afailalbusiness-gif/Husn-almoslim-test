@@ -42,6 +42,7 @@ import {
   launchNativeTasbih,
   requestNativeExactAlarm,
   showNativeCapsule,
+  showNativeStyledPopup,
 } from '../services/nativeNotifications';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
@@ -529,10 +530,24 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   };
 
   const handlePreviewCapsule = () => {
-    if (typeof window !== 'undefined' && (window as any).HisnNative?.showCapsule) {
-      (window as any).HisnNative.showCapsule('سُنة الظهر القبلية (4 ركعات)');
+    if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
+      (window as any).HisnNative.showStyledPopup(
+        popupStyle,
+        t.nativeCapsuleDefaultTitle,
+        'سُبحان الله وبحمده، سُبحان الله العظيم',
+        33,
+        popupAnimation
+      );
+    } else if (typeof window !== 'undefined' && (window as any).HisnNative?.showCapsule) {
+      (window as any).HisnNative.showCapsule(t.nativeCapsuleDefaultTitle);
     } else {
-      showNativeCapsule(t.nativeCapsuleDefaultTitle);
+      showNativeStyledPopup(
+        popupStyle,
+        t.nativeCapsuleDefaultTitle,
+        'سُبحان الله وبحمده، سُبحان الله العظيم',
+        33,
+        popupAnimation
+      );
       onTestPopup('salawat');
     }
     setNativeFeedback(t.nativeActionSuccessToast);

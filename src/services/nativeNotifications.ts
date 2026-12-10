@@ -85,6 +85,42 @@ export function showNativeCapsule(title = 'سُنة الظهر القبلية (4
 }
 
 /**
+ * Shows styled popup via Android HisnNative bridge with template and animation options
+ */
+export function showNativeStyledPopup(
+  template: string,
+  title: string,
+  body: string,
+  targetCount: number,
+  animation = 'glow-fade'
+): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
+    try {
+      (window as any).HisnNative.showStyledPopup(template, title, body, targetCount, animation);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Sets popup style configuration on Android HisnNative bridge
+ */
+export function setNativePopupConfig(template: string, animation: string): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.setPopupConfig) {
+    try {
+      (window as any).HisnNative.setPopupConfig(template, animation);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * Requests Android SCHEDULE_EXACT_ALARM permission in system settings
  */
 export function requestNativeExactAlarm(): boolean {

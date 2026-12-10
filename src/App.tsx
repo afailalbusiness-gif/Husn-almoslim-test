@@ -52,6 +52,8 @@ import {
   registerNativeTasbihAction,
   requestNativeNotificationPermission,
   scheduleNativeReminders,
+  setNativePopupConfig,
+  showNativeStyledPopup,
   updateNativeTasbihProgress,
 } from './services/nativeNotifications';
 import {
@@ -124,8 +126,8 @@ function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       return {
-        theme: 'royal-emerald',
-        customAccent: null,
+        theme: 'obsidian-titanium',
+        customAccent: '#F59E0B',
         language: 'ar',
         fontSizeStep: 1,
         autoAdvance: true,
@@ -139,8 +141,8 @@ function loadSettings(): AppSettings {
     // Default settings
   }
   return {
-    theme: 'royal-emerald',
-    customAccent: null,
+    theme: 'obsidian-titanium',
+    customAccent: '#F59E0B',
     language: 'ar',
     fontSizeStep: 1,
     autoAdvance: true,
@@ -955,7 +957,26 @@ export default function App() {
 
       if (inAppOnly) return;
 
-      if (isNativePlatform()) {
+      if (isNativePlatform() || hasHisnNativeBridge()) {
+        const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
+        if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
+          (window as any).HisnNative.showStyledPopup(
+            settings.popupStyle,
+            categoryLabel,
+            bodyText,
+            targetCount,
+            settings.popupAnimation
+          );
+        } else {
+          showNativeStyledPopup(
+            settings.popupStyle,
+            categoryLabel,
+            bodyText,
+            targetCount,
+            settings.popupAnimation
+          );
+        }
+
         await fireImmediateNativePopup(
           {
             alertId,
@@ -1395,6 +1416,18 @@ export default function App() {
     anim: PopupAnimationOption
   ) => {
     setSettings((prev) => ({ ...prev, popupStyle: style, popupAnimation: anim }));
+    setNativePopupConfig(style, anim);
+    if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
+      (window as any).HisnNative.showStyledPopup(
+        style,
+        t.absoluteCategories['baqiyat'],
+        'سُبحان الله وبحمده، سُبحان الله العظيم',
+        33,
+        anim
+      );
+    } else {
+      showNativeStyledPopup(style, t.absoluteCategories['baqiyat'], 'سُبحان الله وبحمده، سُبحان الله العظيم', 33, anim);
+    }
     void fireAbsoluteNotification('baqiyat', undefined, true);
   };
 

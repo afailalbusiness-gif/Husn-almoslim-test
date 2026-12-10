@@ -364,19 +364,18 @@ export const TopBar: React.FC<TopBarProps> = ({
       {typeof document !== 'undefined' &&
         createPortal(
           <nav
-            className={`fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl border-t transition-all duration-300 ease-out will-change-transform ${
+            className={`fixed bottom-4 inset-x-4 max-w-xl mx-auto z-40 rounded-2xl bg-[#0D131A]/95 border border-white/15 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-out will-change-transform ${
               effectiveBarsVisible
                 ? 'translate-y-0 opacity-100'
-                : 'translate-y-full opacity-0 pointer-events-none'
+                : 'translate-y-24 opacity-0 pointer-events-none'
             }`}
             style={{
               paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-              backgroundColor: 'var(--bg-surface-strong)',
-              borderColor: 'var(--border-subtle)',
+              boxShadow: '0 20px 50px -12px rgba(0, 0, 0, 0.7), 0 0 20px rgba(245, 158, 11, 0.2)',
             }}
             aria-label="Bottom navigation"
           >
-            <div className="max-w-2xl mx-auto grid grid-cols-3 min-h-[4rem] px-2">
+            <div className="grid grid-cols-3 min-h-[4rem] px-3 py-1.5 items-center">
               {navItems.map((item) => {
                 const isActive = activeScreen === item.id;
                 return (
@@ -384,12 +383,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => onSelectScreen(item.id)}
-                    className="relative min-h-[44px] py-1.5 flex flex-col items-center justify-center gap-0.5 text-[11px] sm:text-xs font-medium transition-colors duration-200 cursor-pointer"
+                    className="relative min-h-[44px] py-1 flex flex-col items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold transition-all duration-200 cursor-pointer group"
                     style={{
-                      color: isActive ? 'var(--accent)' : 'var(--text-muted)',
+                      color: isActive ? '#F59E0B' : '#94a3b8',
                     }}
                   >
-                    <span className={`relative inline-flex items-center justify-center ${isActive ? 'breathing-active' : ''}`}>
+                    {isActive && (
+                      <span
+                        className="absolute top-0.5 w-8 h-1 rounded-full animate-pulse"
+                        style={{ backgroundColor: '#F59E0B', boxShadow: '0 0 10px #F59E0B' }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className={`relative inline-flex items-center justify-center transition-transform group-hover:scale-110 ${isActive ? 'breathing-active' : ''}`}>
                       {isActive && <span className="ripple-ring" aria-hidden="true" />}
                       {item.icon}
                     </span>

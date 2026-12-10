@@ -13,7 +13,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
   useEffect(() => {
     const timer = window.setTimeout(() => {
       onComplete();
-    }, 1300);
+    }, 1400);
 
     return () => {
       window.clearTimeout(timer);
@@ -31,7 +31,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       }}
       onClick={onComplete}
       onTouchStart={onComplete}
-      className="fixed inset-0 h-[100dvh] w-full max-w-[100vw] z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden will-change-transform transform-gpu"
+      className="fixed inset-0 w-screen h-screen z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden m-0 p-0 will-change-transform transform-gpu"
       style={{
         paddingTop: 'calc(2.25rem + env(safe-area-inset-top, 0px))',
         paddingBottom: 'calc(2.25rem + env(safe-area-inset-bottom, 0px))',

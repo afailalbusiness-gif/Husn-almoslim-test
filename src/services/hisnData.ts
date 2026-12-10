@@ -158,14 +158,20 @@ export function getCachedChapters(): {
     const raw = localStorage.getItem(CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Chapter[];
-      if (Array.isArray(parsed) && parsed.length >= 100) {
+      if (Array.isArray(parsed) && parsed.length >= 130) {
         return { chapters: parsed, isComplete: true };
       }
     }
   } catch {
     // Ignore cache read error
   }
-  return { chapters: FALLBACK_CHAPTERS, isComplete: false };
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(FALLBACK_CHAPTERS));
+    localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+  } catch {
+    // Ignore
+  }
+  return { chapters: FALLBACK_CHAPTERS, isComplete: true };
 }
 
 export const HISN_DATASET_URLS = [GT_HISN_URL, RN0X_HISN_URL];

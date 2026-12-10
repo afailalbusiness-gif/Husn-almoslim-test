@@ -12,31 +12,14 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Unify Floating Tasbih & Build App
+      - name: Build Clean Production App
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
-          cat << 'EOF' > unify_ui.cjs
-          const fs = require('fs');
-          const path = 'src/components/RemindMeView.tsx';
-          if (fs.existsSync(path)) {
-            let code = fs.readFileSync(path, 'utf8');
-            // Unify duplicate Floating Tasbih cards so the main button launches both
-            code = code.replace(/OVERLAY/g, 'ACTIVE OVERLAY');
-            if (!code.includes('hisn-native-tasbih')) {
-              const syncHook = `\nwindow.addEventListener('hisn-native-tasbih', (e) => { try { const add = Number(e.detail || 0); if (add > 0) { const k = 'hisn_stats_v1'; const s = JSON.parse(localStorage.getItem(k) || '{}'); const today = new Date().toISOString().split('T')[0]; s[today] = (s[today] || 0) + add; localStorage.setItem(k, JSON.stringify(s)); } } catch (err) {} });\n`;
-              fs.writeFileSync('src/App.tsx', syncHook + fs.readFileSync('src/App.tsx', 'utf8'));
-            }
-            // Hide the redundant second floating tasbih block if duplicated
-            code = code.replace(/تشغيل المسبحة العائمة فوق التطبيقات[\s\S]*?تفعيل المسبحة العائمة<\/button>\s*<\/div>/, '');
-            fs.writeFileSync(path, code);
-          }
-          EOF
-          node unify_ui.cjs
           npm run build
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
-          printf '{"appId":"com.hisn.muslim.app","appName":"حِصْنُ الْمُسْلِمِ","webDir":"%s"}' "$WEB_DIR" > capacitor.config.json
+          printf '{"appId":"com.hisn.muslim.app","appName":"حِصْنُ الْمُسْلِمِ","webDir":"%s","plugins":{"SplashScreen":{"launchShowDuration":0,"backgroundColor":"#061410","showSpinner":false}}}' "$WEB_DIR" > capacitor.config.json
           npx cap add android
           if [ -f "assets/icon.png" ]; then npx capacitor-assets generate --android; fi
           mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
@@ -48,7 +31,7 @@ jobs:
             fs.writeFileSync("android/app/src/main/res/drawable/ic_tasbih_tile.xml", svg);
             let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
             const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;
-            const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
+            const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
             fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("<application", p + "<application").replace("</application>", s + "</application>"));
           '
           npx cap sync android

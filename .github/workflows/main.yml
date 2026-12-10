@@ -1,4 +1,4 @@
-name: Build Final Production APK
+name: Build APK & Play Store AAB
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -12,7 +12,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Build App
+      - name: Build Web & Android Bundles
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
@@ -35,8 +35,13 @@ jobs:
             fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("<application", p + "<application").replace("</application>", s + "</application>"));
           '
           npx cap sync android
-          cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cd android && chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Hisn-Almuslim-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hisn-Almuslim-PlayStore-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab

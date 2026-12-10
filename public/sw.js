@@ -1,17 +1,18 @@
 /* Service Worker for Hisn al-Muslim — Full Offline PWA + Interactive Tasbih Notifications */
 
 const CHANNEL_NAME = 'hisn_tasbih_channel';
-const SHELL_CACHE = 'hisn-shell-v2';
-const ASSETS_CACHE = 'hisn-assets-v2';
-const FONTS_CACHE = 'hisn-fonts-v1';
-const DATA_CACHE = 'hisn-data-v2';
+const SHELL_CACHE = 'hisn-shell-v3';
+const ASSETS_CACHE = 'hisn-assets-v3';
+const FONTS_CACHE = 'hisn-fonts-v2';
+const DATA_CACHE = 'hisn-data-v3';
 const ACTIVE_CACHES = [SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE, DATA_CACHE];
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
+  '/manifest.json',
   '/manifest.webmanifest',
-  '/icon.svg',
+  '/icon.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
@@ -65,13 +66,22 @@ self.addEventListener('message', (event) => {
       await Promise.allSettled(
         payload.urls.map((rawUrl) => {
           if (typeof rawUrl !== 'string' || !rawUrl.startsWith('http')) return Promise.resolve();
+          if (
+            rawUrl.includes('/src/') ||
+            rawUrl.includes('/node_modules/') ||
+            rawUrl.includes('/@vite/') ||
+            rawUrl.includes('/@react-refresh') ||
+            rawUrl.includes('firebase-applet-config.json')
+          ) {
+            return Promise.resolve();
+          }
           if (rawUrl.includes('fonts.googleapis.com') || rawUrl.includes('fonts.gstatic.com')) {
             return safeCacheUrl(fontsCache, rawUrl);
           }
           if (rawUrl.includes('raw.githubusercontent.com')) {
             return safeCacheUrl(dataCache, rawUrl);
           }
-          if (rawUrl.includes('/assets/') || /\.(js|css|svg|png|woff2)(\?.*)?$/i.test(rawUrl)) {
+          if (rawUrl.includes('/assets/') || /\.(css|svg|png|ico|woff2)(\?.*)?$/i.test(rawUrl)) {
             return safeCacheUrl(assetsCache, rawUrl);
           }
           return safeCacheUrl(shellCache, rawUrl);
@@ -123,6 +133,20 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
+  // Never intercept Vite dev server files, HMR/dep chunks, or runtime Firebase config
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/src/') ||
+      url.pathname.startsWith('/node_modules/') ||
+      url.pathname.startsWith('/@') ||
+      url.pathname === '/firebase-applet-config.json' ||
+      url.searchParams.has('v') ||
+      url.searchParams.has('t') ||
+      url.searchParams.has('import'))
+  ) {
+    return;
+  }
+
   // Navigation requests (SPA App Shell)
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, SHELL_CACHE, ['/index.html', '/']));
@@ -141,8 +165,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin compiled assets, icons, manifests
-  if (url.origin === self.location.origin) {
+  // Same-origin compiled production assets, icons, manifests
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/assets/') ||
+      url.pathname.endsWith('.png') ||
+      url.pathname.endsWith('.svg') ||
+      url.pathname.endsWith('.ico') ||
+      url.pathname.endsWith('.webmanifest'))
+  ) {
     event.respondWith(cacheFirst(request, ASSETS_CACHE));
   }
 });

@@ -13,9 +13,11 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import type { ActiveScreen, LanguageCode } from '../types/hisn';
 import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useBackCloseHandler } from '../utils/backNavigation';
 
 interface TopBarProps {
   t: Translations;
@@ -25,6 +27,9 @@ interface TopBarProps {
   onSelectScreen: (screen: ActiveScreen) => void;
   onOpenSettings: () => void;
   isSettingsOpen: boolean;
+  onOpenLocationPicker: () => void;
+  isLocationPickerOpen: boolean;
+  barsVisible: boolean;
   favoritesCount: number;
   activeRemindersCount: number;
   floatingTasbihEnabled: boolean;
@@ -39,6 +44,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectScreen,
   onOpenSettings,
   isSettingsOpen,
+  onOpenLocationPicker,
+  isLocationPickerOpen,
+  barsVisible,
   favoritesCount,
   activeRemindersCount,
   floatingTasbihEnabled,
@@ -48,6 +56,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   useBodyScrollLock(isStatsChallengeMenuOpen);
+  useBackCloseHandler(isLangMenuOpen, () => setIsLangMenuOpen(false));
+  useBackCloseHandler(isStatsChallengeMenuOpen, () => setIsStatsChallengeMenuOpen(false));
 
   useEffect(() => {
     if (!isLangMenuOpen) return;
@@ -59,9 +69,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isLangMenuOpen]);
-
-  const currentLangMeta =
-    SUPPORTED_LANGUAGES.find((l) => l.code === language) ?? SUPPORTED_LANGUAGES[0];
 
   const navItems: {
     id: ActiveScreen;
@@ -88,30 +95,37 @@ export const TopBar: React.FC<TopBarProps> = ({
     },
   ];
 
+  const effectiveBarsVisible =
+    barsVisible || isLangMenuOpen || isStatsChallengeMenuOpen || isSettingsOpen || isLocationPickerOpen;
+
   return (
     <>
       <header
-        className="sticky top-0 z-40 backdrop-blur-xl border-b transition-colors duration-200"
+        className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-all duration-300 ease-out will-change-transform ${
+          effectiveBarsVisible
+            ? 'translate-y-0 opacity-100'
+            : '-translate-y-full opacity-0 pointer-events-none'
+        }`}
         style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
           backgroundColor: 'var(--bg-surface-strong)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 overflow-hidden">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 min-h-[3.5rem] sm:min-h-[4rem] py-1 flex items-center justify-between gap-1 sm:gap-4">
           {/* Zone 1: Single-line brand wordmark + official icon */}
           <button
             type="button"
             onClick={() => onSelectScreen('chapters')}
-            className="flex items-center gap-2 sm:gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 rounded-xl px-1 py-1 cursor-pointer select-none group min-w-0"
+            className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 rounded-xl px-0.5 sm:px-1 min-h-[44px] cursor-pointer select-none group min-w-0"
             style={{ color: 'var(--text-primary)' }}
           >
             <img
-              src="/pwa-192x192.png"
-              alt=""
-              className="w-8 h-8 rounded-xl shadow-sm object-cover border shrink-0 transition-transform group-hover:scale-105"
-              style={{ borderColor: 'var(--border-luminous)' }}
+              src="/icon.png"
+              alt={t.appName}
+              className="w-8 h-8 rounded-xl shadow-sm object-cover shrink-0 transition-transform group-hover:scale-105"
             />
-            <span className="text-base sm:text-xl font-bold tracking-tight whitespace-nowrap overflow-visible">
+            <span className="text-[clamp(0.875rem,3.6vw,1.25rem)] font-bold tracking-tight whitespace-nowrap overflow-visible">
               {t.appName}
             </span>
           </button>
@@ -143,28 +157,32 @@ export const TopBar: React.FC<TopBarProps> = ({
                       · {item.count}
                     </span>
                   )}
-                  <span
-                    className="absolute inset-x-0 -bottom-[1px] h-0.5 rounded-full transition-opacity duration-200"
-                    style={{
-                      backgroundColor: 'var(--accent)',
-                      opacity: isActive ? 1 : 0,
-                    }}
-                    aria-hidden="true"
-                  />
+                  {isActive && (
+                    <motion.span
+                      layoutId="topNavUnderline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                      className="absolute inset-x-0 -bottom-[1px] h-0.5 rounded-full pointer-events-none"
+                      style={{
+                        backgroundColor: 'var(--accent)',
+                        boxShadow: '0 0 12px 1px rgba(var(--accent-rgb), 0.65)',
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: 2-Letter Language Badge + Floating Tasbih + Statistics & Challenge + Quick Settings */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Zone 3: 2-Letter Language Badge + World Country Picker + Floating Tasbih + Statistics & Challenge + Quick Settings */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <div className="relative" ref={langMenuRef}>
               <button
                 type="button"
                 onClick={() => setIsLangMenuOpen((v) => !v)}
                 aria-expanded={isLangMenuOpen}
                 aria-haspopup="listbox"
-                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-bold flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none tracking-wider"
+                className="min-w-[34px] min-h-[44px] sm:min-w-[44px] px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none tracking-wider"
                 style={{
                   backgroundColor: isLangMenuOpen ? 'rgba(var(--accent-rgb), 0.18)' : 'var(--bg-surface)',
                   borderColor: isLangMenuOpen ? 'var(--accent)' : 'var(--border-subtle)',
@@ -180,10 +198,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <div
                   role="listbox"
                   aria-label={t.languageLabel}
-                  className="absolute top-12 end-0 w-52 glass-strong rounded-2xl border p-1.5 shadow-2xl z-50 space-y-1"
+                  className="absolute top-12 end-0 w-52 max-w-[calc(100vw-1rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl z-50 space-y-1 bg-[#0d1915]/98 backdrop-blur-2xl border-white/15"
                   style={{
-                    backgroundColor: 'var(--bg-surface-strong)',
-                    borderColor: 'var(--border-luminous)',
+                    backgroundColor: 'rgba(13, 25, 21, 0.98)',
+                    borderColor: 'rgba(255, 255, 255, 0.15)',
+                    boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 25px rgba(var(--accent-rgb), 0.18)',
                   }}
                 >
                   {SUPPORTED_LANGUAGES.map((lang) => {
@@ -198,18 +217,36 @@ export const TopBar: React.FC<TopBarProps> = ({
                           onSelectLanguage(lang.code);
                           setIsLangMenuOpen(false);
                         }}
-                        className="touch-pan-y select-none w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        className="touch-pan-y select-none relative w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
                         style={{
                           backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
-                          color: active ? 'var(--accent)' : 'var(--text-primary)',
+                          color: active ? 'var(--accent)' : '#f1f5f9',
                         }}
                         dir={lang.dir}
                       >
-                        <span className="truncate">{lang.nativeName}</span>
-                        <span className="flex items-center gap-1.5 shrink-0">
+                        {active && (
+                          <motion.span
+                            layoutId="topLangGlow"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                            className="absolute inset-0 rounded-xl pointer-events-none"
+                            style={{
+                              backgroundColor: 'rgba(var(--accent-rgb), 0.2)',
+                              boxShadow: '0 0 16px rgba(var(--accent-rgb), 0.4)',
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10 truncate font-medium">{lang.nativeName}</span>
+                        <span className="relative z-10 flex items-center gap-1.5 shrink-0">
                           <span
-                            className="text-[10px] opacity-65 font-medium"
+                            className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded-md"
                             dir="ltr"
+                            style={{
+                              backgroundColor: active
+                                ? 'rgba(var(--accent-rgb), 0.25)'
+                                : 'rgba(255, 255, 255, 0.1)',
+                              color: active ? 'var(--accent)' : '#94a3b8',
+                            }}
                           >
                             {lang.code.toUpperCase()}
                           </span>
@@ -222,12 +259,32 @@ export const TopBar: React.FC<TopBarProps> = ({
               )}
             </div>
 
+            {/* World Country / Location Selector Trigger */}
+            <button
+              type="button"
+              onClick={onOpenLocationPicker}
+              aria-expanded={isLocationPickerOpen}
+              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              style={{
+                backgroundColor: isLocationPickerOpen
+                  ? 'rgba(var(--accent-rgb), 0.16)'
+                  : 'var(--bg-surface)',
+                borderColor: isLocationPickerOpen ? 'var(--accent)' : 'var(--border-subtle)',
+                color: isLocationPickerOpen ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+              aria-label={t.locationButtonLabel}
+              title={t.locationButtonLabel}
+            >
+              <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span className="hidden xl:inline">{t.locationButtonLabel}</span>
+            </button>
+
             {/* Floating Tasbih Orb Toggle */}
             <button
               type="button"
               onClick={onToggleFloatingTasbih}
               aria-pressed={floatingTasbihEnabled}
-              className="w-9 h-9 xl:w-auto min-w-[36px] min-h-[36px] xl:px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
               style={{
                 backgroundColor: floatingTasbihEnabled
                   ? 'rgba(var(--accent-rgb), 0.16)'
@@ -257,7 +314,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={() => setIsStatsChallengeMenuOpen(true)}
               aria-expanded={isStatsChallengeMenuOpen}
-              className="w-9 h-9 xl:w-auto min-w-[36px] min-h-[36px] xl:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
               style={{
                 backgroundColor: isStatsChallengeMenuOpen || activeScreen === 'analytics' || activeScreen === 'challenge'
                   ? 'rgba(var(--accent-rgb), 0.16)'
@@ -280,7 +337,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={onOpenSettings}
               aria-expanded={isSettingsOpen}
-              className="w-9 h-9 xl:w-auto min-w-[36px] min-h-[36px] xl:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3.5 px-1.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
               style={{
                 backgroundColor: isSettingsOpen
                   ? 'rgba(var(--accent-rgb), 0.16)'
@@ -303,18 +360,23 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </header>
 
-      {/* Persistent Fixed Bottom Navigation Bar across ALL pages and screen sizes */}
+      {/* Persistent Fixed Bottom Navigation Bar with smooth auto-hide on downward scroll */}
       {typeof document !== 'undefined' &&
         createPortal(
           <nav
-            className="fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl border-t"
+            className={`fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl border-t transition-all duration-300 ease-out will-change-transform ${
+              effectiveBarsVisible
+                ? 'translate-y-0 opacity-100'
+                : 'translate-y-full opacity-0 pointer-events-none'
+            }`}
             style={{
+              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
               backgroundColor: 'var(--bg-surface-strong)',
               borderColor: 'var(--border-subtle)',
             }}
             aria-label="Bottom navigation"
           >
-            <div className="max-w-2xl mx-auto grid grid-cols-3 h-16 px-2">
+            <div className="max-w-2xl mx-auto grid grid-cols-3 min-h-[4rem] px-2">
               {navItems.map((item) => {
                 const isActive = activeScreen === item.id;
                 return (
@@ -322,7 +384,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => onSelectScreen(item.id)}
-                    className="relative flex flex-col items-center justify-center gap-0.5 text-[11px] sm:text-xs font-medium transition-colors duration-200 cursor-pointer"
+                    className="relative min-h-[44px] py-1.5 flex flex-col items-center justify-center gap-0.5 text-[11px] sm:text-xs font-medium transition-colors duration-200 cursor-pointer"
                     style={{
                       color: isActive ? 'var(--accent)' : 'var(--text-muted)',
                     }}
@@ -331,7 +393,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       {isActive && <span className="ripple-ring" aria-hidden="true" />}
                       {item.icon}
                     </span>
-                    <span className="whitespace-nowrap">{item.label}</span>
+                    <span className="whitespace-nowrap truncate max-w-full px-1">{item.label}</span>
                   </button>
                 );
               })}
@@ -352,7 +414,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label={t.statsAndChallengeBtn}
           >
             <div
-              className="w-[90%] max-w-sm max-h-[90vh] flex flex-col overflow-hidden glass-strong rounded-3xl shadow-2xl border"
+              className="w-[92vw] max-w-md max-h-[85dvh] flex flex-col overflow-hidden glass-strong rounded-3xl shadow-2xl border"
               style={{
                 backgroundColor: 'var(--bg-surface-strong)',
                 borderColor: 'var(--border-luminous)',
@@ -385,7 +447,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsStatsChallengeMenuOpen(false)}
-                  className="touch-pan-y select-none w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="touch-pan-y select-none min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     color: 'var(--text-secondary)',

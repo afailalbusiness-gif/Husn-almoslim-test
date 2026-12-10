@@ -1,67 +1,190 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Crown,
+  Link2,
   LogIn,
   LogOut,
-  Share2,
+  RotateCcw,
+  Save,
+  Sparkles,
   Trophy,
+  UserPlus,
+  Users,
   WifiOff,
 } from 'lucide-react';
+import { motion } from 'motion/react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import type { DailyTasbihLog } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { LetterAvatar, getAvatarBgColor } from './LetterAvatar';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { getLocalDateKey } from '../utils/sunnahStorage';
+import { useBackCloseHandler } from '../utils/backNavigation';
 
-interface ChallengeUserProfile {
-  email: string;
-  name: string;
+interface ChallengeProfileDoc {
+  uid: string;
+  displayName: string;
   avatarColor: string;
+  dailyScore: number;
+  weeklyScore: number;
+  monthlyScore: number;
+  totalScore: number;
+  streak: number;
+  lastActiveDate: string;
 }
 
 interface LeaderboardParticipant {
-  id: string;
-  name: string;
-  email: string;
+  uid: string;
+  displayName: string;
+  avatarColor: string;
   score: number;
   streak: number;
-  avatarColor: string;
-  isCurrentUser?: boolean;
+  isCurrentUser: boolean;
 }
 
 interface ChallengeViewProps {
   t: Translations;
   todayLog: DailyTasbihLog;
+  allLogs: Record<string, number>;
 }
 
-const MOCK_PARTICIPANTS: LeaderboardParticipant[] = [
-  { id: '1', name: 'أبو عبد الله', email: 'abdullah@example.com', score: 1420, streak: 28, avatarColor: 'from-emerald-500 to-teal-700' },
-  { id: '2', name: 'فاطمة الزهراء', email: 'fatima@example.com', score: 1290, streak: 24, avatarColor: 'from-rose-500 to-pink-700' },
-  { id: '3', name: 'عمر المختار', email: 'omar@example.com', score: 1150, streak: 19, avatarColor: 'from-blue-600 to-indigo-800' },
-  { id: '4', name: 'سارة أحمد', email: 'sara@example.com', score: 980, streak: 15, avatarColor: 'from-violet-600 to-purple-800' },
-  { id: '5', name: 'خالد بن الوليد', email: 'khaled@example.com', score: 870, streak: 12, avatarColor: 'from-amber-500 to-orange-700' },
-  { id: '6', name: 'عائشة رضي الله عنها', email: 'aisha@example.com', score: 740, streak: 10, avatarColor: 'from-cyan-600 to-blue-700' },
+const SHARED_APP_URL =
+  'https://ais-pre-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
+const ENV_PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
+const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
+
+const SYNC_BATCH_THRESHOLD = 30;
+const LEADERBOARD_LIMIT = 50;
+
+const AVATAR_GRADIENTS = [
+  'from-emerald-500 to-teal-700',
+  'from-blue-600 to-indigo-800',
+  'from-amber-500 to-orange-700',
+  'from-violet-600 to-purple-800',
+  'from-rose-500 to-pink-700',
+  'from-cyan-600 to-blue-700',
 ];
 
-const PROFILE_KEY = 'hisn_challenge_profile_v1';
+function isPublicProductionOrigin(origin: string, hostname: string): boolean {
+  const lowerHost = hostname.toLowerCase();
+  return (
+    (origin.startsWith('https://') || origin.startsWith('http://')) &&
+    lowerHost !== 'localhost' &&
+    lowerHost !== '127.0.0.1' &&
+    lowerHost !== '0.0.0.0' &&
+    !lowerHost.endsWith('.local') &&
+    !lowerHost.startsWith('ais-dev-')
+  );
+}
 
-export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => {
-  const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
-  const [profile, setProfile] = useState<ChallengeUserProfile | null>(() => {
+function getDefaultPublicBaseUrl(): string {
+  if (ENV_PUBLIC_APP_URL) {
     try {
-      const raw = localStorage.getItem(PROFILE_KEY);
-      return raw ? (JSON.parse(raw) as ChallengeUserProfile) : null;
+      const normalizedEnv = ENV_PUBLIC_APP_URL.includes('://')
+        ? ENV_PUBLIC_APP_URL
+        : `https://${ENV_PUBLIC_APP_URL}`;
+      const parsed = new URL(normalizedEnv);
+      if (isPublicProductionOrigin(parsed.origin, parsed.hostname)) {
+        return parsed.origin;
+      }
     } catch {
-      return null;
+      // Ignore invalid env URL
     }
-  });
+  }
 
-  const [inputEmail, setInputEmail] = useState('');
+  if (typeof window !== 'undefined') {
+    const { origin, hostname } = window.location;
+    if (isPublicProductionOrigin(origin, hostname)) {
+      return origin;
+    }
+  }
+
+  return SHARED_APP_URL;
+}
+
+function buildSafeChallengeUrl(rawBase: string): string {
+  const trimmed = rawBase.trim();
+  if (!trimmed) {
+    return `${getDefaultPublicBaseUrl()}/?screen=challenge`;
+  }
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const parsed = new URL(withProtocol);
+    parsed.pathname = '/';
+    parsed.search = '';
+    parsed.searchParams.set('screen', 'challenge');
+    parsed.hash = '';
+    return parsed.toString();
+  } catch {
+    return `${getDefaultPublicBaseUrl()}/?screen=challenge`;
+  }
+}
+
+function loadCustomInviteBaseUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(INVITE_URL_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function resolveChallengeInviteUrl(customBaseUrl?: string): string {
+  const stored = customBaseUrl !== undefined ? customBaseUrl : loadCustomInviteBaseUrl();
+  if (stored.trim()) {
+    return buildSafeChallengeUrl(stored);
+  }
+  return buildSafeChallengeUrl(getDefaultPublicBaseUrl());
+}
+
+export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLogs }) => {
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [profileDocExists, setProfileDocExists] = useState<boolean | null>(null);
   const [inputName, setInputName] = useState('');
-  const [selectedGradient, setSelectedGradient] = useState('from-emerald-500 to-teal-700');
+  const [selectedGradient, setSelectedGradient] = useState(AVATAR_GRADIENTS[0]);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSavedToast, setProfileSavedToast] = useState(false);
+
   const [timeFilter, setTimeFilter] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [participants, setParticipants] = useState<ChallengeProfileDoc[]>([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState(false);
 
-  React.useEffect(() => {
+  const [customInviteUrl, setCustomInviteUrl] = useState<string>(loadCustomInviteBaseUrl);
+  const [inviteUrlDraft, setInviteUrlDraft] = useState<string>(
+    () => loadCustomInviteBaseUrl() || getDefaultPublicBaseUrl()
+  );
+  const [isEditingInviteUrl, setIsEditingInviteUrl] = useState(false);
+  const [inviteUrlSavedNotice, setInviteUrlSavedNotice] = useState(false);
+
+  useBackCloseHandler(isEditingInviteUrl, () => setIsEditingInviteUrl(false));
+
+  // Local batching buffer refs: track last synced Firestore total & snapshot to write only every 30 tasbihat or on leave/close
+  const lastSyncedTotalRef = useRef<number | null>(null);
+  const lastSyncedDateRef = useRef<string>('');
+  const syncInFlightRef = useRef<boolean>(false);
+
+  useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -72,79 +195,461 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
     };
   }, []);
 
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputEmail.trim() || !inputName.trim()) return;
+  // Compute authentic scores and streak from real local tasbih logs
+  const userStats = useMemo(() => {
+    const now = new Date();
+    const todayKey = todayLog.dateKey || getLocalDateKey(now);
 
-    const newProfile: ChallengeUserProfile = {
-      email: inputEmail.trim(),
-      name: inputName.trim(),
-      avatarColor: selectedGradient,
+    const getDayCount = (offsetDays: number) => {
+      const target = new Date(now);
+      target.setDate(target.getDate() - offsetDays);
+      const key = getLocalDateKey(target);
+      if (key === todayKey) {
+        return Math.max(allLogs[key] || 0, todayLog.totalCount);
+      }
+      return allLogs[key] || 0;
     };
 
-    try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(newProfile));
-    } catch {
-      // Ignore
-    }
-    setProfile(newProfile);
-  };
+    const dailyScore = getDayCount(0);
 
-  const handleLogout = () => {
-    try {
-      localStorage.removeItem(PROFILE_KEY);
-    } catch {
-      // Ignore
+    let weeklyScore = 0;
+    for (let i = 0; i < 7; i++) {
+      weeklyScore += getDayCount(i);
     }
-    setProfile(null);
-  };
 
-  const handleShareAchievement = async () => {
-    const score = todayLog.totalCount + 340;
-    const text = t.challengeShareTemplate.replace('{count}', String(score));
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({ title: `${t.challengeTitle} - ${t.appName}`, text });
-      } catch {
-        // Cancelled
+    let monthlyScore = 0;
+    for (let i = 0; i < 30; i++) {
+      monthlyScore += getDayCount(i);
+    }
+
+    let totalScore = 0;
+    let todayCounted = false;
+    for (const [dateKey, count] of Object.entries(allLogs)) {
+      if (dateKey === todayKey) {
+        totalScore += Math.max(count, todayLog.totalCount);
+        todayCounted = true;
+      } else {
+        totalScore += count;
       }
-    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    }
+    if (!todayCounted) {
+      totalScore += todayLog.totalCount;
+    }
+
+    let streak = 0;
+    for (let i = 0; i < 365; i++) {
+      const cnt = getDayCount(i);
+      if (cnt > 0) {
+        streak++;
+      } else if (i > 0) {
+        break;
+      }
+    }
+
+    return {
+      dailyScore,
+      weeklyScore,
+      monthlyScore,
+      totalScore,
+      streak,
+      lastActiveDate: todayKey,
+    };
+  }, [allLogs, todayLog.dateKey, todayLog.totalCount]);
+
+  // Keep latest state in a ref so unmount / pagehide flush always uses fresh data without extra effects
+  const latestSyncContextRef = useRef({
+    firebaseUser,
+    profileDocExists,
+    inputName,
+    selectedGradient,
+    userStats,
+    defaultName: t.challengeYouDefaultName,
+  });
+  latestSyncContextRef.current = {
+    firebaseUser,
+    profileDocExists,
+    inputName,
+    selectedGradient,
+    userStats,
+    defaultName: t.challengeYouDefaultName,
+  };
+
+  const flushBufferedSync = async (force: boolean) => {
+    const ctx = latestSyncContextRef.current;
+    if (!ctx.firebaseUser || ctx.profileDocExists !== true || syncInFlightRef.current) return;
+    if (lastSyncedTotalRef.current === null) return;
+
+    const pendingDelta = Math.max(0, ctx.userStats.totalScore - lastSyncedTotalRef.current);
+    const hasPendingBatch = force ? pendingDelta > 0 : pendingDelta >= SYNC_BATCH_THRESHOLD;
+    if (!hasPendingBatch) return;
+
+    syncInFlightRef.current = true;
+    const uid = ctx.firebaseUser.uid;
+    const docPath = `challengeParticipants/${uid}`;
+    const cleanName = (
+      ctx.inputName.trim() ||
+      ctx.firebaseUser.displayName ||
+      ctx.defaultName
+    ).slice(0, 60);
+
+    try {
+      await updateDoc(doc(db, 'challengeParticipants', uid), {
+        displayName: cleanName,
+        avatarColor: ctx.selectedGradient,
+        dailyScore: ctx.userStats.dailyScore,
+        weeklyScore: ctx.userStats.weeklyScore,
+        monthlyScore: ctx.userStats.monthlyScore,
+        totalScore: ctx.userStats.totalScore,
+        streak: ctx.userStats.streak,
+        lastActiveDate: ctx.userStats.lastActiveDate,
+        updatedAt: serverTimestamp(),
+      });
+      lastSyncedTotalRef.current = ctx.userStats.totalScore;
+      lastSyncedDateRef.current = ctx.userStats.lastActiveDate;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, docPath);
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  };
+
+  // Listen to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setProfileDocExists(null);
+        setParticipants([]);
+        lastSyncedTotalRef.current = null;
+        lastSyncedDateRef.current = '';
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load existing participant document upon sign-in (only writes on initial profile creation or if >= 30 batch reached)
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+    let cancelled = false;
+    const uid = firebaseUser.uid;
+    const docPath = `challengeParticipants/${uid}`;
+
+    const loadInitialProfile = async () => {
+      try {
+        const ref = doc(db, 'challengeParticipants', uid);
+        const snap = await getDoc(ref);
+        if (cancelled) return;
+
+        if (snap.exists()) {
+          const data = snap.data() as ChallengeProfileDoc;
+          const resolvedName = (
+            data.displayName ||
+            firebaseUser.displayName ||
+            latestSyncContextRef.current.defaultName
+          ).slice(0, 60);
+          const resolvedColor = data.avatarColor || getAvatarBgColor(resolvedName);
+          setInputName(resolvedName);
+          setSelectedGradient(resolvedColor);
+          setProfileDocExists(true);
+          lastSyncedTotalRef.current = data.totalScore ?? 0;
+          lastSyncedDateRef.current = data.lastActiveDate ?? '';
+
+          // Only push immediately if >= 30 new tasbihat accumulated while away from the challenge screen
+          const currentStats = latestSyncContextRef.current.userStats;
+          if (currentStats.totalScore - (data.totalScore ?? 0) >= SYNC_BATCH_THRESHOLD) {
+            await flushBufferedSync(false);
+          }
+        } else {
+          const currentStats = latestSyncContextRef.current.userStats;
+          const defaultName = (
+            firebaseUser.displayName?.trim() || latestSyncContextRef.current.defaultName
+          ).slice(0, 60);
+          const defaultColor = getAvatarBgColor(defaultName);
+          setInputName(defaultName);
+          setSelectedGradient(defaultColor);
+
+          await setDoc(ref, {
+            uid,
+            displayName: defaultName,
+            avatarColor: defaultColor,
+            dailyScore: currentStats.dailyScore,
+            weeklyScore: currentStats.weeklyScore,
+            monthlyScore: currentStats.monthlyScore,
+            totalScore: currentStats.totalScore,
+            streak: currentStats.streak,
+            lastActiveDate: currentStats.lastActiveDate,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          if (cancelled) return;
+          setProfileDocExists(true);
+          lastSyncedTotalRef.current = currentStats.totalScore;
+          lastSyncedDateRef.current = currentStats.lastActiveDate;
+        }
+      } catch (err) {
+        if (!cancelled) {
+          handleFirestoreError(err, OperationType.WRITE, docPath);
+        }
+      }
+    };
+
+    void loadInitialProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUser]);
+
+  // Batch trigger: ONLY send an update to Firestore once every 30 tasbihat (+30 delta)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || profileDocExists !== true) return;
+    if (lastSyncedTotalRef.current === null) return;
+    const pendingDelta = userStats.totalScore - lastSyncedTotalRef.current;
+    if (pendingDelta >= SYNC_BATCH_THRESHOLD) {
+      void flushBufferedSync(false);
+    }
+  }, [authReady, firebaseUser, profileDocExists, userStats.totalScore]);
+
+  // Flush remaining buffered tasbihat (< 30) only when leaving the Challenge screen or hiding/closing the page
+  useEffect(() => {
+    const handlePageHide = () => {
+      void flushBufferedSync(true);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushBufferedSync(true);
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      void flushBufferedSync(true);
+    };
+  }, []);
+
+  // Real-time Firestore leaderboard listener capped strictly to Top 50 participants
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+
+    setLoadingLeaderboard(true);
+    const scoreField =
+      timeFilter === 'daily'
+        ? 'dailyScore'
+        : timeFilter === 'weekly'
+          ? 'weeklyScore'
+          : 'monthlyScore';
+
+    const collectionPath = 'challengeParticipants';
+    const q = query(
+      collection(db, collectionPath),
+      orderBy(scoreField, 'desc'),
+      limit(LEADERBOARD_LIMIT)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const rows: ChallengeProfileDoc[] = snapshot.docs.map(
+          (docSnap) => docSnap.data() as ChallengeProfileDoc
+        );
+        setParticipants(rows);
+        setLoadingLeaderboard(false);
+      },
+      (err) => {
+        setLoadingLeaderboard(false);
+        handleFirestoreError(err, OperationType.LIST, collectionPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, firebaseUser, timeFilter]);
+
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAuthError(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await flushBufferedSync(true);
+    try {
+      await signOut(auth);
+    } catch {
+      // Ignore sign-out errors
+    }
+  };
+
+  const handleSaveProfileChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser) return;
+    const trimmed = inputName.trim().slice(0, 60);
+    if (!trimmed) return;
+
+    setSavingProfile(true);
+    const uid = firebaseUser.uid;
+    const docPath = `challengeParticipants/${uid}`;
+    try {
+      await updateDoc(doc(db, 'challengeParticipants', uid), {
+        displayName: trimmed,
+        avatarColor: selectedGradient,
+        dailyScore: userStats.dailyScore,
+        weeklyScore: userStats.weeklyScore,
+        monthlyScore: userStats.monthlyScore,
+        totalScore: userStats.totalScore,
+        streak: userStats.streak,
+        lastActiveDate: userStats.lastActiveDate,
+        updatedAt: serverTimestamp(),
+      });
+      lastSyncedTotalRef.current = userStats.totalScore;
+      lastSyncedDateRef.current = userStats.lastActiveDate;
+      setProfileSavedToast(true);
+      window.setTimeout(() => setProfileSavedToast(false), 1800);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, docPath);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const copyTextWithFallback = async (text: string): Promise<boolean> => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(text);
-        setCopiedNotice(true);
-        window.setTimeout(() => setCopiedNotice(false), 2000);
+        return true;
       } catch {
-        // Ignore
+        // Fall through to legacy copy fallback
       }
+    }
+    if (typeof document !== 'undefined') {
+      try {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const handleSaveCustomInviteUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inviteUrlDraft.trim();
+    try {
+      if (typeof window !== 'undefined') {
+        if (cleaned) {
+          window.localStorage.setItem(INVITE_URL_STORAGE_KEY, cleaned);
+        } else {
+          window.localStorage.removeItem(INVITE_URL_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setCustomInviteUrl(cleaned);
+    setInviteUrlSavedNotice(true);
+    window.setTimeout(() => {
+      setInviteUrlSavedNotice(false);
+      setIsEditingInviteUrl(false);
+    }, 900);
+  };
+
+  const handleResetCustomInviteUrl = () => {
+    const def = getDefaultPublicBaseUrl();
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(INVITE_URL_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setCustomInviteUrl('');
+    setInviteUrlDraft(def);
+    setInviteUrlSavedNotice(true);
+    window.setTimeout(() => setInviteUrlSavedNotice(false), 1200);
+  };
+
+  const handleInviteFriends = async () => {
+    const inviteUrl = resolveChallengeInviteUrl(customInviteUrl);
+    const shareText = `${t.challengeInviteMessage}\n${inviteUrl}`;
+
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: `${t.challengeTitle} - ${t.appName}`,
+          text: `${t.challengeInviteMessage}\n${inviteUrl}`,
+          url: inviteUrl,
+        });
+        return;
+      } catch {
+        // User dismissed native share or unsupported; fall back to clipboard copy
+      }
+    }
+
+    const copied = await copyTextWithFallback(shareText);
+    if (copied) {
+      setCopiedNotice(true);
+      window.setTimeout(() => setCopiedNotice(false), 2200);
     }
   };
 
-  // Build leaderboard
-  const leaderboard: LeaderboardParticipant[] = React.useMemo(() => {
-    const userScore = todayLog.totalCount + 340; // baseline bonus for demo
-    const userItem: LeaderboardParticipant = {
-      id: 'current-user',
-      name: profile?.name || t.challengeYouDefaultName,
-      email: profile?.email || 'user@example.com',
-      score: userScore,
-      streak: 7,
-      avatarColor: profile?.avatarColor || getAvatarBgColor(profile?.name || t.challengeYouDefaultName),
-      isCurrentUser: true,
-    };
+  const activeUserScore =
+    timeFilter === 'daily'
+      ? userStats.dailyScore
+      : timeFilter === 'weekly'
+        ? userStats.weeklyScore
+        : userStats.monthlyScore;
 
-    const list = [userItem, ...MOCK_PARTICIPANTS];
-    // Sort descending by score
-    return list.sort((a, b) => b.score - a.score);
-  }, [profile, todayLog.totalCount, t.challengeYouDefaultName]);
+  // Merge locally buffered tasbihat (+1..29) optimistically onto the current user's leaderboard row until batch flush
+  const leaderboard: LeaderboardParticipant[] = useMemo(() => {
+    const mapped = participants.map((p) => {
+      const remoteScore =
+        timeFilter === 'daily'
+          ? p.dailyScore
+          : timeFilter === 'weekly'
+            ? p.weeklyScore
+            : p.monthlyScore;
+      const isCurrentUser = firebaseUser?.uid === p.uid;
+      return {
+        uid: p.uid,
+        displayName: isCurrentUser ? inputName.trim() || p.displayName : p.displayName,
+        avatarColor: isCurrentUser ? selectedGradient || p.avatarColor : p.avatarColor || getAvatarBgColor(p.displayName),
+        score: isCurrentUser ? Math.max(remoteScore, activeUserScore) : remoteScore,
+        streak: isCurrentUser ? Math.max(p.streak || 0, userStats.streak) : p.streak || 0,
+        isCurrentUser,
+      };
+    });
 
-  const gradients = [
-    'from-emerald-500 to-teal-700',
-    'from-blue-600 to-indigo-800',
-    'from-amber-500 to-orange-700',
-    'from-violet-600 to-purple-800',
-    'from-rose-500 to-pink-700',
-    'from-cyan-600 to-blue-700',
-  ];
+    mapped.sort((a, b) => b.score - a.score);
+    return mapped;
+  }, [participants, timeFilter, firebaseUser?.uid, inputName, selectedGradient, activeUserScore, userStats.streak]);
+
+  const currentUserRank = useMemo(() => {
+    if (!firebaseUser) return null;
+    const idx = leaderboard.findIndex((p) => p.uid === firebaseUser.uid);
+    return idx >= 0 ? idx + 1 : null;
+  }, [leaderboard, firebaseUser]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -159,134 +664,245 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
       )}
 
       {/* Header Banner */}
-      <section className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-start gap-4">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center border shrink-0 breathing-active"
-            style={{
-              backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
-              borderColor: 'rgba(var(--accent-gold-rgb), 0.3)',
-              color: 'var(--accent-gold)',
-            }}
-          >
-            <Trophy className="w-7 h-7" />
+      <section className="glass-panel rounded-3xl p-5 sm:p-8 space-y-4 overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center border shrink-0 breathing-active"
+              style={{
+                backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                borderColor: 'rgba(var(--accent-gold-rgb), 0.3)',
+                color: 'var(--accent-gold)',
+              }}
+            >
+              <Trophy className="w-7 h-7" />
+            </div>
+            <div className="space-y-1 min-w-0 flex-1">
+              <h1 className="heading-fluid font-bold break-words" style={{ color: 'var(--text-primary)' }}>
+                {t.challengeTitle}
+              </h1>
+              <p className="text-sm leading-relaxed max-w-xl break-words" style={{ color: 'var(--text-secondary)' }}>
+                {t.challengeSubtitle}
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              {t.challengeTitle}
-            </h1>
-            <p className="text-sm leading-relaxed max-w-xl" style={{ color: 'var(--text-secondary)' }}>
-              {t.challengeSubtitle}
-            </p>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-3 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handleShareAchievement}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer border transition-transform active:scale-[0.98]"
-            style={{
-              backgroundColor: copiedNotice ? 'var(--accent)' : 'rgba(var(--accent-rgb), 0.12)',
-              borderColor: copiedNotice ? 'var(--accent)' : 'var(--border-luminous)',
-              color: copiedNotice ? 'var(--accent-contrast)' : 'var(--accent)',
-            }}
-          >
-            {copiedNotice ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-            <span>{copiedNotice ? t.challengeShareCopied : t.challengeShareBtn}</span>
-          </button>
-
-          {profile && (
-            <div className="flex items-center gap-3 glass-card rounded-2xl p-3 shrink-0">
-              <LetterAvatar name={profile.name} bgColor={profile.avatarColor} size="w-11 h-11 text-lg" />
-              <div>
-                <div className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                  {profile.name}
-                </div>
-                <div className="text-[11px] tabular-nums" style={{ color: 'var(--accent)' }}>
-                  {t.challengeYourScoreLabel} {todayLog.totalCount + 340} {t.challengeTasbihUnit}
-                </div>
-              </div>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={handleLogout}
-                className="ms-2 w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-                title={t.challengeLogoutTitle}
-                aria-label={t.challengeLogoutTitle}
+                onClick={handleInviteFriends}
+                className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer border transition-transform active:scale-[0.98] min-w-0"
+                style={{
+                  backgroundColor: copiedNotice ? 'var(--accent)' : 'rgba(var(--accent-gold-rgb), 0.14)',
+                  borderColor: copiedNotice ? 'var(--accent)' : 'rgba(var(--accent-gold-rgb), 0.42)',
+                  color: copiedNotice ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                  boxShadow: copiedNotice
+                    ? '0 0 18px rgba(var(--accent-rgb), 0.45)'
+                    : '0 0 14px -4px rgba(var(--accent-gold-rgb), 0.3)',
+                }}
               >
-                <LogOut className="w-4 h-4" />
+                {copiedNotice ? <Check className="w-4 h-4 shrink-0" /> : <UserPlus className="w-4 h-4 shrink-0" />}
+                <span className="truncate">{copiedNotice ? t.challengeInviteCopied : t.challengeInviteBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteUrlDraft(customInviteUrl || getDefaultPublicBaseUrl());
+                  setIsEditingInviteUrl((prev) => !prev);
+                }}
+                className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: isEditingInviteUrl ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                  borderColor: isEditingInviteUrl ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: isEditingInviteUrl ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+                title={t.challengeInviteEditUrlLabel}
+                aria-label={t.challengeInviteEditUrlLabel}
+              >
+                <Link2 className="w-4 h-4" />
               </button>
             </div>
-          )}
+
+            {firebaseUser && (
+              <div className="glass-card rounded-2xl p-3 w-full sm:w-auto max-w-full min-w-0 flex flex-wrap items-center justify-between gap-2.5 overflow-hidden">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <LetterAvatar
+                    name={inputName || firebaseUser.displayName || t.challengeYouDefaultName}
+                    bgColor={selectedGradient}
+                    size="w-11 h-11 text-lg"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div
+                      className="text-sm font-bold flex flex-wrap items-center gap-1.5 min-w-0"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <span className="break-words min-w-0 max-w-full">
+                        {inputName || firebaseUser.displayName || t.challengeYouDefaultName}
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                        <span>{t.challengeSyncingBadge}</span>
+                      </span>
+                    </div>
+                    <div
+                      className="text-[11px] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words min-w-0"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      <span className="break-words">
+                        {t.challengeYourScoreLabel} {activeUserScore} {t.challengeTasbihUnit}
+                      </span>
+                      {currentUserRank && (
+                        <span className="shrink-0" style={{ color: 'var(--accent-gold)' }}>
+                          · {t.challengeYourRankLabel} #{currentUserRank}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 self-start sm:self-center"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={t.challengeLogoutTitle}
+                  aria-label={t.challengeLogoutTitle}
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+
+        {isEditingInviteUrl && (
+          <form
+            onSubmit={handleSaveCustomInviteUrl}
+            className="glass-card rounded-2xl p-3.5 sm:p-4 border space-y-2.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {t.challengeInviteEditUrlLabel}
+              </label>
+              <button
+                type="button"
+                onClick={handleResetCustomInviteUrl}
+                className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer"
+                style={{ color: 'var(--accent-gold)' }}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t.challengeInviteResetBtn}</span>
+              </button>
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="url"
+                dir="ltr"
+                value={inviteUrlDraft}
+                onChange={(e) => setInviteUrlDraft(e.target.value)}
+                placeholder={t.challengeInviteUrlPlaceholder}
+                className="flex-1 h-10 px-3 rounded-xl border text-xs sm:text-sm min-w-0"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                className="h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                style={{
+                  backgroundColor: inviteUrlSavedNotice ? 'var(--accent-gold)' : 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                {inviteUrlSavedNotice ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                <span>{inviteUrlSavedNotice ? t.challengeInviteUrlSaved : t.challengeInviteSaveBtn}</span>
+              </button>
+            </div>
+            <div className="text-[11px] truncate opacity-80" dir="ltr" style={{ color: 'var(--text-secondary)' }}>
+              {buildSafeChallengeUrl(inviteUrlDraft)}
+            </div>
+          </form>
+        )}
       </section>
 
-      {/* If not logged in, show Privacy-First Registration form */}
-      {!profile && (
-        <section className="glass-strong rounded-3xl p-6 sm:p-8 max-w-xl mx-auto space-y-6">
-          <div className="text-center space-y-2">
+      {/* Sign-in / Profile Customization Card */}
+      {!firebaseUser ? (
+        <section className="glass-strong rounded-3xl p-6 sm:p-8 max-w-xl mx-auto space-y-5 text-center">
+          <div className="space-y-2">
             <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
               {t.challengeJoinTitle}
             </h2>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {t.challengeJoinPrivacy}
             </p>
           </div>
 
-          <form onSubmit={handleRegister} className="space-y-4">
-            <div className="flex justify-center py-2">
-              <LetterAvatar
-                name={inputName || t.challengeYouDefaultName.charAt(0) || 'H'}
-                bgColor={selectedGradient}
-                size="w-20 h-20 text-3xl"
-              />
+          {authError && (
+            <div className="text-xs px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300">
+              {authError}
             </div>
+          )}
 
-            <div className="space-y-1.5">
+          <button
+            type="button"
+            disabled={authBusy || !authReady}
+            onClick={handleGoogleLogin}
+            className="w-full h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 cursor-pointer transition-transform active:scale-[0.98] disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--accent)',
+              color: 'var(--accent-contrast)',
+              boxShadow: '0 8px 24px -6px rgba(var(--accent-rgb), 0.5)',
+            }}
+          >
+            <LogIn className="w-4 h-4" />
+            <span>{t.challengeGoogleLoginBtn}</span>
+          </button>
+        </section>
+      ) : (
+        <section className="glass-card rounded-3xl p-5 sm:p-6">
+          <form onSubmit={handleSaveProfileChanges} className="flex flex-col md:flex-row md:items-end gap-4">
+            <div className="flex-1 space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 {t.challengeNameLabel}
               </label>
               <input
                 type="text"
+                maxLength={60}
                 value={inputName}
                 onChange={(e) => setInputName(e.target.value)}
                 placeholder={t.challengeNamePlaceholder}
-                className="w-full h-12 px-4 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                className="w-full h-11 px-3.5 rounded-xl border text-sm"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
                 required
               />
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                {t.challengeEmailLabel}
-              </label>
-              <input
-                type="email"
-                value={inputEmail}
-                onChange={(e) => setInputEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full h-12 px-4 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                dir="ltr"
-                required
-              />
-            </div>
-
-            {/* Gradient Selector for Avatar */}
-            <div className="space-y-2 pt-1">
-              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 {t.challengeAvatarColorLabel}
               </label>
-              <div className="flex items-center justify-center gap-3">
-                {gradients.map((grad) => (
+              <div className="flex flex-wrap items-center gap-2 min-h-11">
+                {AVATAR_GRADIENTS.map((grad) => (
                   <button
                     key={grad}
                     type="button"
                     onClick={() => setSelectedGradient(grad)}
-                    className={`w-9 h-9 rounded-full bg-gradient-to-br ${grad} transition-transform cursor-pointer ${
-                      selectedGradient === grad ? 'ring-2 ring-white scale-110' : 'opacity-80 hover:opacity-100'
+                    className={`w-8 h-8 rounded-full bg-gradient-to-br ${grad} transition-transform cursor-pointer shrink-0 ${
+                      selectedGradient === grad ? 'ring-2 ring-white scale-110' : 'opacity-75 hover:opacity-100'
                     }`}
                   />
                 ))}
@@ -295,21 +911,21 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
 
             <button
               type="submit"
-              className="w-full h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.98]"
+              disabled={savingProfile}
+              className="h-11 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-transform active:scale-[0.98]"
               style={{
-                backgroundColor: 'var(--accent)',
+                backgroundColor: profileSavedToast ? 'var(--accent-gold)' : 'var(--accent)',
                 color: 'var(--accent-contrast)',
-                boxShadow: '0 8px 24px -6px rgba(var(--accent-rgb), 0.5)',
               }}
             >
-              <LogIn className="w-4 h-4" />
-              <span>{t.challengeLoginBtn}</span>
+              {profileSavedToast ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+              <span>{profileSavedToast ? t.challengeSavedToast : t.challengeSaveProfileBtn}</span>
             </button>
           </form>
         </section>
       )}
 
-      {/* Leaderboard Section */}
+      {/* Real Firestore Leaderboard Section */}
       <section className="glass-panel rounded-3xl p-6 sm:p-7 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -321,131 +937,196 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog }) => 
             </p>
           </div>
 
+          {/* Sliding Glow Timeframe Tabs */}
           <div
-            className="inline-flex rounded-xl p-1 border text-xs font-medium"
+            className="relative inline-flex rounded-xl p-1 border text-xs font-medium"
             style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
           >
-            {(['daily', 'weekly', 'monthly'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setTimeFilter(mode)}
-                className="px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: timeFilter === mode ? 'var(--accent)' : 'transparent',
-                  color: timeFilter === mode ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                }}
-              >
-                {mode === 'daily'
-                  ? t.challengeFilterDaily
-                  : mode === 'weekly'
-                    ? t.challengeFilterWeekly
-                    : t.challengeFilterMonthly}
-              </button>
-            ))}
+            {(['daily', 'weekly', 'monthly'] as const).map((mode) => {
+              const active = timeFilter === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setTimeFilter(mode)}
+                  className="relative min-h-[44px] px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                  style={{
+                    color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="challengeTimeFilterGlow"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                      className="absolute inset-0 rounded-lg pointer-events-none"
+                      style={{
+                        backgroundColor: 'var(--accent)',
+                        boxShadow:
+                          '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {mode === 'daily'
+                      ? t.challengeFilterDaily
+                      : mode === 'weekly'
+                        ? t.challengeFilterWeekly
+                        : t.challengeFilterMonthly}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Top 3 Podium Cards */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-4">
-          {/* 2nd Place */}
-          {leaderboard[1] && (
-            <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-4">
-              <span className="absolute -top-3 w-7 h-7 rounded-full bg-slate-300 text-slate-900 font-bold text-xs flex items-center justify-center shadow">
-                2
-              </span>
-              <LetterAvatar name={leaderboard[1].name} bgColor={leaderboard[1].avatarColor} size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg" />
-              <div className="min-w-0 w-full space-y-0.5">
-                <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
-                  {leaderboard[1].name}
-                </div>
-                <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
-                  {leaderboard[1].score} ⟡
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 1st Place */}
-          {leaderboard[0] && (
-            <div className="glass-strong rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative border-2 border-[var(--accent-gold)]">
-              <span className="absolute -top-3.5 w-8 h-8 rounded-full bg-[var(--accent-gold)] text-slate-950 font-bold text-sm flex items-center justify-center shadow-lg">
-                <Crown className="w-4 h-4" />
-              </span>
-              <LetterAvatar name={leaderboard[0].name} bgColor={leaderboard[0].avatarColor} size="w-12 h-12 sm:w-14 sm:h-14 text-lg sm:text-xl" />
-              <div className="min-w-0 w-full space-y-0.5">
-                <div className="text-xs sm:text-sm font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
-                  {leaderboard[0].name}
-                </div>
-                <div className="text-xs tabular-nums font-bold" style={{ color: 'var(--accent-gold)' }} dir="ltr">
-                  {leaderboard[0].score} ⟡
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 3rd Place */}
-          {leaderboard[2] && (
-            <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-6">
-              <span className="absolute -top-3 w-7 h-7 rounded-full bg-amber-700 text-white font-bold text-xs flex items-center justify-center shadow">
-                3
-              </span>
-              <LetterAvatar name={leaderboard[2].name} bgColor={leaderboard[2].avatarColor} size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg" />
-              <div className="min-w-0 w-full space-y-0.5">
-                <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
-                  {leaderboard[2].name}
-                </div>
-                <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
-                  {leaderboard[2].score} ⟡
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Full Ranking List */}
-        <div className="space-y-2 pt-2">
-          {leaderboard.map((item, idx) => {
-            const rank = idx + 1;
-            return (
+        {!firebaseUser ? (
+          <div className="glass-card rounded-2xl p-8 text-center space-y-3">
+            <Users className="w-8 h-8 mx-auto opacity-75" style={{ color: 'var(--accent)' }} />
+            <p className="text-xs sm:text-sm leading-relaxed max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
+              {t.challengeSignInToViewNote}
+            </p>
+          </div>
+        ) : loadingLeaderboard ? (
+          <div className="space-y-2.5 py-2">
+            {[0, 1, 2].map((skeletonIdx) => (
               <div
-                key={item.id}
-                className={`glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 sm:gap-4 transition-all ${
-                  item.isCurrentUser ? 'border-2 border-[var(--accent)] bg-[rgba(var(--accent-rgb),0.12)]' : ''
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span
-                    className="w-7 text-center font-bold text-xs sm:text-sm tabular-nums shrink-0"
-                    style={{ color: rank <= 3 ? 'var(--accent-gold)' : 'var(--text-muted)' }}
-                  >
-                    #{rank}
+                key={skeletonIdx}
+                className="h-16 rounded-2xl animate-pulse border"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              />
+            ))}
+          </div>
+        ) : leaderboard.length === 0 ? (
+          <div className="glass-card rounded-2xl p-8 text-center space-y-4">
+            <Users className="w-8 h-8 mx-auto opacity-75" style={{ color: 'var(--accent-gold)' }} />
+            <p className="text-xs sm:text-sm leading-relaxed max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
+              {t.challengeEmptyLeaderboard}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Top 3 Podium Cards (rendered only for real registered participants) */}
+            <div className="grid grid-cols-1 min-[350px]:grid-cols-3 gap-3 pt-4">
+              {/* 2nd Place */}
+              {leaderboard[1] ? (
+                <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-4">
+                  <span className="absolute -top-3 w-7 h-7 rounded-full bg-slate-300 text-slate-900 font-bold text-xs flex items-center justify-center shadow">
+                    2
                   </span>
-                  <LetterAvatar name={item.name} bgColor={item.avatarColor} size="w-10 h-10 text-base" />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-xs sm:text-sm font-semibold leading-relaxed flex flex-wrap items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                      <span className="truncate max-w-full">{item.name}</span>
-                      {item.isCurrentUser && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-bold shrink-0">
-                          {t.challengeYouBadge}
-                        </span>
-                      )}
+                  <LetterAvatar
+                    name={leaderboard[1].displayName}
+                    bgColor={leaderboard[1].avatarColor}
+                    size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg"
+                  />
+                  <div className="min-w-0 w-full space-y-0.5">
+                    <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                      {leaderboard[1].displayName}
                     </div>
-                    <div className="text-[11px] tabular-nums leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                      {t.challengeStreakPrefix} {item.streak} {t.challengeStreakDaysSuffix}
+                    <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
+                      {leaderboard[1].score} ⟡
                     </div>
                   </div>
                 </div>
+              ) : (
+                <div />
+              )}
 
-                <div className="text-end shrink-0">
-                  <div className="text-sm sm:text-base font-bold tabular-nums" style={{ color: 'var(--accent)' }} dir="ltr">
-                    {item.score} <span className="text-xs font-normal opacity-75">{t.challengeTasbihUnit}</span>
+              {/* 1st Place */}
+              {leaderboard[0] && (
+                <div className="glass-strong rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative border-2 border-[var(--accent-gold)]">
+                  <span className="absolute -top-3.5 w-8 h-8 rounded-full bg-[var(--accent-gold)] text-slate-950 font-bold text-sm flex items-center justify-center shadow-lg">
+                    <Crown className="w-4 h-4" />
+                  </span>
+                  <LetterAvatar
+                    name={leaderboard[0].displayName}
+                    bgColor={leaderboard[0].avatarColor}
+                    size="w-12 h-12 sm:w-14 sm:h-14 text-lg sm:text-xl"
+                  />
+                  <div className="min-w-0 w-full space-y-0.5">
+                    <div className="text-xs sm:text-sm font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                      {leaderboard[0].displayName}
+                    </div>
+                    <div className="text-xs tabular-nums font-bold" style={{ color: 'var(--accent-gold)' }} dir="ltr">
+                      {leaderboard[0].score} ⟡
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              )}
+
+              {/* 3rd Place */}
+              {leaderboard[2] ? (
+                <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative mt-6">
+                  <span className="absolute -top-3 w-7 h-7 rounded-full bg-amber-700 text-white font-bold text-xs flex items-center justify-center shadow">
+                    3
+                  </span>
+                  <LetterAvatar
+                    name={leaderboard[2].displayName}
+                    bgColor={leaderboard[2].avatarColor}
+                    size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg"
+                  />
+                  <div className="min-w-0 w-full space-y-0.5">
+                    <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                      {leaderboard[2].displayName}
+                    </div>
+                    <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
+                      {leaderboard[2].score} ⟡
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div />
+              )}
+            </div>
+
+            {/* Full Authentic Ranking List */}
+            <div className="space-y-2 pt-2">
+              {leaderboard.map((item, idx) => {
+                const rank = idx + 1;
+                return (
+                  <div
+                    key={item.uid}
+                    className={`glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 sm:gap-4 transition-all ${
+                      item.isCurrentUser ? 'border-2 border-[var(--accent)] bg-[rgba(var(--accent-rgb),0.12)]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span
+                        className="w-7 text-center font-bold text-xs sm:text-sm tabular-nums shrink-0"
+                        style={{ color: rank <= 3 ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+                      >
+                        #{rank}
+                      </span>
+                      <LetterAvatar name={item.displayName} bgColor={item.avatarColor} size="w-10 h-10 text-base" />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-xs sm:text-sm font-semibold leading-relaxed flex flex-wrap items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                          <span className="truncate max-w-full">{item.displayName}</span>
+                          {item.isCurrentUser && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-bold shrink-0">
+                              {t.challengeYouBadge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] tabular-nums leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                          {t.challengeStreakPrefix} {item.streak} {t.challengeStreakDaysSuffix}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-end shrink-0">
+                      <div className="text-sm sm:text-base font-bold tabular-nums" style={{ color: 'var(--accent)' }} dir="ltr">
+                        {item.score} <span className="text-xs font-normal opacity-75">{t.challengeTasbihUnit}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

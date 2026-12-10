@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { isRtlLanguage, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
+import { useBackCloseHandler } from '../utils/backNavigation';
 
 export interface FloatingTasbihState {
   enabled: boolean;
@@ -225,6 +226,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   const [burstKey, setBurstKey] = useState(0);
   const [customTargetInput, setCustomTargetInput] = useState('');
   const isRtl = isRtlLanguage(language);
+  useBackCloseHandler(isPanelOpen, () => setIsPanelOpen(false));
 
   const orb = useDraggableEdgeOrb({
     storageKey: 'hisn_floating_tasbih_pos_v1',

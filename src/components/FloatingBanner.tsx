@@ -98,7 +98,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     // 1. Smart Floating Capsule (الكبسولة الذكية العائمة)
     if (popupStyle === 'dynamic-island') {
       return (
-        <div className="fixed top-3 inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
+        <div className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
           <motion.div
             key={`${alert.id}-capsule`}
             initial={anim.initial}
@@ -214,7 +214,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     // 2. Luminous Glass Card (اللوحة الزجاجية المضيئة)
     if (popupStyle === 'glass-card') {
       return (
-        <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
+        <div className="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
           <motion.div
             key={`${alert.id}-glass`}
             initial={anim.initial}
@@ -356,7 +356,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     // 3. Royal Arabesque Card (البطاقة الملكية المزخرفة)
     if (popupStyle === 'islamic-frame') {
       return (
-        <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
+        <div className="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
           <motion.div
             key={`${alert.id}-royal`}
             initial={anim.initial}
@@ -516,7 +516,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
       const dockOffset = dockCirc - (pct / 100) * dockCirc;
 
       return (
-        <div className="fixed top-20 start-3 sm:start-6 z-50 pointer-events-none">
+        <div className="fixed top-[calc(4.75rem+env(safe-area-inset-top,0px))] start-3 sm:start-6 z-50 pointer-events-none">
           <motion.div
             key={`${alert.id}-dock`}
             initial={anim.initial}

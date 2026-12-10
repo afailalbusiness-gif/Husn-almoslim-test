@@ -136,7 +136,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 px-2 h-8 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -147,10 +147,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <span>{t.backToChapters}</span>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             {/* Font size */}
             <div
-              className="inline-flex items-center rounded-lg border h-8 px-1"
+              className="inline-flex items-center rounded-xl border min-h-[44px] px-1"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
@@ -160,7 +160,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 type="button"
                 disabled={fontSizeStep <= 0}
                 onClick={() => onChangeFontSize(Math.max(0, fontSizeStep - 1))}
-                className="px-1 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="min-w-[36px] min-h-[40px] px-1 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
                 title={t.fontSmallerTitle}
               >
@@ -173,7 +173,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 type="button"
                 disabled={fontSizeStep >= 3}
                 onClick={() => onChangeFontSize(Math.min(3, fontSizeStep + 1))}
-                className="px-1 h-6 rounded flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="min-w-[36px] min-h-[40px] px-1 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
                 title={t.fontLargerTitle}
               >
@@ -186,7 +186,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               type="button"
               onClick={onToggleAutoAdvance}
               title={t.autoAdvanceLabel}
-              className="h-8 px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: autoAdvance ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
                 borderColor: autoAdvance ? 'var(--accent)' : 'var(--border-subtle)',
@@ -201,7 +201,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <button
               type="button"
               onClick={() => onResetChapter(chapter.id)}
-              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
               style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               title={t.resetChapter}
             >
@@ -212,7 +212,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <button
               type="button"
               onClick={() => onToggleFavoriteChapter(chapter.id)}
-              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
               style={{
                 backgroundColor: isChapterFavorite ? 'rgba(var(--accent-gold-rgb), 0.15)' : 'var(--bg-surface)',
                 borderColor: isChapterFavorite ? 'var(--accent-gold)' : 'var(--border-subtle)',
@@ -302,7 +302,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy(item.id, item.text)}
-                    className="h-7 px-2.5 rounded-lg flex items-center gap-1 text-[11px] transition-colors cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer"
                     style={{ backgroundColor: 'var(--bg-surface)', color: copiedId === item.id ? 'var(--accent)' : 'var(--text-muted)' }}
                   >
                     {copiedId === item.id ? (
@@ -321,7 +321,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteDhikr(key)}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                     style={{ backgroundColor: 'var(--bg-surface)', color: isFavDhikr ? 'var(--accent-gold)' : 'var(--text-muted)' }}
                   >
                     <ShapeRippleIcon kind="heart" active={isFavDhikr} className="w-3.5 h-3.5" />
@@ -451,7 +451,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       </div>
 
       {/* Previous / Next Chapter Footer */}
-      <div className="grid grid-cols-2 items-stretch gap-2.5 shrink-0 pt-1">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 items-stretch gap-2.5 shrink-0 pt-1">
         {prevChapter ? (
           <button
             type="button"

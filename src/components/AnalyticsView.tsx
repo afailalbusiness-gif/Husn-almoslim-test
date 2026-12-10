@@ -8,6 +8,7 @@ import {
   TrendingUp,
   Trophy,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import type { DailyTasbihLog, LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import {
@@ -189,7 +190,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <BarChart3 className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="heading-fluid font-bold leading-relaxed" style={{ color: 'var(--text-primary)' }}>
               {t.dailyTasbihTitle}
             </h1>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -198,38 +199,47 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         </div>
 
-        {/* Weekly / Monthly Toggle */}
+        {/* Weekly / Monthly Toggle with Sliding Glow */}
         <div
-          className="inline-flex rounded-xl p-1 border text-xs font-medium shrink-0 self-start sm:self-center"
+          className="relative inline-flex rounded-xl p-1 border text-xs font-medium shrink-0 self-start sm:self-center"
           style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
         >
-          <button
-            type="button"
-            onClick={() => setViewMode('weekly')}
-            className="px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
-            style={{
-              backgroundColor: viewMode === 'weekly' ? 'var(--accent)' : 'transparent',
-              color: viewMode === 'weekly' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-            }}
-          >
-            {t.analyticsWeekly}
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('monthly')}
-            className="px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
-            style={{
-              backgroundColor: viewMode === 'monthly' ? 'var(--accent)' : 'transparent',
-              color: viewMode === 'monthly' ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-            }}
-          >
-            {t.analyticsMonthly}
-          </button>
+          {(['weekly', 'monthly'] as const).map((mode) => {
+            const active = viewMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                className="relative min-h-[44px] px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                style={{
+                  color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                }}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="analyticsModeGlow"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                    className="absolute inset-0 rounded-lg pointer-events-none"
+                    style={{
+                      backgroundColor: 'var(--accent)',
+                      boxShadow:
+                        '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">
+                  {mode === 'weekly' ? t.analyticsWeekly : t.analyticsMonthly}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
       {/* Summary Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-4">
         {/* Card 1: Today / Total All Time */}
         <div className="glass-card rounded-2xl p-5 space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -368,7 +378,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Rawatib Weekly & Monthly Totals */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="glass-card rounded-2xl p-4 space-y-1">
             <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
               {t.analyticsWeekRakats}

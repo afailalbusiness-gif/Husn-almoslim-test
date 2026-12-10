@@ -111,6 +111,18 @@ export type PopupStyleOption =
 
 export type PopupAnimationOption = 'slide-top' | 'glow-fade' | 'elastic-bounce' | 'center-expand';
 
+export type ChapterLayoutMode = 'grid-4' | 'grid-2' | 'list';
+
+export interface LocationSelection {
+  mode: 'auto' | 'country';
+  countryCode?: string;
+  nameAr?: string;
+  nameEn?: string;
+  lat: number;
+  lng: number;
+  tz?: string;
+}
+
 export interface AppSettings {
   theme: ThemeId;
   customAccent: string | null;
@@ -119,4 +131,5 @@ export interface AppSettings {
   autoAdvance: boolean;
   popupStyle: PopupStyleOption;
   popupAnimation: PopupAnimationOption;
+  chapterLayout?: ChapterLayoutMode;
 }

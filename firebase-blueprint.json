@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "ChallengeParticipant": {
+      "title": "ChallengeParticipant",
+      "description": "Public leaderboard profile and tasbih scores for an authenticated participant (zero PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the participant"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Chosen public display name or nickname"
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Tailwind gradient key for letter emblem"
+        },
+        "dailyScore": {
+          "type": "number",
+          "description": "Tasbih count recorded for lastActiveDate"
+        },
+        "weeklyScore": {
+          "type": "number",
+          "description": "Rolling 7-day tasbih total"
+        },
+        "monthlyScore": {
+          "type": "number",
+          "description": "Rolling 30-day tasbih total"
+        },
+        "totalScore": {
+          "type": "number",
+          "description": "Cumulative all-time tasbih score"
+        },
+        "streak": {
+          "type": "number",
+          "description": "Consecutive active days count"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Local YYYY-MM-DD date string for dailyScore"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when participant first joined"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest score sync"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarColor",
+        "dailyScore",
+        "weeklyScore",
+        "monthlyScore",
+        "totalScore",
+        "streak",
+        "lastActiveDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/challengeParticipants/{userId}": {
+      "schema": {
+        "$ref": "#/entities/ChallengeParticipant"
+      },
+      "description": "Stores verified users' public tasbih challenge scores and letter emblem preferences."
+    }
+  }
+}

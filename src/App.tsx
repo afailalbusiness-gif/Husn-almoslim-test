@@ -10,6 +10,7 @@ import {
   type ChapterFilter,
   type DailyProgressMap,
   type DailyTasbihLog,
+  type LocationSelection,
   type PopupAnimationOption,
   type PopupStyleOption,
   type ReminderFrequency,
@@ -32,6 +33,7 @@ import { ChapterReader } from './components/ChapterReader';
 import { FavoritesView } from './components/FavoritesView';
 import { RemindMeView } from './components/RemindMeView';
 import { QuickSettingsPanel } from './components/QuickSettingsPanel';
+import { CountryPickerModal } from './components/CountryPickerModal';
 import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
 import {
   FloatingTasbihOrb,
@@ -40,9 +42,11 @@ import {
 import { AnalyticsView } from './components/AnalyticsView';
 import { ChallengeView } from './components/ChallengeView';
 import { SplashScreen } from './components/SplashScreen';
+import { OnboardingShowcase } from './components/OnboardingShowcase';
 import {
   attachNativeActionListener,
   fireImmediateNativePopup,
+  hasHisnNativeBridge,
   initNativeNotifications,
   isNativePlatform,
   registerNativeTasbihAction,
@@ -61,7 +65,14 @@ import {
   type SunnahCheckKey,
   type SunnahHistoryMap,
 } from './utils/sunnahStorage';
-import { getUpcomingSunnahScheduleEvents } from './utils/solarTime';
+import { getUpcomingSunnahScheduleEvents, type GeoCoords } from './utils/solarTime';
+import {
+  DEFAULT_LOCATION,
+  detectAutoLocation,
+  loadSavedLocation,
+  saveLocationSelection,
+} from './utils/locationStorage';
+import { useAutoHideBars } from './utils/useAutoHideBars';
 import {
   FASTING_EVENT_COPY,
   getUpcomingFastingEvents,
@@ -69,6 +80,11 @@ import {
   saveFastingConfig,
 } from './services/fastingService';
 import { useOnlineStatus } from './utils/pwaInstall';
+import {
+  popTopOpenModal,
+  subscribeModalStack,
+  useBackCloseHandler,
+} from './utils/backNavigation';
 
 const SETTINGS_KEY = 'hisn_settings_v1';
 const PROGRESS_KEY = 'hisn_daily_progress_v1';
@@ -76,6 +92,7 @@ const TASBIH_LOG_KEY = 'hisn_daily_tasbih_v1';
 const FAV_CHAPTERS_KEY = 'hisn_fav_chapters_v1';
 const FAV_ADHKAR_KEY = 'hisn_fav_adhkar_v1';
 const REMINDERS_KEY = 'hisn_reminders_v1';
+const ONBOARDING_COMPLETED_KEY = 'hisn_onboarding_completed_v1';
 
 function getTodayDateKey(): string {
   const d = new Date();
@@ -114,6 +131,7 @@ function loadSettings(): AppSettings {
         autoAdvance: true,
         popupStyle: 'dynamic-island',
         popupAnimation: 'slide-top',
+        chapterLayout: 'grid-4',
         ...JSON.parse(raw),
       };
     }
@@ -128,6 +146,7 @@ function loadSettings(): AppSettings {
     autoAdvance: true,
     popupStyle: 'dynamic-island',
     popupAnimation: 'slide-top',
+    chapterLayout: 'grid-4',
   };
 }
 
@@ -270,6 +289,24 @@ function getIntervalMs(freq: ReminderFrequency): number {
   return 24 * 60 * 60 * 1000;
 }
 
+function parseScreenParam(search: string): ActiveScreen | null {
+  try {
+    const param = new URLSearchParams(search).get('screen');
+    if (
+      param === 'challenge' ||
+      param === 'analytics' ||
+      param === 'favorites' ||
+      param === 'remind' ||
+      param === 'chapters'
+    ) {
+      return param;
+    }
+  } catch {
+    // Ignore malformed query string safely
+  }
+  return null;
+}
+
 export default function App() {
   const initialData = useMemo(() => getCachedChapters(), []);
 
@@ -295,25 +332,43 @@ export default function App() {
   );
   const [reminders, setReminders] = useState<ReminderRule[]>(loadReminders);
 
-  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('chapters');
+  const [activeScreen, setActiveScreen] = useState<ActiveScreen>(() => {
+    if (typeof window !== 'undefined') {
+      return parseScreenParam(window.location.search) ?? 'chapters';
+    }
+    return 'chapters';
+  });
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<ChapterFilter>('all');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<ActiveBannerAlert | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_COMPLETED_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [startupSweepDone, setStartupSweepDone] = useState(false);
   const [sunnahHistory, setSunnahHistory] = useState<SunnahHistoryMap>(loadSunnahHistory);
   const [sunnahAlerts, setSunnahAlerts] = useState<SunnahAlertsConfig>(loadSunnahAlertsConfig);
   const [fastingConfig, setFastingConfig] = useState<FastingReminderConfig>(loadFastingConfig);
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(() => {
-    try {
-      const raw = localStorage.getItem('hisn_user_coords_v1');
-      return raw ? (JSON.parse(raw) as { lat: number; lng: number }) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [location, setLocation] = useState<LocationSelection>(
+    () => loadSavedLocation() ?? DEFAULT_LOCATION
+  );
+
+  const coords: GeoCoords = useMemo(
+    () => ({
+      lat: location.lat,
+      lng: location.lng,
+      tz: location.tz,
+      countryCode: location.countryCode,
+    }),
+    [location.lat, location.lng, location.tz, location.countryCode]
+  );
 
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
   const isOnline = useOnlineStatus();
@@ -325,67 +380,290 @@ export default function App() {
   });
 
   const t = TRANSLATIONS[settings.language];
+  const barsVisible = useAutoHideBars(
+    isSettingsOpen || isLocationPickerOpen || showSplash || showOnboarding,
+    `${activeScreen}-${selectedChapterId ?? 'none'}`
+  );
 
-  // Silently capture geolocation once to keep solar/Sunnah scheduling accurate
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setCoords(nextCoords);
-        try {
-          localStorage.setItem('hisn_user_coords_v1', JSON.stringify(nextCoords));
-        } catch {
-          // Ignore storage limit
-        }
-      },
-      () => {
-        // Keep regional default smoothly
-      },
-      { timeout: 4000, maximumAge: 3600000 }
-    );
+  const handleCompleteOnboarding = useCallback(() => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(ONBOARDING_COMPLETED_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
   }, []);
 
-  // Register Service Worker for offline PWA + interactive Web OS Notification Actions
+  // Register App-level overlays on the LIFO hardware-back close stack
+  useBackCloseHandler(!showSplash && showOnboarding, handleCompleteOnboarding);
+  useBackCloseHandler(isSettingsOpen, () => setIsSettingsOpen(false));
+  useBackCloseHandler(isLocationPickerOpen, () => setIsLocationPickerOpen(false));
+  useBackCloseHandler(Boolean(bannerAlert), () => setBannerAlert(null));
+
+  const [exitPromptVisible, setExitPromptVisible] = useState(false);
+  const [modalDepth, setModalDepth] = useState(0);
+  const lastExitBackTapRef = useRef<number>(0);
+  const exitPromptTimerRef = useRef<number | null>(null);
+  const allowExitThroughRef = useRef(false);
+  const navStateRef = useRef({ selectedChapterId, activeScreen, showSplash });
+  navStateRef.current = { selectedChapterId, activeScreen, showSplash };
+
+  useEffect(() => {
+    return subscribeModalStack((depth) => setModalDepth(depth));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (exitPromptTimerRef.current !== null) {
+        window.clearTimeout(exitPromptTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleStepBack = useCallback((source: 'native' | 'popstate'): 'consumed' | 'prompt_exit' | 'exit' => {
+    if (navStateRef.current.showSplash) return 'consumed';
+
+    // 1) Close topmost open modal / menu / drawer first
+    if (popTopOpenModal()) {
+      return 'consumed';
+    }
+
+    // 2) Close active dhikr chapter reader and return to chapter list
+    if (navStateRef.current.selectedChapterId !== null) {
+      setSelectedChapterId(null);
+      return 'consumed';
+    }
+
+    // 3) Return from secondary tab (favorites/analytics/challenge/remind) to main chapters screen
+    if (navStateRef.current.activeScreen !== 'chapters') {
+      setActiveScreen('chapters');
+      return 'consumed';
+    }
+
+    // 4) On main home screen: require second press within 2 seconds before exiting
+    const now = Date.now();
+    if (now - lastExitBackTapRef.current < 2000) {
+      lastExitBackTapRef.current = 0;
+      setExitPromptVisible(false);
+      if (exitPromptTimerRef.current !== null) {
+        window.clearTimeout(exitPromptTimerRef.current);
+        exitPromptTimerRef.current = null;
+      }
+      if (source === 'native') {
+        void import('@capacitor/app')
+          .then(({ App: CapacitorApp }) => CapacitorApp.exitApp())
+          .catch(() => {});
+      }
+      return 'exit';
+    }
+
+    lastExitBackTapRef.current = now;
+    setExitPromptVisible(true);
+    if (exitPromptTimerRef.current !== null) {
+      window.clearTimeout(exitPromptTimerRef.current);
+    }
+    exitPromptTimerRef.current = window.setTimeout(() => {
+      setExitPromptVisible(false);
+      exitPromptTimerRef.current = null;
+    }, 2000);
+    return 'prompt_exit';
+  }, []);
+
+  // Native Android Hardware Back Button & Deep Link Handler (@capacitor/app loaded dynamically only on native builds)
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    let backHandle: { remove: () => Promise<void> } | null = null;
+    let urlHandle: { remove: () => Promise<void> } | null = null;
+    let mounted = true;
+
+    void import('@capacitor/app')
+      .then(async ({ App: CapacitorApp }) => {
+        const bHandle = await CapacitorApp.addListener('backButton', () => {
+          handleStepBack('native');
+        });
+        const uHandle = await CapacitorApp.addListener('appUrlOpen', (event) => {
+          try {
+            const parsed = new URL(event.url);
+            const targetScreen = parseScreenParam(parsed.search);
+            if (targetScreen) {
+              setSelectedChapterId(null);
+              setActiveScreen(targetScreen);
+            }
+          } catch {
+            // Ignore invalid deep-link URLs
+          }
+        });
+        if (!mounted) {
+          await bHandle.remove();
+          await uHandle.remove();
+        } else {
+          backHandle = bHandle;
+          urlHandle = uHandle;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+      if (backHandle) {
+        void backHandle.remove();
+      }
+      if (urlHandle) {
+        void urlHandle.remove();
+      }
+    };
+  }, [handleStepBack]);
+
+  // Browser / PWA History Back Button (pushState + popstate)
+  useEffect(() => {
+    if (isNativePlatform() || typeof window === 'undefined') return;
+
+    const ensureGuardState = () => {
+      if (allowExitThroughRef.current) return;
+      const state = window.history.state as { hisnNavGuard?: boolean } | null;
+      if (!state?.hisnNavGuard) {
+        try {
+          window.history.pushState({ hisnNavGuard: true }, '');
+        } catch {
+          // Ignore restricted history API calls
+        }
+      }
+    };
+
+    if (modalDepth > 0 || selectedChapterId !== null || activeScreen !== 'chapters') {
+      ensureGuardState();
+    }
+
+    const onFirstInteraction = () => {
+      ensureGuardState();
+    };
+
+    window.addEventListener('pointerdown', onFirstInteraction, { passive: true });
+    window.addEventListener('keydown', onFirstInteraction, { passive: true });
+
+    const onPopState = () => {
+      if (allowExitThroughRef.current) return;
+      const outcome = handleStepBack('popstate');
+      if (outcome === 'exit') {
+        allowExitThroughRef.current = true;
+        window.setTimeout(() => {
+          allowExitThroughRef.current = false;
+        }, 400);
+        if (window.history.length > 1) {
+          window.history.back();
+        }
+        return;
+      }
+      // Keep the history guard active for subsequent back presses
+      ensureGuardState();
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('pointerdown', onFirstInteraction);
+      window.removeEventListener('keydown', onFirstInteraction);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [modalDepth, selectedChapterId, activeScreen, handleStepBack]);
+
+  // If the user has not chosen a country yet, silently detect location once on startup (deferred)
+  useEffect(() => {
+    const existing = loadSavedLocation();
+    if (existing) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void detectAutoLocation().then((detected) => {
+        if (!active || !detected) return;
+        setLocation(detected);
+        saveLocationSelection(detected);
+      });
+    }, 1800);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const handleSelectLocation = useCallback((loc: LocationSelection) => {
+    setLocation(loc);
+    saveLocationSelection(loc);
+  }, []);
+
+  // Register Service Worker for offline PWA (deferred)
   useEffect(() => {
     if (isNativePlatform()) return;
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
-    const sendWarmCache = (sw: ServiceWorker | null | undefined) => {
-      if (!sw) return;
-      try {
-        const resourceUrls = performance
-          .getEntriesByType('resource')
-          .map((entry) => entry.name)
-          .filter((url) => url.startsWith(window.location.origin) || url.includes('fonts.googleapis.com'));
-        const urls = Array.from(
-          new Set([
-            window.location.href,
-            '/',
-            '/index.html',
-            '/manifest.webmanifest',
-            '/icon.svg',
-            ...resourceUrls,
-            ...HISN_DATASET_URLS,
-          ])
-        );
-        sw.postMessage({ type: 'WARM_CACHE', urls });
-      } catch {
-        // Ignore performance API issues
+    const idleCallback = (window as any).requestIdleCallback || ((cb: any) => window.setTimeout(cb, 2500));
+    const swCancelId = idleCallback(() => {
+      if (import.meta.env.DEV) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => {
+            for (const reg of regs) void reg.unregister();
+          })
+          .catch(() => {});
+        if (typeof caches !== 'undefined') {
+          caches
+            .keys()
+            .then((keys) => {
+              for (const key of keys) void caches.delete(key);
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+
+      const sendWarmCache = (sw: ServiceWorker | null | undefined) => {
+        if (!sw) return;
+        try {
+          const resourceUrls = performance
+            .getEntriesByType('resource')
+            .map((entry) => entry.name)
+            .filter(
+              (url) =>
+                (url.startsWith(window.location.origin) && url.includes('/assets/')) ||
+                url.includes('fonts.googleapis.com')
+            );
+          const urls = Array.from(
+            new Set([
+              window.location.href,
+              '/',
+              '/index.html',
+              '/manifest.json',
+              '/manifest.webmanifest',
+              '/icon.png',
+              '/pwa-192x192.png',
+              ...resourceUrls,
+              ...HISN_DATASET_URLS,
+            ])
+          );
+          sw.postMessage({ type: 'WARM_CACHE', urls });
+        } catch {
+          // Ignore performance API issues
+        }
+      };
+
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => {
+          swRegRef.current = reg;
+          const target = reg.active || reg.waiting || reg.installing;
+          sendWarmCache(target);
+          navigator.serviceWorker.ready.then((readyReg) => sendWarmCache(readyReg.active)).catch(() => {});
+        })
+        .catch(() => {
+          // Fallback smoothly to in-app interactive banner
+        });
+    });
+
+    return () => {
+      if ((window as any).cancelIdleCallback) {
+        (window as any).cancelIdleCallback(swCancelId);
+      } else {
+        window.clearTimeout(swCancelId);
       }
     };
-
-    navigator.serviceWorker
-      .register('/sw.js')
-      .then((reg) => {
-        swRegRef.current = reg;
-        const target = reg.active || reg.waiting || reg.installing;
-        sendWarmCache(target);
-        navigator.serviceWorker.ready.then((readyReg) => sendWarmCache(readyReg.active)).catch(() => {});
-      })
-      .catch(() => {
-        // Fallback smoothly to in-app interactive banner
-      });
   }, []);
 
   // Record tasbih taps from Service Worker notification actions
@@ -745,7 +1023,7 @@ export default function App() {
 
   // Pre-schedule upcoming Dhikr + Sunnah & Golden Window alarms + Fasting reminders whenever rules/toggles/language change on Android
   useEffect(() => {
-    if (!isNativePlatform()) return;
+    if (!isNativePlatform() && !hasHisnNativeBridge()) return;
     void scheduleNativeReminders(
       reminders,
       t.absoluteCategories,
@@ -1025,8 +1303,10 @@ export default function App() {
     try {
       const res = await requestNativeNotificationPermission();
       setPermissionState(res);
-      if (res === 'granted' && isNativePlatform()) {
-        await initNativeNotifications(`${t.tapNowLabel} +1`);
+      if (res === 'granted' && (isNativePlatform() || hasHisnNativeBridge())) {
+        if (isNativePlatform()) {
+          await initNativeNotifications(`${t.tapNowLabel} +1`);
+        }
         await scheduleNativeReminders(
           reminders,
           t.absoluteCategories,
@@ -1175,20 +1455,6 @@ export default function App() {
     });
   }, []);
 
-  const handleSetSunnahBatch = useCallback((updates: Partial<DailySunnahRecord>) => {
-    const keyToday = getLocalDateKey();
-    setSunnahHistory((prev) => {
-      const current = prev[keyToday] ?? EMPTY_SUNNAH_RECORD;
-      return {
-        ...prev,
-        [keyToday]: {
-          ...current,
-          ...updates,
-        },
-      };
-    });
-  }, []);
-
   const handleUpdateFastingConfig = useCallback((partial: Partial<FastingReminderConfig>) => {
     setFastingConfig((prev) => {
       const next: FastingReminderConfig = {
@@ -1215,13 +1481,23 @@ export default function App() {
   }, [settings.language]);
 
   return (
-    <div className="min-h-screen flex flex-col pb-24">
+    <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
       <AnimatePresence>
         {showSplash && (
           <SplashScreen
             t={t}
             language={settings.language}
             onComplete={handleDismissSplash}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!showSplash && showOnboarding && (
+          <OnboardingShowcase
+            t={t}
+            language={settings.language}
+            onComplete={handleCompleteOnboarding}
           />
         )}
       </AnimatePresence>
@@ -1255,6 +1531,9 @@ export default function App() {
         onSelectScreen={handleSelectScreen}
         onOpenSettings={() => setIsSettingsOpen((v) => !v)}
         isSettingsOpen={isSettingsOpen}
+        onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
+        isLocationPickerOpen={isLocationPickerOpen}
+        barsVisible={barsVisible}
         favoritesCount={favoriteChapterIds.length + favoriteDhikrKeys.length}
         activeRemindersCount={reminders.filter((r) => r.enabled).length}
         floatingTasbihEnabled={floatingTasbih.enabled}
@@ -1283,7 +1562,17 @@ export default function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
+        onReplayOnboarding={() => setShowOnboarding(true)}
         t={t}
+      />
+
+      <CountryPickerModal
+        isOpen={isLocationPickerOpen}
+        onClose={() => setIsLocationPickerOpen(false)}
+        t={t}
+        language={settings.language}
+        currentLocation={location}
+        onSelectLocation={handleSelectLocation}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-6">
@@ -1343,6 +1632,7 @@ export default function App() {
               <ChallengeView
                 t={t}
                 todayLog={tasbihLog}
+                allLogs={allDailyLogs}
               />
             ) : activeScreen === 'remind' ? (
               <RemindMeView
@@ -1371,14 +1661,15 @@ export default function App() {
                 <DashboardHeader
                   t={t}
                   language={settings.language}
+                  location={location}
+                  onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
                   morningCompletedCount={morningEveningStats.completed}
                   morningTotalCount={morningEveningStats.total}
                   eveningCompletedCount={morningEveningStats.completed}
                   eveningTotalCount={morningEveningStats.total}
                   todaySunnah={todaySunnah}
                   onToggleSunnah={handleToggleSunnah}
-                  onSetSunnahBatch={handleSetSunnahBatch}
-                  startupReady={!showSplash}
+                  startupReady={!showSplash && !showOnboarding}
                   skipStartupSweep={startupSweepDone}
                   onStartupSweepComplete={handleStartupSweepComplete}
                   onOpenMorningEvening={() => {
@@ -1388,6 +1679,7 @@ export default function App() {
                 <ChapterGrid
                   t={t}
                   language={settings.language}
+                  layoutMode={settings.chapterLayout || 'grid-4'}
                   chapters={chapters}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
@@ -1404,6 +1696,33 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Press Back Again to Exit Confirmation Toast */}
+      <AnimatePresence>
+        {exitPromptVisible && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-[60] flex justify-center px-4 pointer-events-none"
+          >
+            <div
+              className="glass-strong rounded-2xl px-4 py-2.5 border text-xs sm:text-sm font-semibold shadow-2xl"
+              style={{
+                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--text-primary)',
+                boxShadow: '0 10px 28px -6px rgba(0, 0, 0, 0.65), 0 0 16px rgba(var(--accent-rgb), 0.28)',
+              }}
+            >
+              {t.pressBackAgainToExit}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

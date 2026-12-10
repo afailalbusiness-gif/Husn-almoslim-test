@@ -1,6 +1,6 @@
 {
-  "name": "حصن المسلم — Hisn al-Muslim",
-  "short_name": "حصن المسلم",
+  "name": "حِصْنُ الْمُسْلِمِ — Hisn al-Muslim",
+  "short_name": "حِصْنُ الْمُسْلِمِ",
   "description": "تطبيق حصن المسلم الكامل (132 باباً) بالتشكيل الكامل وتخريج الأحاديث وترجماتها لـ 7 لغات، مع أذكار الصباح والمساء وسجل السنن الرواتب وتنبيهات ذَكِّرني.",
   "id": "/",
   "start_url": "/",
@@ -14,9 +14,9 @@
   "categories": ["books", "lifestyle", "education"],
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
       "purpose": "any"
     },
     {

@@ -46,6 +46,74 @@ export function isNativePlatform(): boolean {
   }
 }
 
+/**
+ * Checks if running within Android native environment with HisnNative bridge
+ */
+export function hasHisnNativeBridge(): boolean {
+  return typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+}
+
+/**
+ * Launches the floating independent tasbih orb over all Android applications
+ * or prompts for "Display over other apps" system permission.
+ */
+export function launchNativeTasbih(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.launchTasbih) {
+    try {
+      (window as any).HisnNative.launchTasbih();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Shows the interactive popup capsule preview on screen
+ */
+export function showNativeCapsule(title = 'سُنة الظهر القبلية (4 ركعات)'): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.showCapsule) {
+    try {
+      (window as any).HisnNative.showCapsule(title);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Requests Android SCHEDULE_EXACT_ALARM permission in system settings
+ */
+export function requestNativeExactAlarm(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.requestExactAlarm) {
+    try {
+      (window as any).HisnNative.requestExactAlarm();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Schedules an exact Android AlarmManager capsule notification at target millisecond timestamp
+ */
+export function scheduleExactCapsuleBridge(id: string, targetTimestamp: number, title: string): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.scheduleExactCapsule) {
+    try {
+      (window as any).HisnNative.scheduleExactCapsule(id, targetTimestamp, title);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export async function requestNativeNotificationPermission(): Promise<NotificationPermission> {
   if (!isNativePlatform()) {
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -206,9 +274,13 @@ export async function scheduleNativeReminders(
   coords?: { lat: number; lng: number } | null,
   fastingConfig?: FastingReminderConfig
 ): Promise<void> {
-  if (!isNativePlatform()) return;
+  const isCapacitor = isNativePlatform();
+  const isBridge = hasHisnNativeBridge();
+  if (!isCapacitor && !isBridge) return;
 
-  await cancelAllScheduledNativeReminders();
+  if (isCapacitor) {
+    await cancelAllScheduledNativeReminders();
+  }
 
   const notifications: LocalNotificationSchema[] = [];
   const activeRules = reminders.filter((r) => r.enabled);
@@ -240,6 +312,10 @@ export async function scheduleNativeReminders(
       const categoryLabel = categoryLabels[picked.category] || categoryLabels.baqiyat;
       const notifId = SCHEDULE_ID_OFFSET + i;
       const alertId = `native-${notifId}-${fireAtMs}`;
+      const titleText = `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`;
+
+      // Parallel Android Exact AlarmManager scheduling
+      scheduleExactCapsuleBridge(alertId, fireAtMs, titleText);
 
       const extra: NativeNotificationPayload = {
         alertId,
@@ -255,7 +331,7 @@ export async function scheduleNativeReminders(
 
       notifications.push({
         id: notifId,
-        title: `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`,
+        title: titleText,
         body: bodyText,
         largeBody: picked.reference ? `${bodyText}\n(${picked.reference})` : bodyText,
         channelId: NATIVE_POPUP_CHANNEL_ID,
@@ -283,8 +359,13 @@ export async function scheduleNativeReminders(
     sunnahEvents.forEach((ev, idx) => {
       const notifId = SUNNAH_SCHEDULE_OFFSET + idx;
       const meaning = getDhikrMeaning(ev.dhikrArabic, language) ?? undefined;
+      const alertId = `sunnah-${ev.idKey}`;
+
+      // Parallel Android Exact AlarmManager scheduling for Sunnah Rawatib, Duha, Witr, etc.
+      scheduleExactCapsuleBridge(alertId, ev.at.getTime(), ev.title);
+
       const extra: NativeNotificationPayload = {
-        alertId: `sunnah-${ev.idKey}`,
+        alertId,
         categoryLabel: ev.title,
         dhikrText: ev.dhikrArabic,
         meaning,
@@ -321,8 +402,13 @@ export async function scheduleNativeReminders(
 
     fastingEvents.forEach((ev, idx) => {
       const notifId = FASTING_SCHEDULE_OFFSET + idx;
+      const alertId = `fasting-${ev.idKey}`;
+
+      // Parallel Android Exact AlarmManager scheduling for Fasting events
+      scheduleExactCapsuleBridge(alertId, ev.at.getTime(), ev.title);
+
       const extra: NativeNotificationPayload = {
-        alertId: `fasting-${ev.idKey}`,
+        alertId,
         categoryLabel: ev.title,
         dhikrText: ev.dhikrArabic,
         reference: ev.body,
@@ -347,7 +433,7 @@ export async function scheduleNativeReminders(
     });
   }
 
-  if (notifications.length === 0) return;
+  if (!isCapacitor || notifications.length === 0) return;
 
   try {
     await LocalNotifications.schedule({ notifications });

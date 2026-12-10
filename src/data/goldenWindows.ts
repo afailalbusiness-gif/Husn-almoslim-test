@@ -29,12 +29,12 @@ const CHECKLIST_LABELS: Record<
   Record<Exclude<SunnahCheckKey, 'asrWindow'>, { label: string; rakatsLabel: string }>
 > = {
   ar: {
-    fajr: { label: 'سُنّة الفجر القبلية', rakatsLabel: 'ركعتان' },
-    duha: { label: 'صلاة الضحى', rakatsLabel: 'ركعتان فأكثر' },
-    dhuhrPre: { label: 'سُنّة الظهر القبلية', rakatsLabel: '4 ركعات' },
-    dhuhrPost: { label: 'سُنّة الظهر البعدية', rakatsLabel: 'ركعتان' },
-    maghrib: { label: 'سُنّة المغرب البعدية', rakatsLabel: 'ركعتان' },
-    isha: { label: 'سُنّة العشاء البعدية', rakatsLabel: 'ركعتان' },
+    fajr: { label: 'سُنة الفجر القبلية', rakatsLabel: '2 ركعتان' },
+    duha: { label: 'صلاة الضحى', rakatsLabel: '2 ركعتان فأكثر' },
+    dhuhrPre: { label: 'سُنة الظهر القبلية', rakatsLabel: '4 ركعات' },
+    dhuhrPost: { label: 'سُنة الظهر البعدية', rakatsLabel: '2 ركعتان' },
+    maghrib: { label: 'سُنة المغرب البعدية', rakatsLabel: '2 ركعتان' },
+    isha: { label: 'سُنة العشاء البعدية', rakatsLabel: '2 ركعتان' },
     witr: { label: 'صلاة الوتر', rakatsLabel: 'وتر الليل' },
   },
   en: {

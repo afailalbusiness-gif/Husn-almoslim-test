@@ -5,8 +5,10 @@ import {
   ArrowRight,
   Award,
   Check,
+  Clock,
   Copy,
   ListChecks,
+  MapPin,
   Moon,
   Sun,
   Sunrise,
@@ -15,12 +17,14 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Translations } from '../data/i18n';
-import { isRtlLanguage, type LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type LanguageCode, type LocationSelection } from '../types/hisn';
 import {
   getGoldenWindowState,
+  getPrayerCountdownState,
   getSolarCycleState,
   type GoldenWindowType,
 } from '../utils/solarTime';
+import { getLocationDisplayName } from '../utils/locationStorage';
 import { getGoldenWindowCopy, getSunnahChecklistMeta } from '../data/goldenWindows';
 import {
   getRawatibRakats,
@@ -29,10 +33,13 @@ import {
 } from '../utils/sunnahStorage';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useBackCloseHandler } from '../utils/backNavigation';
 
 interface DashboardHeaderProps {
   t: Translations;
   language: LanguageCode;
+  location: LocationSelection;
+  onOpenLocationPicker?: () => void;
   morningCompletedCount: number;
   morningTotalCount: number;
   eveningCompletedCount: number;
@@ -40,7 +47,6 @@ interface DashboardHeaderProps {
   onOpenMorningEvening: (period: 'morning' | 'evening') => void;
   todaySunnah: DailySunnahRecord;
   onToggleSunnah: (key: SunnahCheckKey) => void;
-  onSetSunnahBatch: (updates: Partial<DailySunnahRecord>) => void;
   startupReady?: boolean;
   skipStartupSweep?: boolean;
   onStartupSweepComplete?: () => void;
@@ -180,6 +186,8 @@ const WindowSvgIcon: React.FC<{ type: GoldenWindowType; isFriday: boolean }> = (
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   t,
   language,
+  location,
+  onOpenLocationPicker,
   morningCompletedCount,
   morningTotalCount,
   eveningCompletedCount,
@@ -187,13 +195,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onOpenMorningEvening,
   todaySunnah,
   onToggleSunnah,
-  onSetSunnahBatch,
   startupReady = true,
   skipStartupSweep = false,
   onStartupSweepComplete,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [manualPeriod, setManualPeriod] = useState<'morning' | 'evening' | null>(null);
 
   useEffect(() => {
@@ -201,67 +207,53 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        },
-        () => {
-          // Silently keep regional default if location permission isn't granted
-        },
-        { timeout: 4000, maximumAge: 3600000 }
-      );
-    }
-  }, []);
-
-  const [sweepPhase, setSweepPhase] = useState<'idle' | 'peak' | 'settling' | 'done'>(() =>
+  const [sweepPhase, setSweepPhase] = useState<'idle' | 'sweeping' | 'done'>(() =>
     skipStartupSweep ? 'done' : 'idle'
   );
+  const [sweepProgress, setSweepProgress] = useState<{
+    ring: number;
+    solar: number;
+    glow: number;
+  } | null>(null);
   const hasTriggeredSweepRef = useRef(skipStartupSweep);
   const onSweepCompleteRef = useRef(onStartupSweepComplete);
   onSweepCompleteRef.current = onStartupSweepComplete;
 
-  useEffect(() => {
-    if (skipStartupSweep || hasTriggeredSweepRef.current || !startupReady) return;
-    hasTriggeredSweepRef.current = true;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReducedMotion) {
-      setSweepPhase('done');
-      onSweepCompleteRef.current?.();
-      return;
+  const evalCubicBezierOut = (t: number): number => {
+    const x = Math.min(1, Math.max(0, t));
+    if (x === 0 || x === 1) return x;
+    const p1x = 0.22;
+    const p2x = 0.36;
+    const sampleX = (u: number) =>
+      3 * (1 - u) * (1 - u) * u * p1x + 3 * (1 - u) * u * u * p2x + u * u * u;
+    const sampleDerivX = (u: number) =>
+      3 * (1 - u) * (1 - u) * p1x + 6 * (1 - u) * u * (p2x - p1x) + 3 * u * u * (1 - p2x);
+    let u = x;
+    for (let i = 0; i < 6; i++) {
+      const err = sampleX(u) - x;
+      const d = sampleDerivX(u);
+      if (Math.abs(err) < 1e-4 || Math.abs(d) < 1e-5) break;
+      u = Math.min(1, Math.max(0, u - err / d));
     }
+    return 3 * (1 - u) * (1 - u) * u + 3 * (1 - u) * u * u + u * u * u;
+  };
 
-    let rafId = 0;
-    let settleTimer = 0;
-    let doneTimer = 0;
-
-    rafId = window.requestAnimationFrame(() => {
-      setSweepPhase('peak');
-      settleTimer = window.setTimeout(() => {
-        setSweepPhase('settling');
-      }, 450);
-      doneTimer = window.setTimeout(() => {
-        setSweepPhase('done');
-        onSweepCompleteRef.current?.();
-      }, 940);
-    });
-
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (settleTimer) window.clearTimeout(settleTimer);
-      if (doneTimer) window.clearTimeout(doneTimer);
-    };
-  }, [startupReady, skipStartupSweep]);
-
-  const solar = getSolarCycleState(now, coords);
-  const golden = getGoldenWindowState(now, solar, coords);
+  const solarCoords = {
+    lat: location.lat,
+    lng: location.lng,
+    tz: location.tz,
+    countryCode: location.countryCode,
+  };
+  const solar = getSolarCycleState(now, solarCoords);
+  const prayerState = getPrayerCountdownState(now, solarCoords);
+  const golden = getGoldenWindowState(now, solar, solarCoords);
   const goldenCopy = getGoldenWindowCopy(golden.type, golden.isFriday, language);
   const checklistMeta = getSunnahChecklistMeta(language);
+  const locationLabel = getLocationDisplayName(
+    location,
+    language,
+    t.locationAutoDetectedLabel
+  );
 
   const [isGoldenModalOpen, setIsGoldenModalOpen] = useState(false);
   const [isRawatibModalOpen, setIsRawatibModalOpen] = useState(false);
@@ -269,6 +261,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const [checkPulseKey, setCheckPulseKey] = useState(0);
 
   useBodyScrollLock(isGoldenModalOpen || isRawatibModalOpen);
+  useBackCloseHandler(isGoldenModalOpen, () => setIsGoldenModalOpen(false));
+  useBackCloseHandler(isRawatibModalOpen, () => setIsRawatibModalOpen(false));
 
   const rawatibRakats = getRawatibRakats(todaySunnah);
   const isHouseInJannah = rawatibRakats >= 12;
@@ -282,26 +276,113 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const ringRadius = 46;
   const circumference = 2 * Math.PI * ringRadius;
+  const liveSweepTargetsRef = useRef({ percentage, solarPercent: solar.progressPercent });
+  liveSweepTargetsRef.current = { percentage, solarPercent: solar.progressPercent };
+
+  useEffect(() => {
+    if (skipStartupSweep || hasTriggeredSweepRef.current || !startupReady) return;
+    hasTriggeredSweepRef.current = true;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      setSweepPhase('done');
+      setSweepProgress(null);
+      onSweepCompleteRef.current?.();
+      return;
+    }
+
+    const LEAD_DELAY_MS = 120;
+    const SURGE_MS = 460;
+    const SETTLE_MS = 640;
+    const TOTAL_MS = SURGE_MS + SETTLE_MS; // 1100ms (1.1s)
+
+    let rafId = 0;
+    let startDelayTimer = 0;
+    let startTime = 0;
+
+    const tick = (nowTs: number) => {
+      if (!startTime) startTime = nowTs;
+      const elapsed = nowTs - startTime;
+
+      if (elapsed >= TOTAL_MS) {
+        setSweepPhase('done');
+        setSweepProgress(null);
+        onSweepCompleteRef.current?.();
+        return;
+      }
+
+      const targets = liveSweepTargetsRef.current;
+
+      if (elapsed < SURGE_MS) {
+        const eased = evalCubicBezierOut(elapsed / SURGE_MS);
+        const val = eased * 100;
+        setSweepProgress({
+          ring: val,
+          solar: val,
+          glow: 0.25 + 0.75 * eased,
+        });
+      } else {
+        const eased = evalCubicBezierOut((elapsed - SURGE_MS) / SETTLE_MS);
+        setSweepProgress({
+          ring: 100 + (targets.percentage - 100) * eased,
+          solar: 100 + (targets.solarPercent - 100) * eased,
+          glow: Math.max(0, 1 - eased),
+        });
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    startDelayTimer = window.setTimeout(() => {
+      setSweepPhase('sweeping');
+      setSweepProgress({ ring: 0, solar: 0, glow: 0.2 });
+      rafId = window.requestAnimationFrame(tick);
+    }, LEAD_DELAY_MS);
+
+    return () => {
+      if (startDelayTimer) window.clearTimeout(startDelayTimer);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [startupReady, skipStartupSweep]);
+
+  const isSweepingGauge = sweepPhase === 'sweeping' && sweepProgress !== null;
+  const sweepGlow = isSweepingGauge ? sweepProgress.glow : 0;
+
   const displayRingPercentage =
-    sweepPhase === 'idle' ? 0 : sweepPhase === 'peak' ? 100 : percentage;
+    sweepPhase === 'idle'
+      ? 0
+      : isSweepingGauge
+        ? sweepProgress.ring
+        : percentage;
   const strokeDashoffset = circumference - (displayRingPercentage / 100) * circumference;
 
   const displaySolarPercent =
-    sweepPhase === 'idle' ? 0 : sweepPhase === 'peak' ? 100 : solar.progressPercent;
-
-  const isSweepingGauge = sweepPhase === 'peak' || sweepPhase === 'settling';
+    sweepPhase === 'idle'
+      ? 0
+      : isSweepingGauge
+        ? sweepProgress.solar
+        : solar.progressPercent;
 
   const isRtl = isRtlLanguage(language);
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
-  // Determine whether the active window's Sunnah is completed
+  // Determine whether the active window's Sunnah is completed using isolated per-prayer keys
   const isCurrentWindowChecked = (() => {
-    if (golden.type === 'fajr') return todaySunnah.fajr;
-    if (golden.type === 'duha') return todaySunnah.duha;
-    if (golden.type === 'dhuhr') return todaySunnah.dhuhrPre && todaySunnah.dhuhrPost;
+    if (golden.type === 'fajr') return Boolean(todaySunnah.fajr);
+    if (golden.type === 'duha') return Boolean(todaySunnah.duha);
+    if (golden.type === 'dhuhr') {
+      return golden.dhuhrStage === 'pre'
+        ? Boolean(todaySunnah.dhuhrPre)
+        : Boolean(todaySunnah.dhuhrPost);
+    }
     if (golden.type === 'asr') return Boolean(todaySunnah.asrWindow);
-    if (golden.type === 'maghrib') return todaySunnah.maghrib;
-    return todaySunnah.isha && todaySunnah.witr;
+    if (golden.type === 'maghrib') return Boolean(todaySunnah.maghrib);
+    return golden.isLastThirdActive
+      ? Boolean(todaySunnah.witr)
+      : Boolean(todaySunnah.isha);
   })();
 
   const handleQuickWindowToggle = (e: React.MouseEvent) => {
@@ -316,21 +397,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     } else if (golden.type === 'duha') {
       onToggleSunnah('duha');
     } else if (golden.type === 'dhuhr') {
-      const nextDone = !(todaySunnah.dhuhrPre && todaySunnah.dhuhrPost);
-      onSetSunnahBatch({ dhuhrPre: nextDone, dhuhrPost: nextDone });
+      onToggleSunnah(golden.dhuhrStage === 'pre' ? 'dhuhrPre' : 'dhuhrPost');
     } else if (golden.type === 'asr') {
       onToggleSunnah('asrWindow');
     } else if (golden.type === 'maghrib') {
       onToggleSunnah('maghrib');
+    } else if (golden.isLastThirdActive) {
+      onToggleSunnah('witr');
     } else {
-      // Isha + Witr sequential or batch completion
-      if (!todaySunnah.isha) {
-        onToggleSunnah('isha');
-      } else if (!todaySunnah.witr) {
-        onToggleSunnah('witr');
-      } else {
-        onSetSunnahBatch({ isha: false, witr: false });
-      }
+      onToggleSunnah('isha');
     }
   };
 
@@ -361,7 +436,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     }
 
     if (golden.type === 'dhuhr') {
-      return <span>{t.pillDhuhrRawatib}</span>;
+      return (
+        <span>
+          {golden.dhuhrStage === 'pre' ? t.pillDhuhrPre : t.pillDhuhrPost}
+        </span>
+      );
     }
 
     if (golden.type === 'asr') {
@@ -396,16 +475,16 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       );
     }
 
-    const nightLabel = !todaySunnah.isha ? t.pillIshaAndWitr : t.pillLastThirdPrefix;
-
     return (
       <>
-        <span>{nightLabel}</span>
-        {todaySunnah.isha && (
+        <span>{t.pillIshaSunnah}</span>
+        <span aria-hidden="true" className="opacity-50">·</span>
+        <span className="opacity-85">
+          {t.pillLastThirdPrefix}{' '}
           <bdi dir="ltr" className="font-bold tabular-nums">
             {golden.lastThirdTimeFormatted12h.time} {periodWord}
           </bdi>
-        )}
+        </span>
       </>
     );
   };
@@ -479,14 +558,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 filter="url(#ringGlow)"
                 style={{
                   transition:
-                    sweepPhase === 'idle'
+                    sweepPhase !== 'done'
                       ? 'none'
-                      : isSweepingGauge
-                        ? 'stroke-dashoffset 450ms cubic-bezier(0.22, 1, 0.36, 1), filter 300ms ease'
-                        : 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
+                      : 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
                   filter:
-                    sweepPhase === 'peak'
-                      ? 'url(#ringGlow) drop-shadow(0 0 10px rgba(var(--accent-rgb), 0.72))'
+                    sweepGlow > 0.02
+                      ? `url(#ringGlow) drop-shadow(0 0 ${Math.round(6 + sweepGlow * 10)}px rgba(var(--accent-rgb), ${(0.35 + sweepGlow * 0.45).toFixed(2)})) drop-shadow(0 0 ${Math.round(4 + sweepGlow * 6)}px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.55).toFixed(2)}))`
                       : 'url(#ringGlow)',
                 }}
               />
@@ -505,9 +582,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               />
               <span
                 className="text-[11px] font-bold tabular-nums mt-0.5"
-                style={{ color: 'var(--text-primary)' }}
+                style={{
+                  color: sweepGlow > 0.25 ? 'var(--accent-gold)' : 'var(--text-primary)',
+                  textShadow:
+                    sweepGlow > 0.25
+                      ? `0 0 10px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.6).toFixed(2)})`
+                      : 'none',
+                }}
               >
-                {percentage}%
+                {Math.round(displayRingPercentage)}%
               </span>
             </div>
           </div>
@@ -516,34 +599,46 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center">
               <div
-                className="flex flex-wrap items-center gap-1 rounded-xl p-0.5 border max-w-full text-[11px] font-medium"
+                className="relative flex flex-wrap items-center gap-1 rounded-xl p-0.5 border max-w-full text-[11px] font-medium"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => setManualPeriod('morning')}
-                  className="px-2 py-0.5 rounded-lg transition-colors cursor-pointer leading-tight text-center"
-                  style={{
-                    backgroundColor: activePeriod === 'morning' ? 'var(--accent)' : 'transparent',
-                    color: activePeriod === 'morning' ? 'var(--accent-contrast)' : 'var(--text-muted)',
-                  }}
-                >
-                  {t.morningAdhkarTitle}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setManualPeriod('evening')}
-                  className="px-2 py-0.5 rounded-lg transition-colors cursor-pointer leading-tight text-center"
-                  style={{
-                    backgroundColor: activePeriod === 'evening' ? 'var(--accent)' : 'transparent',
-                    color: activePeriod === 'evening' ? 'var(--accent-contrast)' : 'var(--text-muted)',
-                  }}
-                >
-                  {t.eveningAdhkarTitle}
-                </button>
+                {(
+                  [
+                    { id: 'morning', label: t.morningAdhkarTitle },
+                    { id: 'evening', label: t.eveningAdhkarTitle },
+                  ] as const
+                ).map((periodItem) => {
+                  const isActive = activePeriod === periodItem.id;
+                  return (
+                    <button
+                      key={periodItem.id}
+                      type="button"
+                      onClick={() => setManualPeriod(periodItem.id)}
+                      className="relative px-2.5 py-0.5 rounded-lg transition-colors cursor-pointer leading-tight text-center"
+                      style={{
+                        color: isActive ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="dashboardPeriodGlow"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                          className="absolute inset-0 rounded-lg pointer-events-none"
+                          style={{
+                            backgroundColor: 'var(--accent)',
+                            boxShadow:
+                              '0 0 16px 1px rgba(var(--accent-rgb), 0.45), 0 0 6px rgba(var(--accent-gold-rgb), 0.35)',
+                          }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{periodItem.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -598,9 +693,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          {/* Row 1: Daylight Title (Start) + Rawatib Counter Chip (End) in one horizontal line */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Row 1: Daylight Title + Active Country Pill (Start) | Rawatib Counter Chip (End) */}
+          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <span
                 className="w-6 h-6 rounded-lg flex items-center justify-center border shrink-0"
                 style={{
@@ -612,11 +707,28 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 {solar.isDaylight ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               </span>
               <h2
-                className="text-xs sm:text-sm font-semibold leading-tight truncate"
+                className="text-xs sm:text-sm font-semibold leading-tight whitespace-nowrap shrink-0"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
               </h2>
+
+              {onOpenLocationPicker && (
+                <button
+                  type="button"
+                  onClick={onOpenLocationPicker}
+                  className="touch-pan-y select-none inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-medium max-w-[115px] shrink min-w-0 cursor-pointer transition-colors hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                  title={t.locationModalTitle}
+                >
+                  <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="truncate">{locationLabel}</span>
+                </button>
+              )}
             </div>
 
             <button
@@ -646,6 +758,61 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               </bdi>
               {rawatibUnitSuffix && <span className="hidden sm:inline">{rawatibUnitSuffix}</span>}
             </button>
+          </div>
+
+          {/* Clear Next-Prayer Iqamah Countdown Strip */}
+          <div
+            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm"
+            style={{
+              backgroundColor: prayerState.isBetweenAdhanAndIqamah
+                ? 'rgba(var(--accent-gold-rgb), 0.12)'
+                : 'var(--bg-canvas)',
+              borderColor: prayerState.isBetweenAdhanAndIqamah
+                ? 'rgba(var(--accent-gold-rgb), 0.42)'
+                : 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <Clock
+                className="w-3.5 h-3.5 shrink-0"
+                style={{
+                  color: prayerState.isBetweenAdhanAndIqamah
+                    ? 'var(--accent-gold)'
+                    : 'var(--accent)',
+                }}
+              />
+              <span
+                className="font-semibold text-xs sm:text-sm leading-tight"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {t.iqamahCountdownPrefix}{' '}
+                <span style={{ color: 'var(--accent)' }}>
+                  {t.prayerNames[prayerState.nextPrayerKey]}
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" dir="ltr">
+              <span
+                className="font-bold tabular-nums text-xs sm:text-sm tracking-tight"
+                style={{
+                  color: prayerState.isBetweenAdhanAndIqamah
+                    ? 'var(--accent-gold)'
+                    : 'var(--text-primary)',
+                }}
+              >
+                {prayerState.countdownText}
+              </span>
+              <span
+                className="text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border opacity-85"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {prayerState.nextIqamahFormatted}
+              </span>
+            </div>
           </div>
 
           {/* Row 2: Full-Width Current Sunnah / Golden Window Capsule + Solar Track Directly Below */}
@@ -723,7 +890,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               </motion.button>
             </div>
 
-            {/* Illuminated Horizontal Progress Track + Sunrise / Sunset */}
+            {/* Illuminated Horizontal Progress Track (Always Originates at Sunrise -> Progresses to Sunset) */}
             <div className="space-y-1.5">
               <div className="relative pt-0.5 pb-0.5">
                 <div
@@ -733,42 +900,44 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     borderColor: 'var(--border-subtle)',
                   }}
                 >
-                  {/* Glowing trail */}
+                  {/* Glowing lit portion starting strictly at Sunrise edge */}
                   <div
-                    className="absolute inset-y-0 start-0 rounded-full"
+                    className="absolute inset-y-0 rounded-full"
                     style={{
+                      ...(isRtl ? { right: 0 } : { left: 0 }),
                       width: `${displaySolarPercent}%`,
-                      transition:
-                        sweepPhase === 'idle'
-                          ? 'none'
-                          : isSweepingGauge
-                            ? 'width 450ms cubic-bezier(0.22, 1, 0.36, 1)'
-                            : 'width 700ms ease',
+                      transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
                       background: solar.isDaylight
-                        ? 'linear-gradient(90deg, rgba(var(--accent-rgb), 0.35), var(--accent-gold))'
-                        : 'linear-gradient(90deg, rgba(var(--accent-rgb), 0.3), var(--accent))',
+                        ? `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.35), var(--accent-gold))`
+                        : `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.3), var(--accent))`,
                       boxShadow: solar.isDaylight
-                        ? '0 0 16px rgba(var(--accent-gold-rgb), 0.5)'
-                        : '0 0 16px rgba(var(--accent-rgb), 0.5)',
+                        ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.5 + sweepGlow * 0.38).toFixed(2)})`
+                        : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.5 + sweepGlow * 0.38).toFixed(2)})`,
                     }}
                   />
 
-                  {/* Moving illuminated orb */}
+                  {/* Moving illuminated orb anchored cleanly along Sunrise -> Sunset path */}
                   <div
-                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rtl:translate-x-1/2 w-4.5 h-4.5 rounded-full flex items-center justify-center"
+                    className="absolute top-1/2 w-4.5 h-4.5 rounded-full flex items-center justify-center"
                     style={{
-                      insetInlineStart: `${displaySolarPercent}%`,
+                      ...(isRtl
+                        ? {
+                            right: `${displaySolarPercent}%`,
+                            transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
+                          }
+                        : {
+                            left: `${displaySolarPercent}%`,
+                            transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
+                          }),
                       transition:
-                        sweepPhase === 'idle'
+                        sweepPhase !== 'done'
                           ? 'none'
-                          : isSweepingGauge
-                            ? 'inset-inline-start 450ms cubic-bezier(0.22, 1, 0.36, 1)'
-                            : 'inset-inline-start 700ms ease',
+                          : `${isRtl ? 'right' : 'left'} 700ms ease, transform 300ms ease`,
                       backgroundColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
                       color: 'var(--accent-contrast)',
                       boxShadow: solar.isDaylight
-                        ? '0 0 14px 3px rgba(var(--accent-gold-rgb), 0.6)'
-                        : '0 0 14px 3px rgba(var(--accent-rgb), 0.6)',
+                        ? `0 0 ${Math.round(14 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.6 + sweepGlow * 0.35).toFixed(2)})`
+                        : `0 0 ${Math.round(14 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.6 + sweepGlow * 0.35).toFixed(2)})`,
                     }}
                   >
                     <ShapeRippleIcon
@@ -792,8 +961,17 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     {solar.sunriseFormatted}
                   </strong>
                 </span>
-                <span className="font-medium" style={{ color: 'var(--text-muted)' }}>
-                  {Math.round(solar.progressPercent)}%
+                <span
+                  className="font-semibold"
+                  style={{
+                    color: sweepGlow > 0.25 ? 'var(--accent-gold)' : 'var(--text-muted)',
+                    textShadow:
+                      sweepGlow > 0.25
+                        ? `0 0 8px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.55).toFixed(2)})`
+                        : 'none',
+                  }}
+                >
+                  {Math.round(displaySolarPercent)}%
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Sunset className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
@@ -830,7 +1008,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   exit={{ opacity: 0, scale: 0.96, y: 10 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[92%] max-w-md max-h-[85vh] flex flex-col overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  className="w-[92vw] max-w-md max-h-[85dvh] flex flex-col overflow-hidden glass-strong rounded-3xl border shadow-2xl"
                   style={{
                     backgroundColor: 'var(--bg-surface-strong)',
                     borderColor: 'var(--border-luminous)',
@@ -866,7 +1044,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsGoldenModalOpen(false)}
-                      className="touch-pan-y select-none w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      className="touch-pan-y select-none min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         color: 'var(--text-secondary)',
@@ -984,7 +1162,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   exit={{ opacity: 0, scale: 0.96, y: 10 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[92%] max-w-md max-h-[88vh] flex flex-col overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  className="w-[92vw] max-w-md max-h-[85dvh] flex flex-col overflow-hidden glass-strong rounded-3xl border shadow-2xl"
                   style={{
                     backgroundColor: 'var(--bg-surface-strong)',
                     borderColor: 'var(--border-luminous)',
@@ -1034,7 +1212,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsRawatibModalOpen(false)}
-                      className="touch-pan-y select-none w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      className="touch-pan-y select-none min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         color: 'var(--text-secondary)',

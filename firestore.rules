@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidChallengeParticipant(data) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'avatarColor',
+        'dailyScore',
+        'weeklyScore',
+        'monthlyScore',
+        'totalScore',
+        'streak',
+        'lastActiveDate',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'avatarColor',
+        'dailyScore',
+        'weeklyScore',
+        'monthlyScore',
+        'totalScore',
+        'streak',
+        'lastActiveDate',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid == request.auth.uid
+      && isValidId(data.uid)
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 60
+      && data.avatarColor is string
+      && data.avatarColor.size() >= 1
+      && data.avatarColor.size() <= 80
+      && data.dailyScore is number
+      && data.dailyScore >= 0
+      && data.dailyScore <= 1000000
+      && data.weeklyScore is number
+      && data.weeklyScore >= 0
+      && data.weeklyScore <= 5000000
+      && data.monthlyScore is number
+      && data.monthlyScore >= 0
+      && data.monthlyScore <= 20000000
+      && data.totalScore is number
+      && data.totalScore >= 0
+      && data.totalScore <= 100000000
+      && data.streak is number
+      && data.streak >= 0
+      && data.streak <= 36500
+      && data.lastActiveDate is string
+      && data.lastActiveDate.size() >= 8
+      && data.lastActiveDate.size() <= 16
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /challengeParticipants/{userId} {
+      // Public non-PII leaderboard readable by verified signed-in participants
+      allow get: if isVerifiedUser() && isValidId(userId);
+      allow list: if isVerifiedUser();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidChallengeParticipant(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidChallengeParticipant(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'avatarColor',
+          'dailyScore',
+          'weeklyScore',
+          'monthlyScore',
+          'totalScore',
+          'streak',
+          'lastActiveDate',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+  }
+}

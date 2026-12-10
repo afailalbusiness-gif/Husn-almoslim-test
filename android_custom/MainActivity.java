@@ -32,7 +32,9 @@ public class MainActivity extends BridgeActivity {
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
-                startService(new Intent(MainActivity.this, FloatingTasbihService.class));
+                Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
             }
 
             @JavascriptInterface
@@ -52,7 +54,8 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("title", title);
                 i.putExtra("body", body);
                 i.putExtra("target", target);
-                startService(i);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
             }
 
             @JavascriptInterface
@@ -68,7 +71,7 @@ public class MainActivity extends BridgeActivity {
                             return;
                         }
                     }
-                    Toast.makeText(MainActivity.this, "المنبهات الدقيقة والإشعارات مفعّلة وتعمل بالثانية ✓", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "المنبهات الدقيقة والإشعارات مفعّلة ✓", Toast.LENGTH_SHORT).show();
                 });
             }
 
@@ -87,13 +90,9 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("body", body);
                 i.putExtra("target", target);
                 PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
-                } else if (Build.VERSION.SDK_INT >= 23) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
-                } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
-                }
+                if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+                else if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+                else am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
             }
         }, "HisnNative");
     }

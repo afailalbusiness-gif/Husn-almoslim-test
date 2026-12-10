@@ -7,11 +7,14 @@ import android.os.Build;
 import android.provider.Settings;
 
 public class ExactAlarmReceiver extends BroadcastReceiver {
+    @Override
     public void onReceive(Context ctx, Intent intent) {
-        String title = intent.getStringExtra("title");
         if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)) {
             Intent s = new Intent(ctx, FloatingCapsuleService.class);
-            s.putExtra("title", title);
+            s.putExtra("template", intent.getStringExtra("template"));
+            s.putExtra("title", intent.getStringExtra("title"));
+            s.putExtra("body", intent.getStringExtra("body"));
+            s.putExtra("target", intent.getIntExtra("target", 0));
             ctx.startService(s);
         }
     }

@@ -63,8 +63,8 @@ public class FloatingTasbihService extends Service {
         panel.setVisibility(View.GONE);
         GradientDrawable pbg = new GradientDrawable();
         pbg.setCornerRadius(20 * d);
-        pbg.setColor(Color.parseColor("#EB14120F"));
-        pbg.setStroke((int) d, Color.parseColor("#66F59E0B"));
+        pbg.setColor(Color.parseColor("#B314120F"));
+        pbg.setStroke((int) (1.5f * d), Color.parseColor("#80F59E0B"));
         panel.setBackground(pbg);
 
         LinearLayout hdr = new LinearLayout(this);

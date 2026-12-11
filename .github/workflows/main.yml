@@ -12,39 +12,35 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Auto-Patch Overlay & Build APK
+      - name: Build Complete Production App
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
-          cat << 'EOF' > patch_overlay.cjs
+          cat << 'EOF' > inject_bridge.cjs
           const fs = require('fs');
           let html = fs.readFileSync('index.html', 'utf8');
-          const overlayPatch = `<style>
-            html.is-overlay, html.is-overlay body, html.is-overlay #root { background: transparent !important; background-color: transparent !important; }
-            html.is-overlay header, html.is-overlay nav { display: none !important; }
-          </style>
-          <script>
-            (function(){
-              const q = new URLSearchParams(window.location.search);
-              const mode = q.get('overlay');
-              if (mode) {
-                document.documentElement.classList.add('is-overlay');
-                localStorage.setItem('hisn_onboarding_completed_v1', 'true');
-                if (mode === 'tasbih') localStorage.setItem('hisn_floating_tasbih', 'true');
-              } else if (window.HisnNative && window.HisnNative.showStyledPopup) {
-                const OrigNotif = window.Notification;
-                window.Notification = function(t, o) {
-                  window.HisnNative.showStyledPopup('card', t || 'حِصْنُ الْمُسْلِمِ', (o && o.body) || '', 5);
-                  return OrigNotif ? new OrigNotif(t, o) : {};
-                };
-                Object.defineProperty(window.Notification, 'permission', { get: () => 'granted' });
-                window.Notification.requestPermission = async () => 'granted';
-              }
-            })();
+          const script = `<script>
+            document.addEventListener('click', function(e) {
+              const btn = e.target.closest('button');
+              if (!btn || !window.HisnNative) return;
+              const t = btn.innerText || '';
+              if (t.includes('المسبحة العائمة') || (btn.getAttribute('aria-label')||'').includes('مسبحة')) window.HisnNative.launchTasbih();
+              else if (t.includes('معاينة')) window.HisnNative.showCapsule('الباقيات الصالحات');
+              else if (t.includes('تفعيل الإشعارات') || t.includes('تفعيل صلاحية')) window.HisnNative.requestExactAlarm();
+            }, true);
+            if (window.HisnNative && window.HisnNative.showStyledPopup) {
+              const OrigNotif = window.Notification;
+              window.Notification = function(title, opts) {
+                window.HisnNative.showStyledPopup('card', title || 'حِصْنُ الْمُسْلِمِ', (opts && opts.body) || '', 5);
+                return OrigNotif ? new OrigNotif(title, opts) : {};
+              };
+              Object.defineProperty(window.Notification, 'permission', { get: () => 'granted' });
+              window.Notification.requestPermission = async () => 'granted';
+            }
           </script></head>`;
-          if (!html.includes('is-overlay')) fs.writeFileSync('index.html', html.replace('</head>', overlayPatch));
+          if (!html.includes('HisnNative.launchTasbih')) fs.writeFileSync('index.html', html.replace('</head>', script));
           EOF
-          node patch_overlay.cjs
+          node inject_bridge.cjs
           npm run build
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
@@ -52,20 +48,155 @@ jobs:
           npx cap add android
           if [ -f "assets/icon.png" ]; then npx capacitor-assets generate --android; fi
           mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
-          cp android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
-          node -e '
-            const fs = require("fs");
-            const ns = "http" + "://https://android.com";
-            const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2.2A1.7,1.7 0 1,0 12,5.6A1.7,1.7 0 1,0 12,2.2ZM7.4,3.8A1.7,1.7 0 1,0 7.4,7.2A1.7,1.7 0 1,0 7.4,3.8ZM16.6,3.8A1.7,1.7 0 1,0 16.6,7.2A1.7,1.7 0 1,0 16.6,3.8ZM4.4,7.8A1.7,1.7 0 1,0 4.4,11.2A1.7,1.7 0 1,0 4.4,7.8ZM19.6,7.8A1.7,1.7 0 1,0 19.6,11.2A1.7,1.7 0 1,0 19.6,7.8ZM4.8,12.8A1.7,1.7 0 1,0 4.8,16.2A1.7,1.7 0 1,0 4.8,12.8ZM19.2,12.8A1.7,1.7 0 1,0 19.2,16.2A1.7,1.7 0 1,0 19.2,12.8ZM8.2,16.6A1.7,1.7 0 1,0 8.2,20A1.7,1.7 0 1,0 8.2,16.6ZM15.8,16.6A1.7,1.7 0 1,0 15.8,20A1.7,1.7 0 1,0 15.8,16.6ZM11.2,18h1.6v4.8h-1.6z"/></vector>`;
-            fs.writeFileSync("android/app/src/main/res/drawable/ic_tasbih_tile.xml", svg);
-            let gradle = fs.readFileSync("android/app/build.gradle", "utf8");
-            gradle = gradle.replace("dependencies {", "dependencies {\n    implementation \"androidx.webkit:webkit:1.11.0\"");
-            fs.writeFileSync("android/app/build.gradle", gradle);
-            let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
-            const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;
-            const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
-            fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("<application", p + "<application").replace("</application>", s + "</application>"));
-          '
+          cat << 'EOF' > generate_android.cjs
+          const fs = require('fs');
+          const dir = 'android/app/src/main/java/com/hisn/muslim/app/';
+          const ns = ['http://schemas', 'android', 'com/apk/res/android'].join('.');
+          const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2.2A1.7,1.7 0 1,0 12,5.6A1.7,1.7 0 1,0 12,2.2ZM7.4,3.8A1.7,1.7 0 1,0 7.4,7.2A1.7,1.7 0 1,0 7.4,3.8ZM16.6,3.8A1.7,1.7 0 1,0 16.6,7.2A1.7,1.7 0 1,0 16.6,3.8ZM4.4,7.8A1.7,1.7 0 1,0 4.4,11.2A1.7,1.7 0 1,0 4.4,7.8ZM19.6,7.8A1.7,1.7 0 1,0 19.6,11.2A1.7,1.7 0 1,0 19.6,7.8ZM4.8,12.8A1.7,1.7 0 1,0 4.8,16.2A1.7,1.7 0 1,0 4.8,12.8ZM19.2,12.8A1.7,1.7 0 1,0 19.2,16.2A1.7,1.7 0 1,0 19.2,12.8ZM8.2,16.6A1.7,1.7 0 1,0 8.2,20A1.7,1.7 0 1,0 8.2,16.6ZM15.8,16.6A1.7,1.7 0 1,0 15.8,20A1.7,1.7 0 1,0 15.8,16.6ZM11.2,18h1.6v4.8h-1.6z"/></vector>`;
+          fs.writeFileSync('android/app/src/main/res/drawable/ic_tasbih_tile.xml', svg);
+          fs.writeFileSync(dir + 'ExactAlarmReceiver.java', `package com.hisn.muslim.app;
+          import android.content.*; import android.os.Build; import android.provider.Settings;
+          public class ExactAlarmReceiver extends BroadcastReceiver {
+              public void onReceive(Context ctx, Intent intent) {
+                  if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)) {
+                      Intent s = new Intent(ctx, FloatingCapsuleService.class);
+                      s.putExtra("title", intent.getStringExtra("title"));
+                      s.putExtra("body", intent.getStringExtra("body"));
+                      s.putExtra("target", intent.getIntExtra("target", 5));
+                      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(s); else ctx.startService(s);
+                  }
+              }
+          }`);
+          fs.writeFileSync(dir + 'TasbihTileService.java', `package com.hisn.muslim.app;
+          import android.app.PendingIntent; import android.content.Intent; import android.graphics.drawable.Icon;
+          import android.net.Uri; import android.os.Build; import android.provider.Settings; import android.service.quicksettings.*;
+          public class TasbihTileService extends TileService {
+              public void onStartListening() { Tile t = getQsTile(); if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); } }
+              public void onClick() {
+                  if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                      Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE)); else startActivityAndCollapse(i);
+                      return;
+                  }
+                  Intent s = new Intent(this, FloatingTasbihService.class);
+                  if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+              }
+          }`);
+          fs.writeFileSync(dir + 'MainActivity.java', `package com.hisn.muslim.app;
+          import android.Manifest; import android.app.*; import android.content.*; import android.content.pm.PackageManager;
+          import android.net.Uri; import android.os.*; import android.provider.Settings; import android.webkit.JavascriptInterface; import android.widget.Toast;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+                  getBridge().getWebView().addJavascriptInterface(new Object() {
+                      @JavascriptInterface public void launchTasbih() {
+                          if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show());
+                              startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                              return;
+                          }
+                          Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
+                          if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                      }
+                      @JavascriptInterface public void showCapsule(String title) { showStyledPopup("card", title, "سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ.", 5); }
+                      @JavascriptInterface public void showStyledPopup(String tpl, String title, String body, int target) {
+                          if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show());
+                              startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                              return;
+                          }
+                          Intent i = new Intent(MainActivity.this, FloatingCapsuleService.class);
+                          i.putExtra("title", title); i.putExtra("body", body); i.putExtra("target", target);
+                          if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                      }
+                      @JavascriptInterface public void requestExactAlarm() {
+                          runOnUiThread(() -> {
+                              if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                  requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                              if (Build.VERSION.SDK_INT >= 31) {
+                                  AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                                  if (am != null && !am.canScheduleExactAlarms()) {
+                                      startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                                      return;
+                                  }
+                              }
+                              Toast.makeText(MainActivity.this, "الإشعارات والمنبهات الدقيقة مفعّلة ✓", Toast.LENGTH_SHORT).show();
+                          });
+                      }
+                      @JavascriptInterface public void scheduleExactPopup(int id, long ms, String tpl, String title, String body, int target) {
+                          AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                          if (am == null) return;
+                          Intent i = new Intent(MainActivity.this, ExactAlarmReceiver.class);
+                          i.putExtra("title", title); i.putExtra("body", body); i.putExtra("target", target);
+                          PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                          if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi); else am.setExact(AlarmManager.RTC_WAKEUP, ms, pi);
+                      }
+                  }, "HisnNative");
+              }
+              public void onResume() {
+                  super.onResume();
+                  SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                  int p = prefs.getInt("pending_sync_count", 0);
+                  if (p > 0 && getBridge() != null && getBridge().getWebView() != null) {
+                      prefs.edit().putInt("pending_sync_count", 0).apply();
+                      getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('hisn-native-tasbih',{detail:" + p + "}));", null);
+                  }
+              }
+          }`);
+          fs.writeFileSync(dir + 'FloatingCapsuleService.java', `package com.hisn.muslim.app;
+          import android.app.*; import android.content.*; import android.graphics.*; import android.graphics.drawable.*; import android.os.*; import android.view.*; import android.widget.*;
+          public class FloatingCapsuleService extends Service {
+              private WindowManager wm; private LinearLayout card; private boolean closing=false; private int cur=0;
+              public IBinder onBind(Intent i) { return null; }
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  if (Build.VERSION.SDK_INT >= 26) { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.createNotificationChannel(new NotificationChannel("hisn_p", "تذكيرات", NotificationManager.IMPORTANCE_MIN)); startForeground(7722, new Notification.Builder(this, "hisn_p").setContentTitle("حِصْنُ الْمُسْلِمِ").setSmallIcon(R.drawable.ic_tasbih_tile).build()); }
+                  if (card != null) { try { wm.removeView(card); } catch (Exception e) {} }
+                  closing=false; cur=0; wm=(WindowManager)getSystemService(WINDOW_SERVICE); float d=getResources().getDisplayMetrics().density;
+                  String title = intent!=null&&intent.getStringExtra("title")!=null ? intent.getStringExtra("title") : "الباقيات الصالحات";
+                  String body = intent!=null&&intent.getStringExtra("body")!=null&&!intent.getStringExtra("body").isEmpty() ? intent.getStringExtra("body") : "سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ.";
+                  int target = intent!=null&&intent.getIntExtra("target",0)>0 ? intent.getIntExtra("target",5) : 5;
+                  int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams((int)(350*d), -2, type, 40 | 524288, PixelFormat.TRANSLUCENT); p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; p.y = (int)(16*d);
+                  card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding((int)(16*d),(int)(14*d),(int)(16*d),(int)(14*d));
+                  GradientDrawable bg = new GradientDrawable(); bg.setCornerRadius(24*d); bg.setColor(Color.parseColor("#FA171512")); bg.setStroke((int)(1.2f*d), Color.parseColor("#4DF59E0B")); card.setBackground(bg);
+                  LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView cx = new TextView(this); cx.setText("✕"); cx.setTextColor(Color.parseColor("#D1D5DB")); cx.setTextSize(13); cx.setGravity(Gravity.CENTER);
+                  GradientDrawable cbg = new GradientDrawable(); cbg.setShape(GradientDrawable.OVAL); cbg.setColor(Color.parseColor("#262421")); cx.setBackground(cbg);
+                  top.addView(cx, new LinearLayout.LayoutParams((int)(32*d),(int)(32*d)));
+                  LinearLayout tb = new LinearLayout(this); tb.setOrientation(LinearLayout.VERTICAL); tb.setGravity(Gravity.END); tb.setPadding((int)(8*d),0,(int)(10*d),0);
+                  TextView tt = new TextView(this); tt.setText(title); tt.setTextColor(Color.parseColor("#F59E0B")); tt.setTextSize(14); tt.setTypeface(Typeface.DEFAULT_BOLD); tb.addView(tt);
+                  TextView ts = new TextView(this); ts.setText("العدد المطلوب: "+target+" مرات"); ts.setTextColor(Color.parseColor("#9CA3AF")); ts.setTextSize(11.5f); tb.addView(ts);
+                  top.addView(tb, new LinearLayout.LayoutParams(0,-2,1f));
+                  TextView bell = new TextView(this); bell.setText("🔔"); bell.setTextSize(15); bell.setGravity(Gravity.CENTER);
+                  GradientDrawable bbg = new GradientDrawable(); bbg.setShape(GradientDrawable.OVAL); bbg.setColor(Color.parseColor("#292115")); bbg.setStroke((int)d, Color.parseColor("#4DF59E0B")); bell.setBackground(bbg);
+                  top.addView(bell, new LinearLayout.LayoutParams((int)(38*d),(int)(38*d))); card.addView(top);
+                  TextView bd = new TextView(this); bd.setText(body); bd.setTextColor(Color.WHITE); bd.setTextSize(17.5f); bd.setTypeface(Typeface.DEFAULT_BOLD); bd.setGravity(Gravity.CENTER); bd.setPadding((int)(4*d),(int)(14*d),(int)(4*d),(int)(14*d)); card.addView(bd);
+                  ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); pb.setMax(target); pb.setProgress(0);
+                  GradientDrawable tr = new GradientDrawable(); tr.setCornerRadius(10*d); tr.setColor(Color.parseColor("#262421")); GradientDrawable fl = new GradientDrawable(); fl.setCornerRadius(10*d); fl.setColor(Color.parseColor("#F59E0B"));
+                  LayerDrawable ld = new LayerDrawable(new Drawable[]{tr, new ClipDrawable(fl, Gravity.START, ClipDrawable.HORIZONTAL)});
+                  ld.setId(0, android.R.id.background); ld.setId(1, android.R.id.progress); pb.setProgressDrawable(ld);
+                  LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(-1,(int)(4*d)); pbp.setMargins(0,0,0,(int)(14*d)); card.addView(pb, pbp);
+                  LinearLayout bot = new LinearLayout(this); bot.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView cl = new TextView(this); cl.setText("إغلاق"); cl.setTextColor(Color.parseColor("#9CA3AF")); cl.setTextSize(13.5f); cl.setPadding((int)(12*d),(int)(8*d),(int)(12*d),(int)(8*d)); bot.addView(cl);
+                  bot.addView(new View(this), new LinearLayout.LayoutParams(0,1,1f));
+                  TextView pill = new TextView(this); pill.setText("سَبِّح الآن ("+target+" / 0)"); pill.setTextColor(Color.parseColor("#14120F")); pill.setTextSize(13.5f); pill.setTypeface(Typeface.DEFAULT_BOLD); pill.setPadding((int)(22*d),(int)(9*d),(int)(22*d),(int)(9*d));
+                  GradientDrawable pbg = new GradientDrawable(); pbg.setCornerRadius(50*d); pbg.setColor(Color.parseColor("#F59E0B")); pill.setBackground(pbg); bot.addView(pill); card.addView(bot);
+                  Runnable close = () -> { if(closing||card==null)return; closing=true; card.animate().translationY(-60*d).alpha(0f).setDuration(350).withEndAction(()->{stopForeground(true);stopSelf();}).start(); };
+                  cx.setOnClickListener(v->close.run()); cl.setOnClickListener(v->close.run());
+                  pill.setOnClickListener(v->{ cur++; pb.setProgress(cur); SharedPreferences pr=getSharedPreferences("hisn_floating_prefs",MODE_PRIVATE); pr.edit().putInt("floating_count",pr.getInt("floating_count",0)+1).putInt("pending_sync_count",pr.getInt("pending_sync_count",0)+1).apply(); if(cur>=target){pill.setText("تَمَّ بِحَمْدِ اللَّهِ ✓");new Handler(Looper.getMainLooper()).postDelayed(close,550);}else pill.setText("سَبِّح الآن ("+target+" / "+cur+")"); });
+                  card.setTranslationY(-60*d); card.setAlpha(0f); wm.addView(card, p); card.animate().translationY(0f).alpha(1f).setDuration(400).start();
+                  new Handler(Looper.getMainLooper()).postDelayed(close, 20000); return START_NOT_STICKY;
+              }
+              public void onDestroy() { super.onDestroy(); if(card!=null&&wm!=null)try{wm.removeView(card);}catch(Exception e){} }
+          }`);
+          let x = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+          const p = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>';
+          const s = '<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>';
+          fs.writeFileSync('android/app/src/main/AndroidManifest.xml', x.replace('<application', p + '<application').replace('</application>', s + '</application>'));
+          EOF
+          node generate_android.cjs
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4

@@ -12,10 +12,16 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Build Clean Production App
+      - name: Inject Native Popup Bridge & Build
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
+          node -e '
+            const fs = require("fs");
+            let html = fs.readFileSync("index.html", "utf8");
+            const bridge = `<script>if(window.HisnNative&&window.HisnNative.showStyledPopup){const O=window.Notification;window.Notification=function(t,o){window.HisnNative.showStyledPopup("card",t||"حِصْنُ الْمُسْلِمِ",(o&&o.body)||"",5);return O?new O(t,o):{};};Object.defineProperty(window.Notification,"permission",{get:()=>"granted"});window.Notification.requestPermission=async()=>"granted";}</script></head>`;
+            if(!html.includes("showStyledPopup")) fs.writeFileSync("index.html", html.replace("</head>", bridge));
+          '
           npm run build
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi

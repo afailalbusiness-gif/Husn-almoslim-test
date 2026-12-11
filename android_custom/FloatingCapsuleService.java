@@ -54,7 +54,7 @@ public class FloatingCapsuleService extends Service {
         p.y = (int) (12 * d);
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .setDomain("localhost")
+                .setDomain("appassets.androidplatform.net")
                 .addPathHandler("/public/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
@@ -76,7 +76,7 @@ public class FloatingCapsuleService extends Service {
             }
         }, "HisnOverlayBridge");
 
-        String url = "https://localhost/public/index.html?overlay=popup&title=" + Uri.encode(title) + "&body=" + Uri.encode(body) + "&target=" + target;
+        String url = "https://androidplatform.net" + Uri.encode(title) + "&body=" + Uri.encode(body) + "&target=" + target;
         webView.loadUrl(url);
         wm.addView(webView, p);
 

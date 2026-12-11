@@ -1,3 +1,21 @@
+name: Build Final Production APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Build Complete Production App
+        run: |
+          npm install --legacy-peer-deps
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
           cat << 'EOF' > inject_bridge.cjs
           const fs = require('fs');
           let html = fs.readFileSync('index.html', 'utf8');
@@ -40,3 +58,33 @@
           </script></head>`;
           if (!html.includes('is-overlay')) fs.writeFileSync('index.html', html.replace('</head>', script));
           EOF
+          node inject_bridge.cjs
+          npm run build
+          WEB_DIR="dist"
+          if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
+          printf '{"appId":"com.hisn.muslim.app","appName":"حِصْنُ الْمُسْلِمِ","webDir":"%s","plugins":{"SplashScreen":{"launchShowDuration":0,"backgroundColor":"#061410","showSpinner":false}}}' "$WEB_DIR" > capacitor.config.json
+          npx cap add android
+          if [ -f "assets/icon.png" ]; then npx capacitor-assets generate --android; fi
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
+          cp android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
+          cat << 'EOF' > generate_android.cjs
+          const fs = require('fs');
+          const dir = 'android/app/src/main/java/com/hisn/muslim/app/';
+          const ns = ['http://schemas', 'android', 'com/apk/res/android'].join('.');
+          const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2.2A1.7,1.7 0 1,0 12,5.6A1.7,1.7 0 1,0 12,2.2ZM7.4,3.8A1.7,1.7 0 1,0 7.4,7.2A1.7,1.7 0 1,0 7.4,3.8ZM16.6,3.8A1.7,1.7 0 1,0 16.6,7.2A1.7,1.7 0 1,0 16.6,3.8ZM4.4,7.8A1.7,1.7 0 1,0 4.4,11.2A1.7,1.7 0 1,0 4.4,7.8ZM19.6,7.8A1.7,1.7 0 1,0 19.6,11.2A1.7,1.7 0 1,0 19.6,7.8ZM4.8,12.8A1.7,1.7 0 1,0 4.8,16.2A1.7,1.7 0 1,0 4.8,12.8ZM19.2,12.8A1.7,1.7 0 1,0 19.2,16.2A1.7,1.7 0 1,0 19.2,12.8ZM8.2,16.6A1.7,1.7 0 1,0 8.2,20A1.7,1.7 0 1,0 8.2,16.6ZM15.8,16.6A1.7,1.7 0 1,0 15.8,20A1.7,1.7 0 1,0 15.8,16.6ZM11.2,18h1.6v4.8h-1.6z"/></vector>`;
+          fs.writeFileSync('android/app/src/main/res/drawable/ic_tasbih_tile.xml', svg);
+          fs.writeFileSync(dir + 'ExactAlarmReceiver.java', `package com.hisn.muslim.app;\nimport android.content.*; import android.os.Build; import android.provider.Settings;\npublic class ExactAlarmReceiver extends BroadcastReceiver { public void onReceive(Context ctx, Intent intent) { if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)) { Intent s = new Intent(ctx, FloatingCapsuleService.class); s.putExtra("template", intent.getStringExtra("template")); s.putExtra("title", intent.getStringExtra("title")); s.putExtra("body", intent.getStringExtra("body")); s.putExtra("target", intent.getIntExtra("target", 15)); if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(s); else ctx.startService(s); } } }`);
+          fs.writeFileSync(dir + 'TasbihTileService.java', `package com.hisn.muslim.app;\nimport android.app.PendingIntent; import android.content.Intent; import android.graphics.drawable.Icon; import android.net.Uri; import android.os.Build; import android.provider.Settings; import android.service.quicksettings.*;\npublic class TasbihTileService extends TileService { public void onStartListening() { Tile t = getQsTile(); if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); } } public void onClick() { if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE)); else startActivityAndCollapse(i); return; } Intent s = new Intent(this, FloatingTasbihService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s); } }`);
+          fs.writeFileSync(dir + 'MainActivity.java', `package com.hisn.muslim.app;\nimport android.Manifest; import android.app.*; import android.content.*; import android.content.pm.PackageManager; import android.net.Uri; import android.os.*; import android.provider.Settings; import android.webkit.JavascriptInterface; import android.widget.Toast; import com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity { public void onCreate(Bundle b) { super.onCreate(b); if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); } getBridge().getWebView().addJavascriptInterface(new Object() { @JavascriptInterface public void launchTasbih() { if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) { runOnUiThread(() -> Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show()); startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); return; } Intent i = new Intent(MainActivity.this, FloatingTasbihService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); } @JavascriptInterface public void showCapsule(String title) { showStyledPopup("glass", title, "", 15); } @JavascriptInterface public void showStyledPopup(String tpl, String title, String body, int target) { if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) { runOnUiThread(() -> Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show()); startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); return; } Intent i = new Intent(MainActivity.this, FloatingCapsuleService.class); i.putExtra("template", tpl); i.putExtra("title", title); i.putExtra("body", body); i.putExtra("target", target); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); } @JavascriptInterface public void requestExactAlarm() { runOnUiThread(() -> { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101); if (Build.VERSION.SDK_INT >= 31) { AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE); if (am != null && !am.canScheduleExactAlarms()) { startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName()))); return; } } Toast.makeText(MainActivity.this, "الإشعارات والمنبهات الدقيقة مفعّلة ✓", Toast.LENGTH_SHORT).show(); }); } @JavascriptInterface public void scheduleExactPopup(int id, long ms, String tpl, String title, String body, int target) { AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE); if (am == null) return; Intent i = new Intent(MainActivity.this, ExactAlarmReceiver.class); i.putExtra("template", tpl); i.putExtra("title", title); i.putExtra("body", body); i.putExtra("target", target); PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi); else am.setExact(AlarmManager.RTC_WAKEUP, ms, pi); } }, "HisnNative"); } }`);
+          let x = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+          const p = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>';
+          const s = '<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>';
+          fs.writeFileSync('android/app/src/main/AndroidManifest.xml', x.replace('<application', p + '<application').replace('</application>', s + '</application>'));
+          EOF
+          node generate_android.cjs
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hisn-Almuslim-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

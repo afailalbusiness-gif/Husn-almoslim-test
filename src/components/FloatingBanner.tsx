@@ -106,10 +106,10 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
             exit={anim.exit}
             transition={anim.transition}
             role="alert"
-            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[460px] mx-auto overflow-hidden rounded-full bg-[#070b12]/95 text-slate-50 p-3.5 px-4 sm:px-5 border border-white/15 backdrop-blur-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
+            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[460px] mx-auto overflow-hidden rounded-full bg-[#0F172A]/95 text-slate-50 p-3.5 px-4 sm:px-5 border-2 border-[#F59E0B] backdrop-blur-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
             style={{
               boxShadow:
-                '0 18px 42px -12px rgba(0, 0, 0, 0.78), 0 0 28px -6px rgba(var(--accent-rgb), 0.45)',
+                '0 18px 42px -12px rgba(0, 0, 0, 0.78), 0 0 26px -4px rgba(245, 158, 11, 0.35)',
             }}
           >
             <div className="flex items-center justify-between gap-3">

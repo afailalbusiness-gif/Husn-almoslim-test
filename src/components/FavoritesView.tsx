@@ -94,16 +94,16 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
                   >
                     <ChapterIcon title={chapter.title} className="w-6 h-6 sm:w-7 sm:h-7" />
                   </div>
-                  <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3">
+                  <div className="min-w-0 flex-1 flex items-center justify-between gap-2.5">
                     <h3
-                      className="text-sm sm:text-base font-semibold leading-relaxed flex-1 text-start"
+                      className="text-sm sm:text-base font-semibold leading-snug flex-1 min-w-0 break-words text-start"
                       dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {getTranslatedChapterTitle(chapter.title, language)}
                     </h3>
                     <div
-                      className="inline-flex items-center gap-1.5 text-xs tabular-nums shrink-0 whitespace-nowrap self-start sm:self-center px-2.5 py-0.5 rounded-lg border"
+                      className="inline-flex items-center gap-1.5 text-xs tabular-nums shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-lg border"
                       style={{
                         backgroundColor: 'rgba(var(--accent-rgb), 0.06)',
                         borderColor: 'rgba(var(--accent-rgb), 0.15)',

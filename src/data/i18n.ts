@@ -177,6 +177,7 @@ export interface Translations {
   dailyTasbihSessionsLabel: string;
   popupStudioTitle: string;
   popupStudioSubtitle: string;
+  previewBtnLabel: string;
   popupStyleLabel: string;
   popupAnimationStyleLabel: string;
   popupStyles: Record<string, string>;
@@ -527,6 +528,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'جولة مكتملة',
     popupStudioTitle: 'مظهر وطريقة ظهور الإشعار',
     popupStudioSubtitle: 'خصص شكل النافذة المنبثقة وحركة دخولها عند تلقي تذكيرات الأذكار.',
+    previewBtnLabel: 'معاينة',
     popupStyleLabel: 'تصميم النافذة المنبثقة',
     popupAnimationStyleLabel: 'حركة الدخول والخروج',
     popupStyles: {
@@ -564,7 +566,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'سُنة الظهر القبلية (4 ركعات)',
     pillDhuhrPost: 'سُنة الظهر البعدية (2 ركعتان)',
     pillFridayHour: 'ساعة الاستجابة',
-    pillBetweenAdhan: 'بين الأذان والإقامة',
+    pillBetweenAdhan: 'نفحات العصر وما قبل الغروب',
     pillMaghribSunnah: 'سُنة المغرب البعدية (2 ركعتان)',
     pillLastThirdNow: 'الثلث الأخير الآن · الوتر',
     pillIshaSunnah: 'سُنة العشاء البعدية (2 ركعتان)',
@@ -883,6 +885,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'Completed Rounds',
     popupStudioTitle: 'Notification Pop-up Studio',
     popupStudioSubtitle: 'Customize the visual style and entrance animation of dhikr reminder pop-ups.',
+    previewBtnLabel: 'Preview',
     popupStyleLabel: 'Pop-up Visual Style',
     popupAnimationStyleLabel: 'Entrance Animation',
     popupStyles: {
@@ -920,7 +923,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'Dhuhr Sunnah · Before (4 Rak‘ahs)',
     pillDhuhrPost: 'Dhuhr Sunnah · After (2 Rak‘ahs)',
     pillFridayHour: 'Friday Hour',
-    pillBetweenAdhan: 'Between Adhan & Iqamah',
+    pillBetweenAdhan: 'Asr & Pre-Sunset Blessings',
     pillMaghribSunnah: 'Maghrib Sunnah · After (2 Rak‘ahs)',
     pillLastThirdNow: 'Last 3rd + Witr',
     pillIshaSunnah: 'Isha Sunnah · After (2 Rak‘ahs)',
@@ -1239,6 +1242,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'Séries terminées',
     popupStudioTitle: 'Studio de personnalisation des pop-ups',
     popupStudioSubtitle: 'Personnalisez le style visuel et l’animation d’apparition des rappels.',
+    previewBtnLabel: 'Aperçu',
     popupStyleLabel: 'Style visuel de la pop-up',
     popupAnimationStyleLabel: 'Animation d’apparition',
     popupStyles: {
@@ -1276,7 +1280,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'Sunna Dhuhr · Avant (4 Rak‘at)',
     pillDhuhrPost: 'Sunna Dhuhr · Après (2 Rak‘at)',
     pillFridayHour: 'Heure du Vendredi',
-    pillBetweenAdhan: 'Entre Adhan & Iqama',
+    pillBetweenAdhan: 'Moments bénis d’Asr',
     pillMaghribSunnah: 'Sunna Maghrib · Après (2 Rak‘at)',
     pillLastThirdNow: 'Dernier 1/3 + Witr',
     pillIshaSunnah: 'Sunna Isha · Après (2 Rak‘at)',
@@ -1595,6 +1599,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'Rondas completas',
     popupStudioTitle: 'Estudio de diseño de alertas',
     popupStudioSubtitle: 'Personaliza el estilo visual y animación de entrada de las alertas.',
+    previewBtnLabel: 'Vista previa',
     popupStyleLabel: 'Estilo de ventana emergente',
     popupAnimationStyleLabel: 'Animación de entrada',
     popupStyles: {
@@ -1632,7 +1637,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'Sunnah Dhuhr · Antes (4 Rakaat)',
     pillDhuhrPost: 'Sunnah Dhuhr · Después (2 Rakaat)',
     pillFridayHour: 'Hora del Viernes',
-    pillBetweenAdhan: 'Entre Adhan e Iqama',
+    pillBetweenAdhan: 'Bendiciones de Asr y Pre-Ocaso',
     pillMaghribSunnah: 'Sunnah Magrib · Después (2 Rakaat)',
     pillLastThirdNow: 'Último 1/3 + Witr',
     pillIshaSunnah: 'Sunnah Isha · Después (2 Rakaat)',
@@ -1951,6 +1956,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'Tamamlanan Tur',
     popupStudioTitle: 'Bildirim Tasarım Stüdyosu',
     popupStudioSubtitle: 'Zikir bildirim pencerelerinin görünümünü ve giriş animasyonunu özelleştirin.',
+    previewBtnLabel: 'Önizleme',
     popupStyleLabel: 'Açılır Pencere Tasarımı',
     popupAnimationStyleLabel: 'Giriş Animasyonu',
     popupStyles: {
@@ -1988,7 +1994,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'Öğle İlk Sünneti (4 Rekât)',
     pillDhuhrPost: 'Öğle Son Sünneti (2 Rekât)',
     pillFridayHour: 'Cuma İcabet Saati',
-    pillBetweenAdhan: 'Ezan ve Kamet Arası',
+    pillBetweenAdhan: 'İkindi ve Akşam Öncesi Bereketi',
     pillMaghribSunnah: 'Akşam Son Sünneti (2 Rekât)',
     pillLastThirdNow: 'Son 1/3 + Vitir',
     pillIshaSunnah: 'Yatsı Son Sünneti (2 Rekât)',
@@ -2307,6 +2313,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'مکمل دور',
     popupStudioTitle: 'پاپ اپ ظاہری انداز اسٹوڈیو',
     popupStudioSubtitle: 'ذکر پاپ اپ ونڈو کا ڈیزائن اور اینیمیشن منتخب کریں۔',
+    previewBtnLabel: 'پیش نظارہ',
     popupStyleLabel: 'پاپ اپ ڈیزائن',
     popupAnimationStyleLabel: 'داخلے کی حرکت',
     popupStyles: {
@@ -2344,7 +2351,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'ظہر کی سنتِ قبل (4 رکعت)',
     pillDhuhrPost: 'ظہر کی سنتِ بعد (2 رکعت)',
     pillFridayHour: 'جمعہ قبولیت کی گھڑی',
-    pillBetweenAdhan: 'اذان و اقامت کے درمیان',
+    pillBetweenAdhan: 'عصر اور غروب سے قبل کی برکتیں',
     pillMaghribSunnah: 'مغرب کی سنتِ بعد (2 رکعت)',
     pillLastThirdNow: 'آخری تہائی · وتر',
     pillIshaSunnah: 'عشاء کی سنتِ بعد (2 رکعت)',
@@ -2663,6 +2670,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dailyTasbihSessionsLabel: 'Putaran Selesai',
     popupStudioTitle: 'Studio Tampilan Notifikasi',
     popupStudioSubtitle: 'Sesuaikan desain jendela pop-up dan animasi masuk pengingat dzikir.',
+    previewBtnLabel: 'Pratinjau',
     popupStyleLabel: 'Desain Pop-up',
     popupAnimationStyleLabel: 'Animasi Masuk',
     popupStyles: {
@@ -2700,7 +2708,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     pillDhuhrPre: 'Sunnah Qabliyah Dzuhur (4 Rakaat)',
     pillDhuhrPost: 'Sunnah Ba’diyah Dzuhur (2 Rakaat)',
     pillFridayHour: 'Waktu Mustajab Jumat',
-    pillBetweenAdhan: 'Antara Adzan & Iqamah',
+    pillBetweenAdhan: 'Keberkahan Ashar & Jelang Maghrib',
     pillMaghribSunnah: 'Sunnah Ba’diyah Maghrib (2 Rakaat)',
     pillLastThirdNow: 'Sepertiga Akhir + Witir',
     pillIshaSunnah: 'Sunnah Ba’diyah Isya (2 Rakaat)',

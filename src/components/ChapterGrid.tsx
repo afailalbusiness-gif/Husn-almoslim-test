@@ -15,6 +15,292 @@ import { expandSearchQuery, stemArabicText } from '../utils/arabicStemmer';
 import { ChapterIcon } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 
+interface ChapterCardSharedProps {
+  chapter: Chapter;
+  displayTitle: string;
+  isRtl: boolean;
+  percent: number;
+  isFav: boolean;
+  isDone: boolean;
+  dhikrCountLabel: string;
+  completedLabel: string;
+  addToFavoritesLabel: string;
+  removeFromFavoritesLabel: string;
+  onSelectChapter: (chapter: Chapter) => void;
+  onToggleFavoriteChapter: (id: number) => void;
+}
+
+const ChapterListRow = React.memo<ChapterCardSharedProps>(({
+  chapter,
+  displayTitle,
+  isRtl,
+  percent,
+  isFav,
+  isDone,
+  dhikrCountLabel,
+  completedLabel,
+  addToFavoritesLabel,
+  removeFromFavoritesLabel,
+  onSelectChapter,
+  onToggleFavoriteChapter,
+}) => (
+  <div
+    onClick={() => onSelectChapter(chapter)}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelectChapter(chapter);
+      }
+    }}
+    className="glass-card rounded-2xl px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2"
+  >
+    <span
+      className="text-xs font-semibold tabular-nums w-7 text-center shrink-0"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      {String(chapter.id).padStart(2, '0')}
+    </span>
+
+    <div
+      className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105"
+      style={{
+        backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
+        borderColor: 'var(--border-luminous)',
+      }}
+    >
+      <ChapterIcon title={chapter.title} className="w-5 h-5" />
+    </div>
+
+    <div className="min-w-0 flex-1 space-y-1.5">
+      <h3
+        className="text-xs sm:text-sm font-semibold leading-snug break-words"
+        dir={isRtl ? 'rtl' : 'ltr'}
+        style={{ color: 'var(--text-primary)' }}
+      >
+        {displayTitle}
+      </h3>
+      <div className="flex items-center gap-2">
+        <div
+          className="h-1 flex-1 rounded-full overflow-hidden"
+          style={{ backgroundColor: 'var(--border-subtle)' }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${percent}%`,
+              background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+            }}
+          />
+        </div>
+        <span
+          className="text-[10px] tabular-nums shrink-0"
+          style={{ color: percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
+        >
+          {chapter.items.length} {dhikrCountLabel} · {percent}%
+        </span>
+      </div>
+    </div>
+
+    <div className="flex items-center gap-1 shrink-0">
+      {isDone && (
+        <span
+          className="w-7 h-7 rounded-lg flex items-center justify-center"
+          style={{ color: 'var(--accent)' }}
+          title={completedLabel}
+        >
+          <CheckCircle2 className="w-4 h-4" />
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleFavoriteChapter(chapter.id);
+        }}
+        className="relative min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+        style={{
+          color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
+        }}
+        aria-label={isFav ? removeFromFavoritesLabel : addToFavoritesLabel}
+      >
+        <ShapeRippleIcon kind="heart" active={isFav} className="w-4 h-4" />
+      </button>
+    </div>
+  </div>
+));
+ChapterListRow.displayName = 'ChapterListRow';
+
+interface ChapterGridCardProps extends ChapterCardSharedProps {
+  layoutMode: ChapterLayoutMode;
+}
+
+const ChapterGridCard = React.memo<ChapterGridCardProps>(({
+  chapter,
+  displayTitle,
+  isRtl,
+  layoutMode,
+  percent,
+  isFav,
+  isDone,
+  dhikrCountLabel,
+  completedLabel,
+  addToFavoritesLabel,
+  removeFromFavoritesLabel,
+  onSelectChapter,
+  onToggleFavoriteChapter,
+}) => {
+  const isFourCol = (layoutMode || 'grid-4') === 'grid-4';
+  const isTwoCol = layoutMode === 'grid-2';
+
+  return (
+    <div
+      onClick={() => onSelectChapter(chapter)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectChapter(chapter);
+        }
+      }}
+      className={`h-full glass-card rounded-xl sm:rounded-2xl flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
+        isFourCol
+          ? 'p-2 sm:p-3 gap-1 sm:gap-2'
+          : isTwoCol
+            ? 'p-3 sm:p-4 gap-2'
+            : 'p-2.5 sm:p-3.5 gap-2'
+      }`}
+    >
+      <div
+        className={`${
+          isFourCol ? 'h-5 sm:h-7' : 'h-6 sm:h-7'
+        } flex items-center justify-between gap-1 w-full shrink-0`}
+      >
+        <span
+          className={`${
+            isFourCol ? 'text-[9px] sm:text-xs' : 'text-[10px] sm:text-xs'
+          } font-medium tabular-nums`}
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {String(chapter.id).padStart(2, '0')}
+        </span>
+
+        <div className="flex items-center gap-0.5">
+          {isDone && (
+            <span
+              className={`${
+                isFourCol ? 'w-4 h-4 sm:w-6 sm:h-6' : 'w-5 h-5 sm:w-7 sm:h-7'
+              } rounded-lg flex items-center justify-center`}
+              style={{ color: 'var(--accent)' }}
+              title={completedLabel}
+            >
+              <CheckCircle2
+                className={`${
+                  isFourCol ? 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+                }`}
+              />
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavoriteChapter(chapter.id);
+            }}
+            className={`relative ${
+              isFourCol ? 'w-5 h-5 sm:w-7 sm:h-7' : 'w-6 h-6 sm:w-7 sm:h-7'
+            } rounded-lg flex items-center justify-center transition-colors cursor-pointer`}
+            style={{
+              color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
+            }}
+            aria-label={isFav ? removeFromFavoritesLabel : addToFavoritesLabel}
+          >
+            <ShapeRippleIcon
+              kind="heart"
+              active={isFav}
+              className={`${
+                isFourCol ? 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={`rounded-lg sm:rounded-2xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+          isFourCol
+            ? 'w-7 h-7 sm:w-11 sm:h-11'
+            : isTwoCol
+              ? 'w-12 h-12 sm:w-14 sm:h-14'
+              : 'w-9 h-9 sm:w-11 sm:h-11'
+        }`}
+        style={{
+          backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
+          borderColor: 'var(--border-luminous)',
+        }}
+      >
+        <ChapterIcon
+          title={chapter.title}
+          className={
+            isFourCol
+              ? 'w-4 h-4 sm:w-6 sm:h-6'
+              : isTwoCol
+                ? 'w-6 h-6 sm:w-7 sm:h-7'
+                : 'w-5 h-5 sm:w-6 sm:h-6'
+          }
+        />
+      </div>
+
+      <div className="flex-1 w-full flex items-start justify-center text-center pt-0.5">
+        <h3
+          className={`${
+            isFourCol
+              ? 'text-[10px] leading-tight'
+              : isTwoCol
+                ? 'text-xs sm:text-sm leading-relaxed'
+                : 'chapter-grid-title-scaled'
+          } font-semibold w-full break-words`}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {displayTitle}
+        </h3>
+      </div>
+
+      <div className="mt-auto w-full space-y-1 pt-1 shrink-0">
+        <div
+          className={`${
+            isFourCol ? 'hidden sm:flex' : isTwoCol ? 'flex' : 'hidden sm:flex'
+          } items-center justify-between text-[10px] tabular-nums`}
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <span>
+            {chapter.items.length} {dhikrCountLabel}
+          </span>
+          <span style={{ color: percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
+            {percent}%
+          </span>
+        </div>
+        <div
+          className="h-1 w-full rounded-full overflow-hidden"
+          style={{ backgroundColor: 'var(--border-subtle)' }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${percent}%`,
+              background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+});
+ChapterGridCard.displayName = 'ChapterGridCard';
+
 interface ChapterGridProps {
   t: Translations;
   language: LanguageCode;
@@ -136,7 +422,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       {/* Smart Search & Filter Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Keyboard-Safe Sticky Semantic Search Input with Autocomplete Suggestions Dropdown */}
@@ -315,92 +601,21 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
             const displayTitle = getTranslatedChapterTitle(chapter.title, language);
 
             return (
-              <div
+              <ChapterListRow
                 key={chapter.id}
-                onClick={() => onSelectChapter(chapter)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectChapter(chapter);
-                  }
-                }}
-                className="glass-card rounded-2xl px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2"
-              >
-                <span
-                  className="text-xs font-semibold tabular-nums w-7 text-center shrink-0"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {String(chapter.id).padStart(2, '0')}
-                </span>
-
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
-                    borderColor: 'var(--border-luminous)',
-                  }}
-                >
-                  <ChapterIcon title={chapter.title} className="w-5 h-5" />
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <h3
-                    className="text-xs sm:text-sm font-semibold leading-snug break-words"
-                    dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {displayTitle}
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="h-1 flex-1 rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--border-subtle)' }}
-                    >
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${stat.percent}%`,
-                          background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-                        }}
-                      />
-                    </div>
-                    <span
-                      className="text-[10px] tabular-nums shrink-0"
-                      style={{ color: stat.percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
-                    >
-                      {chapter.items.length} {t.dhikrCountLabel} · {stat.percent}%
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  {isDone && (
-                    <span
-                      className="w-7 h-7 rounded-lg flex items-center justify-center"
-                      style={{ color: 'var(--accent)' }}
-                      title={t.completedLabel}
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleFavoriteChapter(chapter.id);
-                    }}
-                    className="relative min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
-                    style={{
-                      color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
-                    }}
-                    aria-label={isFav ? t.removeFromFavorites : t.addToFavorites}
-                  >
-                    <ShapeRippleIcon kind="heart" active={isFav} className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+                chapter={chapter}
+                displayTitle={displayTitle}
+                isRtl={isRtlLanguage(language)}
+                percent={stat.percent}
+                isFav={isFav}
+                isDone={isDone}
+                dhikrCountLabel={t.dhikrCountLabel}
+                completedLabel={t.completedLabel}
+                addToFavoritesLabel={t.addToFavorites}
+                removeFromFavoritesLabel={t.removeFromFavorites}
+                onSelectChapter={onSelectChapter}
+                onToggleFavoriteChapter={onToggleFavoriteChapter}
+              />
             );
           })}
         </div>
@@ -424,157 +639,24 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
             const stat = getChapterCompletion(chapter);
             const isDone = stat.percent === 100 && stat.total > 0;
             const displayTitle = getTranslatedChapterTitle(chapter.title, language);
-            const isFourCol = (layoutMode || 'grid-4') === 'grid-4';
-            const isTwoCol = layoutMode === 'grid-2';
 
             return (
-              <div
+              <ChapterGridCard
                 key={chapter.id}
-                onClick={() => onSelectChapter(chapter)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectChapter(chapter);
-                  }
-                }}
-                className={`h-full glass-card rounded-xl sm:rounded-2xl flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
-                  isFourCol
-                    ? 'p-2 sm:p-3 gap-1 sm:gap-2'
-                    : isTwoCol
-                      ? 'p-3 sm:p-4 gap-2'
-                      : 'p-2.5 sm:p-3.5 gap-2'
-                }`}
-              >
-                {/* Fixed-height Top corner actions: Number + Favorite Toggle */}
-                <div
-                  className={`${
-                    isFourCol ? 'h-5 sm:h-7' : 'h-6 sm:h-7'
-                  } flex items-center justify-between gap-1 w-full shrink-0`}
-                >
-                  <span
-                    className={`${
-                      isFourCol ? 'text-[9px] sm:text-xs' : 'text-[10px] sm:text-xs'
-                    } font-medium tabular-nums`}
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {String(chapter.id).padStart(2, '0')}
-                  </span>
-
-                  <div className="flex items-center gap-0.5">
-                    {isDone && (
-                      <span
-                        className={`${
-                          isFourCol ? 'w-4 h-4 sm:w-6 sm:h-6' : 'w-5 h-5 sm:w-7 sm:h-7'
-                        } rounded-lg flex items-center justify-center`}
-                        style={{ color: 'var(--accent)' }}
-                        title={t.completedLabel}
-                      >
-                        <CheckCircle2
-                          className={`${
-                            isFourCol ? 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
-                          }`}
-                        />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleFavoriteChapter(chapter.id);
-                      }}
-                      className={`relative ${
-                        isFourCol ? 'w-5 h-5 sm:w-7 sm:h-7' : 'w-6 h-6 sm:w-7 sm:h-7'
-                      } rounded-lg flex items-center justify-center transition-colors cursor-pointer`}
-                      style={{
-                        color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
-                      }}
-                      aria-label={isFav ? t.removeFromFavorites : t.addToFavorites}
-                    >
-                      <ShapeRippleIcon
-                        kind="heart"
-                        active={isFav}
-                        className={`${
-                          isFourCol ? 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Fixed-position Custom Duotone SVG Icon */}
-                <div
-                  className={`rounded-lg sm:rounded-2xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                    isFourCol
-                      ? 'w-7 h-7 sm:w-11 sm:h-11'
-                      : isTwoCol
-                        ? 'w-12 h-12 sm:w-14 sm:h-14'
-                        : 'w-9 h-9 sm:w-11 sm:h-11'
-                  }`}
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
-                    borderColor: 'var(--border-luminous)',
-                  }}
-                >
-                  <ChapterIcon
-                    title={chapter.title}
-                    className={
-                      isFourCol
-                        ? 'w-4 h-4 sm:w-6 sm:h-6'
-                        : isTwoCol
-                          ? 'w-6 h-6 sm:w-7 sm:h-7'
-                          : 'w-5 h-5 sm:w-6 sm:h-6'
-                    }
-                  />
-                </div>
-
-                {/* Full Chapter Title expanding naturally downward without truncation */}
-                <div className="flex-1 w-full flex items-start justify-center text-center pt-0.5">
-                  <h3
-                    className={`${
-                      isFourCol
-                        ? 'text-[10px] leading-tight'
-                        : isTwoCol
-                          ? 'text-xs sm:text-sm leading-relaxed'
-                          : 'chapter-grid-title-scaled'
-                    } font-semibold w-full break-words`}
-                    dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {displayTitle}
-                  </h3>
-                </div>
-
-                {/* Always-visible thin bottom reading progress bar */}
-                <div className="mt-auto w-full space-y-1 pt-1 shrink-0">
-                  <div
-                    className={`${
-                      isFourCol ? 'hidden sm:flex' : isTwoCol ? 'flex' : 'hidden sm:flex'
-                    } items-center justify-between text-[10px] tabular-nums`}
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <span>
-                      {chapter.items.length} {t.dhikrCountLabel}
-                    </span>
-                    <span style={{ color: stat.percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
-                      {stat.percent}%
-                    </span>
-                  </div>
-                  <div
-                    className="h-1 w-full rounded-full overflow-hidden"
-                    style={{ backgroundColor: 'var(--border-subtle)' }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${stat.percent}%`,
-                        background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
+                chapter={chapter}
+                displayTitle={displayTitle}
+                isRtl={isRtlLanguage(language)}
+                layoutMode={layoutMode}
+                percent={stat.percent}
+                isFav={isFav}
+                isDone={isDone}
+                dhikrCountLabel={t.dhikrCountLabel}
+                completedLabel={t.completedLabel}
+                addToFavoritesLabel={t.addToFavorites}
+                removeFromFavoritesLabel={t.removeFromFavorites}
+                onSelectChapter={onSelectChapter}
+                onToggleFavoriteChapter={onToggleFavoriteChapter}
+              />
             );
           })}
         </div>

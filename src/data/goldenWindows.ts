@@ -307,7 +307,7 @@ const WINDOW_TEMPLATES: Record<GoldenWindowType, LocalizedWindowTemplate> = {
   },
   asr: {
     titles: {
-      ar: 'نفحات العصر وما بين الأذان والإقامة',
+      ar: 'نفحات العصر وما قبل الغروب',
       en: 'Asr & Pre-Maghrib Golden Window',
       fr: 'Moment Béni d’Asr & Avant Maghrib',
       es: 'Ventana Bendita del Asr y Pre-Magrib',

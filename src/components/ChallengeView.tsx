@@ -738,7 +738,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                       className="text-sm font-bold flex flex-wrap items-center gap-1.5 min-w-0"
                       style={{ color: 'var(--text-primary)' }}
                     >
-                      <span className="break-words min-w-0 max-w-full">
+                      <span className="break-words [overflow-wrap:anywhere] min-w-0 max-w-full">
                         {inputName || firebaseUser.displayName || t.challengeYouDefaultName}
                       </span>
                       <span
@@ -1102,8 +1102,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                       </span>
                       <LetterAvatar name={item.displayName} bgColor={item.avatarColor} size="w-10 h-10 text-base" />
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="text-xs sm:text-sm font-semibold leading-relaxed flex flex-wrap items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                          <span className="truncate max-w-full">{item.displayName}</span>
+                        <div className="text-xs sm:text-sm font-semibold leading-relaxed flex flex-wrap items-center gap-2 min-w-0" style={{ color: 'var(--text-primary)' }}>
+                          <span className="break-words [overflow-wrap:anywhere] min-w-0 max-w-full">{item.displayName}</span>
                           {item.isCurrentUser && (
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-bold shrink-0">
                               {t.challengeYouBadge}

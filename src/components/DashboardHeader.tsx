@@ -762,7 +762,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
           {/* Clear Next-Prayer Iqamah Countdown Strip */}
           <div
-            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm"
+            className="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm"
             style={{
               backgroundColor: prayerState.isBetweenAdhanAndIqamah
                 ? 'rgba(var(--accent-gold-rgb), 0.12)'
@@ -782,7 +782,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 }}
               />
               <span
-                className="font-semibold text-xs sm:text-sm leading-tight"
+                className="font-semibold text-xs sm:text-sm leading-snug break-words min-w-0"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {t.iqamahCountdownPrefix}{' '}
@@ -891,7 +891,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             </div>
 
             {/* Illuminated Horizontal Progress Track (Always Originates at Sunrise -> Progresses to Sunset) */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" dir={isRtl ? 'rtl' : 'ltr'}>
               <div className="relative pt-0.5 pb-0.5">
                 <div
                   className="relative h-2 w-full rounded-full overflow-visible border"
@@ -904,7 +904,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   <div
                     className="absolute inset-y-0 rounded-full"
                     style={{
-                      ...(isRtl ? { right: 0 } : { left: 0 }),
+                      ...(isRtl ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
                       width: `${displaySolarPercent}%`,
                       transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
                       background: solar.isDaylight
@@ -923,10 +923,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       ...(isRtl
                         ? {
                             right: `${displaySolarPercent}%`,
+                            left: 'auto',
                             transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
                           }
                         : {
                             left: `${displaySolarPercent}%`,
+                            right: 'auto',
                             transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
                           }),
                       transition:

@@ -42,7 +42,7 @@ const THEME_OPTIONS: {
   { id: 'cosmic-nebula', bg: '#090514', surface: '#140B2A', accent: '#8B5CF6', gold: '#06B6D4' },
   { id: 'frosted-crystal', bg: '#F0F4F8', surface: '#FFFFFF', accent: '#2563EB', gold: '#0284C7' },
   { id: 'digital-aurora', bg: '#09101D', surface: '#0F172A', accent: '#10B981', gold: '#38BDF8' },
-  { id: 'obsidian-titanium', bg: '#0A0A0C', surface: '#16161A', accent: '#F59E0B', gold: '#CBD5E1' },
+  { id: 'obsidian-titanium', bg: '#0B0F13', surface: '#121821', accent: '#F59E0B', gold: '#FBBF24' },
 ];
 
 const ACCENT_SWATCHES: { hex: string; gradient: string; darkCheck?: boolean }[] = [

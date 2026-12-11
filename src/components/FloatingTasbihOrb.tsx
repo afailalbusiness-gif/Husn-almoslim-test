@@ -223,6 +223,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   onHide,
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [tapRipples, setTapRipples] = useState<number[]>([]);
   const [burstKey, setBurstKey] = useState(0);
   const [customTargetInput, setCustomTargetInput] = useState('');
   const isRtl = isRtlLanguage(language);
@@ -251,9 +252,18 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
         : Math.round(((state.count % state.target) / state.target) * 100)
     : 100;
 
-  const radius = 27;
+  const radius = 26;
   const circ = 2 * Math.PI * radius;
   const dashOffset = circ - (progressPct / 100) * circ;
+
+  const triggerGoldenRipple = () => {
+    const id = Date.now() + Math.random();
+    setBurstKey((k) => k + 1);
+    setTapRipples((prev) => [...prev.slice(-2), id]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((item) => item !== id));
+    }, 950);
+  };
 
   const handleTap = () => {
     if (orb.shouldBlockClick()) return;
@@ -261,7 +271,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
       const willReach = hasTarget && (state.count + 1) % state.target === 0;
       navigator.vibrate(willReach ? [22, 35, 24] : 14);
     }
-    setBurstKey((k) => k + 1);
+    triggerGoldenRipple();
     onIncrement();
   };
 
@@ -294,9 +304,17 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.78 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="pointer-events-auto relative"
+            className="pointer-events-auto relative overflow-visible"
           >
-            {/* Satellite Expand Mini-Panel Button */}
+            {/* Outer Expanding Golden Ripples radiating cleanly outside the orb on each tap */}
+            {tapRipples.map((rId) => (
+              <React.Fragment key={rId}>
+                <span className="tasbih-outer-ripple-1" aria-hidden="true" />
+                <span className="tasbih-outer-ripple-2" aria-hidden="true" />
+              </React.Fragment>
+            ))}
+
+            {/* Overlapping Circular Settings Button at Top-Left */}
             <button
               type="button"
               data-no-drag="true"
@@ -304,13 +322,11 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 e.stopPropagation();
                 setIsPanelOpen(true);
               }}
-              className={`absolute -top-1.5 ${
-                orb.edge === 'right' ? '-left-1.5' : '-right-1.5'
-              } z-10 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95`}
+              className="absolute -top-1.5 -left-1.5 z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
               style={{
-                borderColor: 'var(--border-luminous)',
-                color: 'var(--accent-gold)',
-                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'rgba(245, 158, 11, 0.55)',
+                color: '#F59E0B',
+                backgroundColor: '#0B0F13',
               }}
               aria-label={t.floatingTasbihExpandPanel}
               title={t.floatingTasbihExpandPanel}
@@ -323,40 +339,36 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               type="button"
               onPointerDown={orb.handlePointerDown}
               onClick={handleTap}
-              className={`relative w-16 h-16 rounded-full flex items-center justify-center select-none touch-none ${
+              className={`relative w-16 h-16 rounded-full flex items-center justify-center select-none touch-none overflow-visible ${
                 orb.isDragging
                   ? 'scale-105 cursor-grabbing'
                   : 'cursor-grab transition-transform active:scale-95 hover:scale-105'
               } shadow-2xl`}
               style={{
                 background:
-                  'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.34), var(--bg-surface-strong))',
+                  'radial-gradient(circle at 30% 28%, rgba(245, 158, 11, 0.2), #0D131A 74%)',
                 boxShadow: orb.isDragging
-                  ? '0 18px 36px -4px rgba(var(--accent-rgb), 0.68)'
-                  : '0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 0 22px -6px rgba(var(--accent-rgb), 0.48)',
+                  ? '0 18px 36px -4px rgba(245, 158, 11, 0.55)'
+                  : '0 12px 30px -6px rgba(0, 0, 0, 0.65), 0 0 22px -6px rgba(245, 158, 11, 0.4)',
               }}
               aria-label={`${t.floatingTasbihTitle}: ${state.count}`}
             >
-              {burstKey > 0 && (
-                <span key={burstKey} className="tap-burst-ring" aria-hidden="true" />
-              )}
-
               <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90 pointer-events-none">
                 <circle
                   cx="32"
                   cy="32"
                   r={radius}
                   fill="none"
-                  stroke="rgba(var(--accent-rgb), 0.24)"
-                  strokeWidth="3.5"
+                  stroke="rgba(245, 158, 11, 0.22)"
+                  strokeWidth="5"
                 />
                 <circle
                   cx="32"
                   cy="32"
                   r={radius}
                   fill="none"
-                  stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                  strokeWidth="3.5"
+                  stroke={reachedTarget ? '#FBBF24' : '#F59E0B'}
+                  strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray={circ}
                   strokeDashoffset={dashOffset}
@@ -367,14 +379,14 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-1">
                 <span
                   className="text-base font-extrabold tabular-nums leading-none"
-                  style={{ color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                  style={{ color: reachedTarget ? '#FBBF24' : '#FAFAFA' }}
                   dir="ltr"
                 >
                   {state.count}
                 </span>
                 <span
-                  className="text-[9px] font-semibold tabular-nums mt-0.5 opacity-80 leading-none"
-                  style={{ color: 'var(--accent)' }}
+                  className="text-[10px] font-bold tabular-nums mt-0.5 leading-none"
+                  style={{ color: '#F59E0B' }}
                   dir="ltr"
                 >
                   {hasTarget ? `/ ${state.target}` : '∞'}

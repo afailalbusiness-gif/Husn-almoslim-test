@@ -7,6 +7,7 @@ import {
 import type {
   AbsoluteDhikrCategory,
   LanguageCode,
+  PopupStyleOption,
   ReminderFrequency,
   ReminderRule,
   SunnahAlertsConfig,
@@ -85,18 +86,22 @@ export function showNativeCapsule(title = 'سُنة الظهر القبلية (4
 }
 
 /**
- * Shows styled popup via Android HisnNative bridge with template and animation options
+ * Shows styled popup via Android HisnNative bridge matching MainActivity.showStyledPopup(template, title, body, target)
  */
 export function showNativeStyledPopup(
   template: string,
   title: string,
   body: string,
-  targetCount: number,
-  animation = 'glow-fade'
+  targetCount: number
 ): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
     try {
-      (window as any).HisnNative.showStyledPopup(template, title, body, targetCount, animation);
+      (window as any).HisnNative.showStyledPopup(
+        template,
+        title,
+        body,
+        Math.max(0, Math.round(targetCount))
+      );
       return true;
     } catch {
       return false;
@@ -106,7 +111,7 @@ export function showNativeStyledPopup(
 }
 
 /**
- * Sets popup style configuration on Android HisnNative bridge
+ * Sets popup style configuration on Android HisnNative bridge if supported
  */
 export function setNativePopupConfig(template: string, animation: string): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.setPopupConfig) {
@@ -136,18 +141,51 @@ export function requestNativeExactAlarm(): boolean {
 }
 
 /**
- * Schedules an exact Android AlarmManager capsule notification at target millisecond timestamp
+ * Schedules an exact Android AlarmManager capsule notification at target millisecond timestamp (int id)
  */
-export function scheduleExactCapsuleBridge(id: string, targetTimestamp: number, title: string): boolean {
+export function scheduleExactCapsuleBridge(id: number, targetTimestamp: number, title: string): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.scheduleExactCapsule) {
     try {
-      (window as any).HisnNative.scheduleExactCapsule(id, targetTimestamp, title);
+      (window as any).HisnNative.scheduleExactCapsule(
+        Math.floor(id),
+        Math.floor(targetTimestamp),
+        title
+      );
       return true;
     } catch {
       return false;
     }
   }
   return false;
+}
+
+/**
+ * Schedules a styled exact Android AlarmManager popup matching MainActivity.scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target)
+ */
+export function scheduleExactPopupBridge(
+  id: number,
+  targetTimestamp: number,
+  template: string,
+  title: string,
+  body: string,
+  targetCount: number
+): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.scheduleExactPopup) {
+    try {
+      (window as any).HisnNative.scheduleExactPopup(
+        Math.floor(id),
+        Math.floor(targetTimestamp),
+        template,
+        title,
+        body,
+        Math.max(0, Math.round(targetCount))
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return scheduleExactCapsuleBridge(id, targetTimestamp, title);
 }
 
 export async function requestNativeNotificationPermission(): Promise<NotificationPermission> {
@@ -308,7 +346,8 @@ export async function scheduleNativeReminders(
   language: LanguageCode = 'ar',
   sunnahAlerts?: SunnahAlertsConfig,
   coords?: { lat: number; lng: number } | null,
-  fastingConfig?: FastingReminderConfig
+  fastingConfig?: FastingReminderConfig,
+  popupStyle: PopupStyleOption = 'dynamic-island'
 ): Promise<void> {
   const isCapacitor = isNativePlatform();
   const isBridge = hasHisnNativeBridge();
@@ -349,9 +388,17 @@ export async function scheduleNativeReminders(
       const notifId = SCHEDULE_ID_OFFSET + i;
       const alertId = `native-${notifId}-${fireAtMs}`;
       const titleText = `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`;
+      const nativeBodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
 
-      // Parallel Android Exact AlarmManager scheduling
-      scheduleExactCapsuleBridge(alertId, fireAtMs, titleText);
+      // Parallel Android Exact AlarmManager scheduling with integer ID & selected template
+      scheduleExactPopupBridge(
+        notifId,
+        fireAtMs,
+        popupStyle,
+        categoryLabel,
+        nativeBodyText,
+        targetCount
+      );
 
       const extra: NativeNotificationPayload = {
         alertId,
@@ -398,7 +445,14 @@ export async function scheduleNativeReminders(
       const alertId = `sunnah-${ev.idKey}`;
 
       // Parallel Android Exact AlarmManager scheduling for Sunnah Rawatib, Duha, Witr, etc.
-      scheduleExactCapsuleBridge(alertId, ev.at.getTime(), ev.title);
+      scheduleExactPopupBridge(
+        notifId,
+        ev.at.getTime(),
+        popupStyle,
+        ev.title,
+        ev.dhikrArabic,
+        3
+      );
 
       const extra: NativeNotificationPayload = {
         alertId,
@@ -441,7 +495,14 @@ export async function scheduleNativeReminders(
       const alertId = `fasting-${ev.idKey}`;
 
       // Parallel Android Exact AlarmManager scheduling for Fasting events
-      scheduleExactCapsuleBridge(alertId, ev.at.getTime(), ev.title);
+      scheduleExactPopupBridge(
+        notifId,
+        ev.at.getTime(),
+        popupStyle,
+        ev.title,
+        ev.dhikrArabic,
+        1
+      );
 
       const extra: NativeNotificationPayload = {
         alertId,

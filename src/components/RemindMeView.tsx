@@ -14,7 +14,6 @@ import {
   Maximize2,
   MoonStar,
   RefreshCw,
-  Repeat,
   ShieldCheck,
   Shuffle,
   Smartphone,
@@ -37,11 +36,9 @@ import type {
 } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import {
-  hasHisnNativeBridge,
   isNativePlatform,
   launchNativeTasbih,
   requestNativeExactAlarm,
-  showNativeCapsule,
   showNativeStyledPopup,
 } from '../services/nativeNotifications';
 import { useBodyScrollLock } from '../utils/scrollLock';
@@ -517,48 +514,35 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const isNative = isNativePlatform();
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
   const [nativeFeedback, setNativeFeedback] = useState<string | null>(null);
+  const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
+  const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
 
   const handleLaunchFloatingTasbih = () => {
-    if (typeof window !== 'undefined' && (window as any).HisnNative?.launchTasbih) {
-      (window as any).HisnNative.launchTasbih();
-    } else {
-      launchNativeTasbih();
+    const invokedNative = launchNativeTasbih();
+    if (!invokedNative) {
       onToggleFloatingTasbih();
     }
     setNativeFeedback(t.nativeActionSuccessToast);
     window.setTimeout(() => setNativeFeedback(null), 3000);
   };
 
-  const handlePreviewCapsule = () => {
-    if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
-      (window as any).HisnNative.showStyledPopup(
-        popupStyle,
-        t.nativeCapsuleDefaultTitle,
-        'سُبحان الله وبحمده، سُبحان الله العظيم',
-        33,
-        popupAnimation
-      );
-    } else if (typeof window !== 'undefined' && (window as any).HisnNative?.showCapsule) {
-      (window as any).HisnNative.showCapsule(t.nativeCapsuleDefaultTitle);
-    } else {
-      showNativeStyledPopup(
-        popupStyle,
-        t.nativeCapsuleDefaultTitle,
-        'سُبحان الله وبحمده، سُبحان الله العظيم',
-        33,
-        popupAnimation
-      );
-      onTestPopup('salawat');
+  const handlePreviewStyledPopup = () => {
+    const invokedNative = showNativeStyledPopup(
+      popupStyle,
+      'أذكار الصباح والمساء',
+      'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+      10
+    );
+    if (!invokedNative) {
+      onTestPopup('baqiyat');
     }
     setNativeFeedback(t.nativeActionSuccessToast);
     window.setTimeout(() => setNativeFeedback(null), 3000);
   };
 
   const handleConfigureExactAlarm = () => {
-    if (typeof window !== 'undefined' && (window as any).HisnNative?.requestExactAlarm) {
-      (window as any).HisnNative.requestExactAlarm();
-    } else {
-      requestNativeExactAlarm();
+    requestNativeExactAlarm();
+    if (permissionState !== 'granted') {
       onRequestPermission();
     }
     setNativeFeedback(t.nativeExactAlarmGrantedToast);
@@ -632,75 +616,52 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header Card */}
-      <section className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-start gap-4">
-          <div
-            className="relative w-14 h-14 rounded-2xl flex items-center justify-center border shrink-0 breathing-active"
-            style={{
-              backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-              borderColor: 'var(--border-luminous)',
-              color: 'var(--accent)',
-            }}
-          >
-            <span className="ripple-ring" aria-hidden="true" />
-            <BellRing className="w-6 h-6" />
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="heading-fluid font-bold" style={{ color: 'var(--text-primary)' }}>
-              {t.remindTitle}
-            </h1>
-            <p className="text-sm leading-relaxed max-w-xl" style={{ color: 'var(--text-secondary)' }}>
-              {t.remindSubtitle}
-            </p>
-            <p className="text-xs inline-flex items-center gap-1.5 pt-0.5" style={{ color: 'var(--accent)' }}>
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.absoluteFilterNote}</span>
-            </p>
-          </div>
-        </div>
-
-        {/* Interactive Test Pop-up Notification Button */}
-        <button
-          type="button"
-          onClick={() => onTestPopup()}
-          className="min-h-[44px] px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] cursor-pointer"
+      <section className="glass-panel rounded-3xl p-6 sm:p-8 flex items-start gap-4">
+        <div
+          className="relative w-14 h-14 rounded-2xl flex items-center justify-center border shrink-0 breathing-active"
           style={{
-            background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-            color: 'var(--accent-contrast)',
-            boxShadow: '0 10px 26px -8px rgba(var(--accent-rgb), 0.55)',
+            backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+            borderColor: 'var(--border-luminous)',
+            color: 'var(--accent)',
           }}
         >
-          <Sparkles className="w-4 h-4" />
-          <span>{t.testPopupButton}</span>
-        </button>
+          <span className="ripple-ring" aria-hidden="true" />
+          <BellRing className="w-6 h-6" />
+        </div>
+        <div className="space-y-1.5 min-w-0">
+          <h1 className="heading-fluid font-bold" style={{ color: 'var(--text-primary)' }}>
+            {t.remindTitle}
+          </h1>
+          <p className="text-sm leading-relaxed max-w-2xl" style={{ color: 'var(--text-secondary)' }}>
+            {t.remindSubtitle}
+          </p>
+          <p className="text-xs inline-flex items-center gap-1.5 pt-0.5" style={{ color: 'var(--accent)' }}>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.absoluteFilterNote}</span>
+          </p>
+        </div>
       </section>
 
-      {/* Android Floating Windows, Tasbih & Exact Alarms Master Control Card */}
+      {/* Unified Floating Tasbih & Exact Alarms Master Control Card (2 Core Actions Only) */}
       <section
         className="glass-panel relative overflow-hidden rounded-3xl p-5 sm:p-7 border transition-all duration-300"
         style={{
-          borderColor: 'rgba(var(--accent-rgb), 0.38)',
-          boxShadow: '0 14px 40px -14px rgba(var(--accent-rgb), 0.25)',
+          borderColor: 'rgba(var(--accent-rgb), 0.34)',
+          boxShadow: '0 14px 40px -14px rgba(var(--accent-rgb), 0.22)',
         }}
       >
-        {/* Decorative background radial ambient lights */}
         <div
-          className="absolute -top-20 -end-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-25"
+          className="absolute -top-20 -end-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-20"
           style={{ background: 'var(--accent)' }}
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -bottom-20 -start-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-20"
-          style={{ background: 'var(--accent-gold)' }}
           aria-hidden="true"
         />
 
         <div className="relative z-10 space-y-5">
-          {/* Card Header & Exact Precision Badge */}
+          {/* Card Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="flex items-start gap-3.5 min-w-0">
               <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 relative breathing-active"
+                className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 relative"
                 style={{
                   backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
                   borderColor: 'var(--border-luminous)',
@@ -708,34 +669,23 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 }}
               >
                 <Smartphone className="w-6 h-6" />
-                <span
-                  className="absolute -top-1 -end-1 w-3.5 h-3.5 rounded-full border-2"
-                  style={{
-                    backgroundColor: 'var(--accent-gold)',
-                    borderColor: 'var(--bg-surface)',
-                  }}
-                  aria-hidden="true"
-                />
               </div>
 
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativeControlsTitle}
-                  </h2>
-                </div>
+                <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {t.nativeControlsTitle}
+                </h2>
                 <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {t.nativeControlsSubtitle}
                 </p>
               </div>
             </div>
 
-            {/* Precision Badge */}
             <div
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-semibold self-start sm:self-center shrink-0"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold self-start sm:self-center shrink-0"
               style={{
                 backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
-                borderColor: 'rgba(var(--accent-rgb), 0.32)',
+                borderColor: 'rgba(var(--accent-rgb), 0.28)',
                 color: 'var(--accent)',
               }}
             >
@@ -764,49 +714,37 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             )}
           </AnimatePresence>
 
-          {/* 3 Interactive One-Touch Action Buttons */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4 pt-1">
+          {/* 2 Clean One-Touch Main Action Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
             {/* Button 1: Launch Floating Tasbih */}
             <button
               type="button"
               onClick={handleLaunchFloatingTasbih}
-              className="group relative flex flex-col justify-between text-start p-4 sm:p-4.5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
+              className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
+                borderColor: floatingTasbihEnabled ? 'var(--accent)' : 'var(--border-subtle)',
               }}
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-110"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-                      borderColor: 'rgba(var(--accent-rgb), 0.3)',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.3 2.5" />
-                      <circle cx="12" cy="12" r="2.8" fill="var(--accent-gold)" />
-                    </svg>
-                  </div>
-                  <span
-                    className="text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
-                      borderColor: 'rgba(var(--accent-rgb), 0.22)',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    Overlay
-                  </span>
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+                    borderColor: 'rgba(var(--accent-rgb), 0.3)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.3 2.5" />
+                    <circle cx="12" cy="12" r="2.8" fill="var(--accent-gold)" />
+                  </svg>
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+                  <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.nativeLaunchTasbihBtn}
                   </h3>
-                  <p className="text-[11px] leading-relaxed mt-1 line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
                     {t.nativeLaunchTasbihDesc}
                   </p>
                 </div>
@@ -824,45 +762,33 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               </div>
             </button>
 
-            {/* Button 2: Preview Popup Capsule */}
+            {/* Button 2: Configure Exact Alarms & Notifications */}
             <button
               type="button"
-              onClick={handlePreviewCapsule}
-              className="group relative flex flex-col justify-between text-start p-4 sm:p-4.5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
+              onClick={handleConfigureExactAlarm}
+              className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
               }}
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-110"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
-                      borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
-                      color: 'var(--accent-gold)',
-                    }}
-                  >
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <span
-                    className="text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.08)',
-                      borderColor: 'rgba(var(--accent-gold-rgb), 0.25)',
-                      color: 'var(--accent-gold)',
-                    }}
-                  >
-                    Preview
-                  </span>
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
+                    borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
+                    color: 'var(--accent-gold)',
+                  }}
+                >
+                  <Clock className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativePreviewCapsuleBtn}
+                  <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {t.nativeExactAlarmBtn}
                   </h3>
-                  <p className="text-[11px] leading-relaxed mt-1 line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
-                    {t.nativePreviewCapsuleDesc}
+                  <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
+                    {t.nativeExactAlarmDesc}
                   </p>
                 </div>
               </div>
@@ -874,270 +800,302 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   color: 'var(--accent-gold)',
                 }}
               >
-                <span>{t.testPopupButton}</span>
-                <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
-              </div>
-            </button>
-
-            {/* Button 3: Exact AlarmManager Permission */}
-            <button
-              type="button"
-              onClick={handleConfigureExactAlarm}
-              className="group relative flex flex-col justify-between text-start p-4 sm:p-4.5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-110"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-                      borderColor: 'rgba(var(--accent-rgb), 0.3)',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    <Clock className="w-5 h-5" />
-                  </div>
-                  <span
-                    className="text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
-                      borderColor: 'rgba(var(--accent-rgb), 0.2)',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    Exact
-                  </span>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativeExactAlarmBtn}
-                  </h3>
-                  <p className="text-[11px] leading-relaxed mt-1 line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
-                    {t.nativeExactAlarmDesc}
-                  </p>
-                </div>
-              </div>
-
-              <div
-                className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-semibold"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--accent)',
-                }}
-              >
                 <span>{t.enableAlertsButton}</span>
                 <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
               </div>
             </button>
           </div>
-        </div>
-      </section>
 
-      {/* Pop-up Customization Studio */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-7 space-y-6">
-        <div>
-          <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-            {t.popupStudioTitle}
-          </h2>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            {t.popupStudioSubtitle}
-          </p>
-        </div>
-
-        {/* 1. Five Ultra-Modern Pop-up Templates */}
-        <div className="space-y-3">
-          <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
-            {t.popupStyleLabel}
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {POPUP_STYLES.map((styleId) => {
-              const active = popupStyle === styleId;
-              return (
-                <button
-                  key={styleId}
-                  type="button"
-                  onClick={() => onUpdatePopupSettings(styleId, popupAnimation)}
-                  className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
-                  style={{
-                    backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <PopupStyleMiniIcon styleId={styleId} active={active} />
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div
-                        className="text-xs sm:text-sm font-bold leading-snug"
-                        style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
-                      >
-                        {t.popupStyles[styleId]}
-                      </div>
-                      <p className="text-[11px] leading-snug opacity-80" style={{ color: 'var(--text-secondary)' }}>
-                        {t.popupStyleDescs[styleId]}
-                      </p>
-                    </div>
-                  </div>
-                  {active && (
-                    <span
-                      className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Entrance & Exit Animations */}
-        <div className="space-y-3">
-          <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
-            {t.popupAnimationStyleLabel}
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {POPUP_ANIMATIONS.map((animId) => {
-              const active = popupAnimation === animId;
-              return (
-                <button
-                  key={animId}
-                  type="button"
-                  onClick={() => onUpdatePopupSettings(popupStyle, animId)}
-                  className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold text-start cursor-pointer transition-all active:scale-[0.98]"
-                  style={{
-                    backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'var(--bg-surface)',
-                    borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                    color: active ? 'var(--accent-gold)' : 'var(--text-primary)',
-                  }}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <AnimationMiniIcon animId={animId} active={active} />
-                    <span className="leading-snug">{t.popupAnimations[animId]}</span>
-                  </span>
-                  {active && (
-                    <span
-                      className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-contrast)' }}
-                    >
-                      <Check className="w-3 h-3" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Daily Notification Tasbih Log Card */}
-      <section className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <span
-            className="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0"
-            style={{
-              backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
-              borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
-              color: 'var(--accent-gold)',
-            }}
-          >
-            <Award className="w-5 h-5" />
-          </span>
-          <div>
-            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t.dailyTasbihTitle}
-            </h2>
-            <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              <strong style={{ color: 'var(--accent)' }}>{tasbihLog.totalCount}</strong>{' '}
-              {t.dailyTasbihCountLabel} ·{' '}
-              <strong style={{ color: 'var(--accent-gold)' }}>{tasbihLog.completedSessions}</strong>{' '}
-              {t.dailyTasbihSessionsLabel}
-            </p>
-          </div>
-        </div>
-
-        {/* Quick Test Category Buttons */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {(['baqiyat', 'salawat', 'istighfar', 'hawqala'] as AbsoluteDhikrCategory[]).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => onTestPopup(cat)}
-              className="px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+          {/* Unified Compact Notification & Exact Alarm Permission Status Bar */}
+          {(isNative || (!isInIframe && permissionState !== 'unsupported')) && (
+            <div
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl border"
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
+                borderColor:
+                  permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.35)',
               }}
             >
-              {t.absoluteCategories[cat]}
-            </button>
-          ))}
+              <div className="flex items-center gap-3 min-w-0">
+                <Bell
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: permissionState === 'granted' ? 'var(--accent)' : 'var(--accent-gold)' }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {isNative ? t.nativeAlertsGuideTitle : t.browserAlertsTitle}
+                  </div>
+                  <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-secondary)' }}>
+                    {isNative
+                      ? permissionState === 'granted'
+                        ? t.nativeAlertsGuideReady
+                        : t.nativeAlertsGuideDesc
+                      : permissionState === 'granted'
+                        ? t.browserAlertsGranted
+                        : permissionState === 'denied'
+                          ? t.browserAlertsDenied
+                          : t.browserAlertsPrompt}
+                  </p>
+                </div>
+              </div>
+
+              {permissionState !== 'granted' && (
+                <button
+                  type="button"
+                  onClick={handleConfigureExactAlarm}
+                  className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                    borderColor: 'transparent',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  {isNative ? t.nativeEnableAlertsButton : t.enableAlertsButton}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Floating Independent Tasbih Orb Card */}
-      <section
-        className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
-        style={{
-          borderColor: floatingTasbihEnabled ? 'var(--border-luminous)' : 'var(--border-subtle)',
-        }}
-      >
-        <div className="flex items-start gap-3.5 min-w-0">
-          <span
-            className="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0"
-            style={{
-              backgroundColor: floatingTasbihEnabled
-                ? 'rgba(var(--accent-rgb), 0.16)'
-                : 'rgba(var(--accent-gold-rgb), 0.1)',
-              borderColor: floatingTasbihEnabled
-                ? 'var(--border-luminous)'
-                : 'rgba(var(--accent-gold-rgb), 0.25)',
-              color: floatingTasbihEnabled ? 'var(--accent)' : 'var(--accent-gold)',
-            }}
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
-              <circle
-                cx="12"
-                cy="12"
-                r="8"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeDasharray="2.3 2.5"
-              />
-              <circle cx="12" cy="12" r="2.8" fill="var(--accent-gold)" />
-            </svg>
-          </span>
-          <div className="min-w-0 space-y-0.5">
-            <h2 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-              {t.floatingTasbihTitle}
-            </h2>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {t.floatingTasbihSubtitle}
-            </p>
+      {/* Collapsible Accordion: Pop-up Customization Studio (Collapsed by Default) */}
+      <section className="glass-panel rounded-3xl overflow-hidden">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={isPopupStudioOpen}
+          onClick={() => setIsPopupStudioOpen((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsPopupStudioOpen((prev) => !prev);
+            }
+          }}
+          className="w-full p-5 sm:px-7 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors hover:bg-white/[0.02]"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--accent)',
+              }}
+            >
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                {t.popupStudioTitle}
+              </h2>
+              <p className="text-xs font-medium mt-0.5 truncate" style={{ color: 'var(--accent)' }}>
+                {t.popupStyles[popupStyle]} · {t.popupAnimations[popupAnimation]}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handlePreviewStyledPopup();
+              }}
+              className="touch-pan-y select-none min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+              style={{
+                backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                borderColor: 'rgba(var(--accent-gold-rgb), 0.36)',
+                color: 'var(--accent-gold)',
+              }}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.previewBtnLabel}</span>
+            </button>
+
+            <ChevronDown
+              className={`w-5 h-5 transition-transform duration-200 ${isPopupStudioOpen ? 'rotate-180' : ''}`}
+              style={{ color: 'var(--text-muted)' }}
+              aria-hidden="true"
+            />
           </div>
         </div>
 
+        <AnimatePresence initial={false}>
+          {isPopupStudioOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="px-5 pb-6 sm:px-7 sm:pb-7 pt-2 border-t space-y-6" style={{ borderColor: 'var(--border-subtle)' }}>
+                <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+                  {t.popupStudioSubtitle}
+                </p>
+
+                {/* 1. Five Ultra-Modern Pop-up Templates */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+                    {t.popupStyleLabel}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {POPUP_STYLES.map((styleId) => {
+                      const active = popupStyle === styleId;
+                      return (
+                        <button
+                          key={styleId}
+                          type="button"
+                          onClick={() => onUpdatePopupSettings(styleId, popupAnimation)}
+                          className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <PopupStyleMiniIcon styleId={styleId} active={active} />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div
+                                className="text-xs sm:text-sm font-bold leading-snug"
+                                style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                              >
+                                {t.popupStyles[styleId]}
+                              </div>
+                              <p className="text-[11px] leading-snug opacity-80" style={{ color: 'var(--text-secondary)' }}>
+                                {t.popupStyleDescs[styleId]}
+                              </p>
+                            </div>
+                          </div>
+                          {active && (
+                            <span
+                              className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Entrance & Exit Animations */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+                    {t.popupAnimationStyleLabel}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {POPUP_ANIMATIONS.map((animId) => {
+                      const active = popupAnimation === animId;
+                      return (
+                        <button
+                          key={animId}
+                          type="button"
+                          onClick={() => onUpdatePopupSettings(popupStyle, animId)}
+                          className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold text-start cursor-pointer transition-all active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-gold)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <AnimationMiniIcon animId={animId} active={active} />
+                            <span className="leading-snug">{t.popupAnimations[animId]}</span>
+                          </span>
+                          {active && (
+                            <span
+                              className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-contrast)' }}
+                            >
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* Collapsible Compact Daily Notification Tasbih Log Accordion (Collapsed by Default) */}
+      <section className="glass-card rounded-2xl overflow-hidden">
         <button
           type="button"
-          onClick={onToggleFloatingTasbih}
-          aria-pressed={floatingTasbihEnabled}
-          className="touch-pan-y select-none px-4 py-2.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-all active:scale-[0.98]"
-          style={{
-            background: floatingTasbihEnabled
-              ? 'rgba(var(--accent-rgb), 0.16)'
-              : 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-            borderColor: floatingTasbihEnabled ? 'var(--accent)' : 'transparent',
-            color: floatingTasbihEnabled ? 'var(--accent)' : 'var(--accent-contrast)',
-          }}
+          aria-expanded={isTasbihLogOpen}
+          onClick={() => setIsTasbihLogOpen((prev) => !prev)}
+          className="w-full p-4 sm:px-5 flex items-center justify-between gap-3 text-start cursor-pointer select-none transition-colors hover:bg-white/[0.02]"
         >
-          {floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
+                color: 'var(--accent-gold)',
+              }}
+            >
+              <Award className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                {t.dailyTasbihTitle}
+              </h2>
+              <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                <strong style={{ color: 'var(--accent)' }}>{tasbihLog.totalCount}</strong>{' '}
+                {t.dailyTasbihCountLabel} ·{' '}
+                <strong style={{ color: 'var(--accent-gold)' }}>{tasbihLog.completedSessions}</strong>{' '}
+                {t.dailyTasbihSessionsLabel}
+              </p>
+            </div>
+          </div>
+
+          <ChevronDown
+            className={`w-5 h-5 shrink-0 transition-transform duration-200 ${isTasbihLogOpen ? 'rotate-180' : ''}`}
+            style={{ color: 'var(--text-muted)' }}
+            aria-hidden="true"
+          />
         </button>
+
+        <AnimatePresence initial={false}>
+          {isTasbihLogOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div
+                className="px-4 pb-4 sm:px-5 pt-3 border-t flex items-center gap-2 flex-wrap"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {(['baqiyat', 'salawat', 'istighfar', 'hawqala'] as AbsoluteDhikrCategory[]).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => onTestPopup(cat)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {t.absoluteCategories[cat]}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* Sunnah & Golden Windows Alerts Card */}
@@ -1514,93 +1472,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           </div>
         )}
       </section>
-
-      {/* Browser Notifications Permission Row (hidden automatically inside Capacitor Android & preview iframe) */}
-      {!isNative && !isInIframe && (
-        <section className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Bell className="w-5 h-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-            <div>
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {t.browserAlertsTitle}
-              </h2>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                {permissionState === 'granted'
-                  ? t.browserAlertsGranted
-                  : permissionState === 'denied'
-                    ? t.browserAlertsDenied
-                    : t.browserAlertsPrompt}
-              </p>
-            </div>
-          </div>
-
-          {permissionState !== 'granted' && permissionState !== 'unsupported' && (
-            <button
-              type="button"
-              onClick={onRequestPermission}
-              className="px-4 py-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-              style={{
-                backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                borderColor: 'var(--accent)',
-                color: 'var(--accent)',
-              }}
-            >
-              {t.enableAlertsButton}
-            </button>
-          )}
-        </section>
-      )}
-
-      {/* Native Android Notification Guidance Card (shown ONLY inside Capacitor APK) */}
-      {isNative && (
-        <section
-          className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
-          style={{
-            borderColor:
-              permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.35)',
-          }}
-        >
-          <div className="flex items-start gap-3.5">
-            <span
-              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
-              style={{
-                backgroundColor:
-                  permissionState === 'granted'
-                    ? 'rgba(var(--accent-rgb), 0.14)'
-                    : 'rgba(var(--accent-gold-rgb), 0.14)',
-                borderColor:
-                  permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.3)',
-                color: permissionState === 'granted' ? 'var(--accent)' : 'var(--accent-gold)',
-              }}
-            >
-              <Smartphone className="w-5 h-5" />
-            </span>
-            <div className="space-y-0.5">
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {t.nativeAlertsGuideTitle}
-              </h2>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {permissionState === 'granted' ? t.nativeAlertsGuideReady : t.nativeAlertsGuideDesc}
-              </p>
-            </div>
-          </div>
-
-          {permissionState !== 'granted' && (
-            <button
-              type="button"
-              onClick={onRequestPermission}
-              className="touch-pan-y select-none px-4 py-2.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
-              style={{
-                background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                borderColor: 'transparent',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              {t.nativeEnableAlertsButton}
-            </button>
-          )}
-        </section>
-      )}
 
       {/* Scheduled Reminders Header + Prominent Add Reminder CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2058,8 +1929,15 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
                     ·
                   </span>
-                  <span className="inline-flex items-center gap-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    <Repeat className="w-3 h-3 shrink-0" />
+                  <span className="inline-flex items-center gap-1.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <span
+                      className="inline-block w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: '#F59E0B',
+                        boxShadow: '0 0 8px rgba(245, 158, 11, 0.8)',
+                      }}
+                      aria-hidden="true"
+                    />
                     <span>{countSummary}</span>
                   </span>
                 </div>

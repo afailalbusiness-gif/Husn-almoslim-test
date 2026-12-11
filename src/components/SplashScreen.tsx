@@ -58,9 +58,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       {/* Center Emblem + Title + Shimmering Metallic Gold Verse */}
       <div className="relative z-10 flex flex-col items-center max-w-md w-full">
         <motion.div
-          initial={{ scale: 0.88, opacity: 0 }}
+          initial={{ scale: 1, opacity: 1 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
           className="relative w-40 h-40 sm:w-48 sm:h-48 mb-6 flex items-center justify-center will-change-transform transform-gpu"
         >
           {/* Official Cropped App Icon with Animated Golden Frame & Passing Light Sweep */}
@@ -101,14 +100,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
                 stroke="url(#splashOfficialBorder)"
                 strokeWidth="1.5"
                 className="splash-stroke-draw"
-                style={{ '--stroke-len': '440', '--draw-dur': '0.9s', '--draw-delay': '0.1s' } as React.CSSProperties}
+                style={{ '--stroke-len': '440', '--draw-dur': '0.9s', '--draw-delay': '0s' } as React.CSSProperties}
               />
             </svg>
 
             {/* Luminous metallic sweep gliding across official icon */}
             <div
               className="splash-icon-sweep"
-              style={{ animationDelay: '0.85s' }}
+              style={{ animationDelay: '0.18s' }}
               aria-hidden="true"
             />
           </div>
@@ -116,9 +115,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
 
         {/* Official Vocalized App Title */}
         <motion.h1
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 1, y: 0 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="text-[clamp(1.65rem,6vw,2.25rem)] font-bold tracking-tight mb-2.5 will-change-transform"
           style={{ color: 'var(--text-primary)' }}
         >
@@ -127,9 +125,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
 
         {/* Shimmering Metallic Gold Quranic Verse */}
         <motion.p
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 1, y: 0 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
           dir="rtl"
           lang="ar"
           className="font-amiri text-[clamp(1.1rem,4.4vw,1.5rem)] font-bold leading-relaxed mb-3 splash-gold-verse"
@@ -139,9 +136,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
 
         {language !== 'ar' && t.splashVerseMeaning && (
           <motion.p
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0.85, y: 0 }}
             animate={{ opacity: 0.85, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
             className="text-xs sm:text-sm leading-relaxed px-4"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -150,7 +146,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
         )}
       </div>
 
-      {/* Bottom Sleek GPU Progress Bar (0% -> 100% over 2.5s without React state re-renders) */}
+      {/* Bottom Sleek GPU Progress Bar (0% -> 100% over 1.4s without React state re-renders) */}
       <div className="relative z-10 w-full max-w-xs pb-2">
         <div
           className="w-full h-1.5 rounded-full overflow-hidden border"

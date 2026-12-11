@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 @layer base {
-  :root,
   [data-theme="royal-emerald"] {
     --bg-canvas: #05130f;
     --bg-canvas-2: #081e18;
@@ -157,13 +156,14 @@
     color-scheme: dark;
   }
 
+  :root,
   [data-theme="obsidian-titanium"] {
-    --bg-canvas: #0a0a0c;
-    --bg-canvas-2: #141418;
-    --bg-surface: rgba(22, 22, 26, 0.78);
-    --bg-surface-strong: rgba(28, 28, 34, 0.94);
-    --bg-surface-hover: rgba(36, 36, 44, 0.88);
-    --border-luminous: rgba(245, 158, 11, 0.3);
+    --bg-canvas: #0b0f13;
+    --bg-canvas-2: #121821;
+    --bg-surface: rgba(18, 24, 32, 0.78);
+    --bg-surface-strong: rgba(20, 27, 36, 0.94);
+    --bg-surface-hover: rgba(28, 36, 48, 0.88);
+    --border-luminous: rgba(245, 158, 11, 0.34);
     --border-subtle: rgba(228, 228, 231, 0.12);
     --text-primary: #fafafa;
     --text-secondary: #d4d4d8;
@@ -171,11 +171,12 @@
     --accent: #f59e0b;
     --accent-rgb: 245, 158, 11;
     --accent-contrast: #170f02;
-    --accent-gold: #cbd5e1;
-    --accent-gold-rgb: 203, 213, 225;
+    --accent-gold: #fbbf24;
+    --accent-gold-rgb: 251, 191, 36;
     --shadow-deep: 0 24px 64px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --mesh-1: rgba(245, 158, 11, 0.12);
+    --mesh-1: rgba(245, 158, 11, 0.14);
     --mesh-2: rgba(148, 163, 184, 0.09);
+    --dhikr-font-scale: 1;
     color-scheme: dark;
   }
 
@@ -373,6 +374,17 @@
   animation-delay: 1.4s;
 }
 
+@keyframes tasbihOuterRipple {
+  0% {
+    transform: scale(0.98);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.25);
+    opacity: 0;
+  }
+}
+
 .tap-burst-ring {
   position: absolute;
   inset: 0;
@@ -380,6 +392,28 @@
   border: 2px solid rgba(var(--accent-rgb), 0.75);
   pointer-events: none;
   animation: tapBurst 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tasbih-outer-ripple-1 {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid #f59e0b;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: tasbihOuterRipple 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tasbih-outer-ripple-2 {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1.5px solid #fbbf24;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: tasbihOuterRipple 850ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
 }
 
 .shape-ripple {
@@ -556,7 +590,7 @@
   transform: translateX(-150%) skewX(-22deg);
   opacity: 0;
   pointer-events: none;
-  animation: splashIconSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) 1.72s forwards;
+  animation: splashIconSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
   will-change: transform, opacity;
 }
 
@@ -582,7 +616,7 @@
 .splash-progress-fill {
   transform: scaleX(0);
   transform-origin: left center;
-  animation: splashProgressFill 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: splashProgressFill 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform;
 }
 

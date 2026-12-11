@@ -6,7 +6,6 @@ import {
   Bell,
   BookOpen,
   Check,
-  ChevronDown,
   Globe,
   Heart,
   SlidersHorizontal,
@@ -18,6 +17,7 @@ import type { ActiveScreen, LanguageCode } from '../types/hisn';
 import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
+import { BottomNav } from './BottomNav';
 
 interface TopBarProps {
   t: Translations;
@@ -198,11 +198,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <div
                   role="listbox"
                   aria-label={t.languageLabel}
-                  className="absolute top-12 end-0 w-52 max-w-[calc(100vw-1rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl z-50 space-y-1 bg-[#0d1915]/98 backdrop-blur-2xl border-white/15"
+                  className="absolute top-12 end-0 w-52 max-w-[calc(100vw-1rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl z-50 space-y-1 bg-[#0b0f13]/98 backdrop-blur-2xl border-white/15"
                   style={{
-                    backgroundColor: 'rgba(13, 25, 21, 0.98)',
-                    borderColor: 'rgba(255, 255, 255, 0.15)',
-                    boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 25px rgba(var(--accent-rgb), 0.18)',
+                    backgroundColor: 'rgba(11, 15, 19, 0.98)',
+                    borderColor: 'rgba(255, 255, 255, 0.16)',
+                    boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--accent-rgb), 0.2)',
                   }}
                 >
                   {SUPPORTED_LANGUAGES.map((lang) => {
@@ -287,10 +287,13 @@ export const TopBar: React.FC<TopBarProps> = ({
               className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
               style={{
                 backgroundColor: floatingTasbihEnabled
-                  ? 'rgba(var(--accent-rgb), 0.16)'
+                  ? 'rgba(245, 158, 11, 0.18)'
                   : 'var(--bg-surface)',
-                borderColor: floatingTasbihEnabled ? 'var(--accent)' : 'var(--border-subtle)',
-                color: floatingTasbihEnabled ? 'var(--accent)' : 'var(--text-primary)',
+                borderColor: floatingTasbihEnabled ? '#F59E0B' : 'var(--border-subtle)',
+                color: floatingTasbihEnabled ? '#F59E0B' : 'var(--text-primary)',
+                boxShadow: floatingTasbihEnabled
+                  ? '0 0 14px rgba(245, 158, 11, 0.35)'
+                  : 'none',
               }}
               aria-label={t.floatingTasbihTitle}
               title={t.floatingTasbihTitle}
@@ -361,52 +364,12 @@ export const TopBar: React.FC<TopBarProps> = ({
       </header>
 
       {/* Persistent Fixed Bottom Navigation Bar with smooth auto-hide on downward scroll */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <nav
-            className={`fixed bottom-4 inset-x-4 max-w-xl mx-auto z-40 rounded-2xl bg-[#0D131A]/95 border border-white/15 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-out will-change-transform ${
-              effectiveBarsVisible
-                ? 'translate-y-0 opacity-100'
-                : 'translate-y-24 opacity-0 pointer-events-none'
-            }`}
-            style={{
-              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-              boxShadow: '0 20px 50px -12px rgba(0, 0, 0, 0.7), 0 0 20px rgba(245, 158, 11, 0.2)',
-            }}
-            aria-label="Bottom navigation"
-          >
-            <div className="grid grid-cols-3 min-h-[4rem] px-3 py-1.5 items-center">
-              {navItems.map((item) => {
-                const isActive = activeScreen === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectScreen(item.id)}
-                    className="relative min-h-[44px] py-1 flex flex-col items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold transition-all duration-200 cursor-pointer group"
-                    style={{
-                      color: isActive ? '#F59E0B' : '#94a3b8',
-                    }}
-                  >
-                    {isActive && (
-                      <span
-                        className="absolute top-0.5 w-8 h-1 rounded-full animate-pulse"
-                        style={{ backgroundColor: '#F59E0B', boxShadow: '0 0 10px #F59E0B' }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className={`relative inline-flex items-center justify-center transition-transform group-hover:scale-110 ${isActive ? 'breathing-active' : ''}`}>
-                      {isActive && <span className="ripple-ring" aria-hidden="true" />}
-                      {item.icon}
-                    </span>
-                    <span className="whitespace-nowrap truncate max-w-full px-1">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>,
-          document.body
-        )}
+      <BottomNav
+        items={navItems}
+        activeScreen={activeScreen}
+        onSelectScreen={onSelectScreen}
+        visible={effectiveBarsVisible}
+      />
 
       {/* Centered Modal for Statistics & Challenge */}
       {isStatsChallengeMenuOpen &&

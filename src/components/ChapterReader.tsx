@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,12 +9,243 @@ import {
   Copy,
   RotateCcw,
 } from 'lucide-react';
-import { isRtlLanguage, type Chapter, type DailyProgressMap, type LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type Chapter, type DailyProgressMap, type DhikrItem, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
 import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { ChapterIcon } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
+
+interface DhikrCardProps {
+  item: DhikrItem;
+  idx: number;
+  totalItems: number;
+  chapterId: number;
+  currentCount: number;
+  isFavDhikr: boolean;
+  isCopied: boolean;
+  flashToken?: number;
+  burstToken?: number;
+  meaning?: string | null;
+  isRtl: boolean;
+  repeatLabel: string;
+  copiedToast: string;
+  copyText: string;
+  meaningLabel: string;
+  sourceReference: string;
+  completedLabel: string;
+  tapToCount: string;
+  onRegisterRef: (id: number, el: HTMLDivElement | null) => void;
+  onCopy: (id: number, text: string) => void;
+  onToggleFavoriteDhikr: (key: string) => void;
+  onTapCounter: (dhikrId: number, targetCount: number, itemIndex: number) => void;
+}
+
+const DhikrCard = React.memo<DhikrCardProps>(({
+  item,
+  idx,
+  totalItems,
+  chapterId,
+  currentCount,
+  isFavDhikr,
+  isCopied,
+  flashToken,
+  burstToken,
+  meaning,
+  isRtl,
+  repeatLabel,
+  copiedToast,
+  copyText,
+  meaningLabel,
+  sourceReference,
+  completedLabel,
+  tapToCount,
+  onRegisterRef,
+  onCopy,
+  onToggleFavoriteDhikr,
+  onTapCounter,
+}) => {
+  const key = `${chapterId}:${item.id}`;
+  const isCompleted = currentCount >= item.count;
+  const remaining = Math.max(0, item.count - currentCount);
+  const pct = Math.min(100, (currentCount / item.count) * 100);
+
+  const btnRadius = 32;
+  const btnCirc = 2 * Math.PI * btnRadius;
+  const btnOffset = btnCirc - (pct / 100) * btnCirc;
+
+  return (
+    <article
+      ref={(el) => onRegisterRef(item.id, el as HTMLDivElement | null)}
+      className={`glass-panel relative overflow-hidden rounded-2xl p-4 sm:p-5 transition-all duration-300 ${
+        flashToken ? 'dhikr-lightning-card' : ''
+      }`}
+      style={{
+        borderColor: isCompleted ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-subtle)',
+        boxShadow:
+          isCompleted && !flashToken
+            ? 'var(--shadow-deep), 0 0 16px -4px rgba(var(--accent-rgb), 0.25)'
+            : undefined,
+      }}
+    >
+      {flashToken && (
+        <div key={flashToken} className="dhikr-lightning-beam" aria-hidden="true" />
+      )}
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
+          <bdi dir="ltr">
+            {String(idx + 1).padStart(2, '0')} / {String(totalItems).padStart(2, '0')}
+          </bdi>{' '}
+          · {repeatLabel}: {item.count}
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onCopy(item.id, item.text)}
+            className="min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-surface)', color: isCopied ? 'var(--accent)' : 'var(--text-muted)' }}
+          >
+            {isCopied ? (
+              <>
+                <Check className="w-3 h-3" />
+                <span>{copiedToast}</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3" />
+                <span>{copyText}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleFavoriteDhikr(key)}
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-surface)', color: isFavDhikr ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+          >
+            <ShapeRippleIcon kind="heart" active={isFavDhikr} className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        dir="rtl"
+        lang="ar"
+        className="font-amiri text-center max-w-4xl mx-auto select-text dhikr-text-scaled"
+        style={{ color: 'var(--text-primary)' }}
+      >
+        {item.text}
+      </div>
+
+      {meaning && (
+        <p
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="mt-2.5 text-xs sm:text-sm leading-relaxed text-center max-w-3xl mx-auto opacity-90"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+            {meaningLabel}:{' '}
+          </span>
+          {meaning}
+        </p>
+      )}
+
+      {item.reference && (
+        <p
+          dir="rtl"
+          className="mt-3 pt-2.5 border-t dhikr-ref-scaled text-center max-w-3xl mx-auto"
+          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+        >
+          <span style={{ color: 'var(--accent-gold)' }}>{sourceReference}: </span>
+          {item.reference}
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-col items-center justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onTapCounter(item.id, item.count, idx)}
+          disabled={isCompleted}
+          className={`relative w-20 h-20 rounded-full flex items-center justify-center transition-transform duration-150 cursor-pointer focus-visible:outline-none ${
+            isCompleted ? 'cursor-default' : 'active:scale-95 hover:scale-[1.03]'
+          }`}
+          aria-label={`${tapToCount} (${currentCount}/${item.count})`}
+        >
+          {burstToken && (
+            <span key={burstToken} className="tap-burst-ring" aria-hidden="true" />
+          )}
+
+          {isCompleted && <span className="ripple-ring" aria-hidden="true" />}
+
+          <svg viewBox="0 0 76 76" className="w-full h-full -rotate-90">
+            <defs>
+              <linearGradient id={`tapGrad-${item.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--accent)" />
+                <stop offset="100%" stopColor="var(--accent-gold)" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="38"
+              cy="38"
+              r={btnRadius}
+              fill="var(--bg-surface-strong)"
+              stroke="var(--border-luminous)"
+              strokeWidth="3.5"
+            />
+            <circle
+              cx="38"
+              cy="38"
+              r={btnRadius}
+              fill="none"
+              stroke={`url(#tapGrad-${item.id})`}
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeDasharray={btnCirc}
+              strokeDashoffset={btnOffset}
+              style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+            />
+          </svg>
+
+          <span
+            className={`absolute inset-2 rounded-full flex flex-col items-center justify-center ${
+              isCompleted ? 'breathing-active' : ''
+            }`}
+            style={{
+              background: isCompleted
+                ? 'linear-gradient(135deg, var(--accent), var(--accent-gold))'
+                : 'radial-gradient(circle at 30% 30%, rgba(var(--accent-rgb), 0.24), rgba(var(--accent-gold-rgb), 0.08))',
+              color: isCompleted ? 'var(--accent-contrast)' : 'var(--text-primary)',
+            }}
+          >
+            {isCompleted ? (
+              <Check className="w-6 h-6" strokeWidth={2.5} />
+            ) : (
+              <>
+                <span className="text-xl font-bold tabular-nums leading-none">
+                  {remaining}
+                </span>
+                <span
+                  dir="ltr"
+                  className="text-[9px] font-medium tabular-nums mt-0.5 opacity-80"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {currentCount} / {item.count}
+                </span>
+              </>
+            )}
+          </span>
+        </button>
+
+        <span className="text-[11px] font-medium" style={{ color: isCompleted ? 'var(--accent)' : 'var(--text-muted)' }}>
+          {isCompleted ? completedLabel : tapToCount}
+        </span>
+      </div>
+    </article>
+  );
+});
+DhikrCard.displayName = 'DhikrCard';
 
 interface ChapterReaderProps {
   t: Translations;
@@ -59,6 +290,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const [burstIds, setBurstIds] = useState<Record<number, number>>({});
   const [flashIds, setFlashIds] = useState<Record<number, number>>({});
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const progressCountsRef = useRef(progress.counts);
+  progressCountsRef.current = progress.counts;
+  const chapterItemsRef = useRef(chapter.items);
+  chapterItemsRef.current = chapter.items;
 
   const isRtl = isRtlLanguage(language);
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
@@ -74,9 +309,14 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     (item) => (progress.counts[`${chapter.id}:${item.id}`] || 0) >= item.count
   ).length;
 
-  const handleTapCounter = (dhikrId: number, targetCount: number, itemIndex: number) => {
+  const handleRegisterRef = useCallback((id: number, el: HTMLDivElement | null) => {
+    cardRefs.current[id] = el;
+  }, []);
+
+  const handleTapCounter = useCallback((dhikrId: number, targetCount: number, itemIndex: number) => {
+    const counts = progressCountsRef.current;
     const key = `${chapter.id}:${dhikrId}`;
-    const current = progress.counts[key] || 0;
+    const current = counts[key] || 0;
     if (current >= targetCount) return;
 
     const nextVal = current + 1;
@@ -103,9 +343,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     onTapDhikr(chapter.id, dhikrId, targetCount);
 
     if (isJustCompleted && autoAdvance) {
-      const nextIncomplete = chapter.items.find((item, idx) => {
+      const nextIncomplete = chapterItemsRef.current.find((item, idx) => {
         if (idx <= itemIndex) return false;
-        const c = progress.counts[`${chapter.id}:${item.id}`] || 0;
+        const c = counts[`${chapter.id}:${item.id}`] || 0;
         return c < item.count;
       });
       if (nextIncomplete) {
@@ -115,9 +355,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
         }, 300);
       }
     }
-  };
+  }, [chapter.id, autoAdvance, onTapDhikr]);
 
-  const handleCopy = async (id: number, text: string) => {
+  const handleCopy = useCallback(async (id: number, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
@@ -125,7 +365,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     } catch {
       // Ignore
     }
-  };
+  }, []);
 
   return (
     <div className="min-h-[calc(100dvh-195px)] flex flex-col justify-between gap-3 pb-2">
@@ -257,195 +497,35 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
         {chapter.items.map((item, idx) => {
           const key = `${chapter.id}:${item.id}`;
           const currentCount = Math.min(item.count, progress.counts[key] || 0);
-          const isCompleted = currentCount >= item.count;
-          const remaining = Math.max(0, item.count - currentCount);
-          const pct = Math.min(100, (currentCount / item.count) * 100);
           const isFavDhikr = favoriteDhikrKeys.includes(key);
           const meaning = getDhikrMeaning(item.text, language);
 
-          const btnRadius = 32;
-          const btnCirc = 2 * Math.PI * btnRadius;
-          const btnOffset = btnCirc - (pct / 100) * btnCirc;
-
-          const flashToken = flashIds[item.id];
-
           return (
-            <article
+            <DhikrCard
               key={item.id}
-              ref={(el) => {
-                cardRefs.current[item.id] = el as HTMLDivElement | null;
-              }}
-              className={`glass-panel relative overflow-hidden rounded-2xl p-4 sm:p-5 transition-all duration-300 ${
-                flashToken ? 'dhikr-lightning-card' : ''
-              }`}
-              style={{
-                borderColor: isCompleted ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-subtle)',
-                boxShadow:
-                  isCompleted && !flashToken
-                    ? 'var(--shadow-deep), 0 0 16px -4px rgba(var(--accent-rgb), 0.25)'
-                    : undefined,
-              }}
-            >
-              {flashToken && (
-                <div key={flashToken} className="dhikr-lightning-beam" aria-hidden="true" />
-              )}
-              {/* Card Top Strip */}
-              <div className="flex items-center justify-between gap-3 mb-2">
-                <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  <bdi dir="ltr">
-                    {String(idx + 1).padStart(2, '0')} / {String(chapter.items.length).padStart(2, '0')}
-                  </bdi>{' '}
-                  · {t.repeatLabel}: {item.count}
-                </span>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(item.id, item.text)}
-                    className="min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer"
-                    style={{ backgroundColor: 'var(--bg-surface)', color: copiedId === item.id ? 'var(--accent)' : 'var(--text-muted)' }}
-                  >
-                    {copiedId === item.id ? (
-                      <>
-                        <Check className="w-3 h-3" />
-                        <span>{t.copiedToast}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" />
-                        <span>{t.copyText}</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavoriteDhikr(key)}
-                    className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
-                    style={{ backgroundColor: 'var(--bg-surface)', color: isFavDhikr ? 'var(--accent-gold)' : 'var(--text-muted)' }}
-                  >
-                    <ShapeRippleIcon kind="heart" active={isFavDhikr} className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Vocalized Arabic Dhikr Text */}
-              <div
-                dir="rtl"
-                lang="ar"
-                className="font-amiri text-center max-w-4xl mx-auto select-text dhikr-text-scaled"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {item.text}
-              </div>
-
-              {/* Translated Meaning (displayed cleanly beneath Arabic dhikr when language !== 'ar') */}
-              {meaning && (
-                <p
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  className="mt-2.5 text-xs sm:text-sm leading-relaxed text-center max-w-3xl mx-auto opacity-90"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <span className="font-semibold" style={{ color: 'var(--accent)' }}>
-                    {t.meaningLabel}:{' '}
-                  </span>
-                  {meaning}
-                </p>
-              )}
-
-              {/* Reference */}
-              {item.reference && (
-                <p
-                  dir="rtl"
-                  className="mt-3 pt-2.5 border-t dhikr-ref-scaled text-center max-w-3xl mx-auto"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  <span style={{ color: 'var(--accent-gold)' }}>{t.sourceReference}: </span>
-                  {item.reference}
-                </p>
-              )}
-
-              {/* Medium Circular Tap Counter */}
-              <div className="mt-4 flex flex-col items-center justify-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleTapCounter(item.id, item.count, idx)}
-                  disabled={isCompleted}
-                  className={`relative w-20 h-20 rounded-full flex items-center justify-center transition-transform duration-150 cursor-pointer focus-visible:outline-none ${
-                    isCompleted ? 'cursor-default' : 'active:scale-95 hover:scale-[1.03]'
-                  }`}
-                  aria-label={`${t.tapToCount} (${currentCount}/${item.count})`}
-                >
-                  {burstIds[item.id] && (
-                    <span key={burstIds[item.id]} className="tap-burst-ring" aria-hidden="true" />
-                  )}
-
-                  {isCompleted && <span className="ripple-ring" aria-hidden="true" />}
-
-                  <svg viewBox="0 0 76 76" className="w-full h-full -rotate-90">
-                    <defs>
-                      <linearGradient id={`tapGrad-${item.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="var(--accent)" />
-                        <stop offset="100%" stopColor="var(--accent-gold)" />
-                      </linearGradient>
-                    </defs>
-                    <circle
-                      cx="38"
-                      cy="38"
-                      r={btnRadius}
-                      fill="var(--bg-surface-strong)"
-                      stroke="var(--border-luminous)"
-                      strokeWidth="3.5"
-                    />
-                    <circle
-                      cx="38"
-                      cy="38"
-                      r={btnRadius}
-                      fill="none"
-                      stroke={`url(#tapGrad-${item.id})`}
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeDasharray={btnCirc}
-                      strokeDashoffset={btnOffset}
-                      style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
-                    />
-                  </svg>
-
-                  <span
-                    className={`absolute inset-2 rounded-full flex flex-col items-center justify-center ${
-                      isCompleted ? 'breathing-active' : ''
-                    }`}
-                    style={{
-                      background: isCompleted
-                        ? 'linear-gradient(135deg, var(--accent), var(--accent-gold))'
-                        : 'radial-gradient(circle at 30% 30%, rgba(var(--accent-rgb), 0.24), rgba(var(--accent-gold-rgb), 0.08))',
-                      color: isCompleted ? 'var(--accent-contrast)' : 'var(--text-primary)',
-                    }}
-                  >
-                    {isCompleted ? (
-                      <Check className="w-6 h-6" strokeWidth={2.5} />
-                    ) : (
-                      <>
-                        <span className="text-xl font-bold tabular-nums leading-none">
-                          {remaining}
-                        </span>
-                        <span
-                          dir="ltr"
-                          className="text-[9px] font-medium tabular-nums mt-0.5 opacity-80"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {currentCount} / {item.count}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </button>
-
-                <span className="text-[11px] font-medium" style={{ color: isCompleted ? 'var(--accent)' : 'var(--text-muted)' }}>
-                  {isCompleted ? t.completedLabel : t.tapToCount}
-                </span>
-              </div>
-            </article>
+              item={item}
+              idx={idx}
+              totalItems={chapter.items.length}
+              chapterId={chapter.id}
+              currentCount={currentCount}
+              isFavDhikr={isFavDhikr}
+              isCopied={copiedId === item.id}
+              flashToken={flashIds[item.id]}
+              burstToken={burstIds[item.id]}
+              meaning={meaning}
+              isRtl={isRtl}
+              repeatLabel={t.repeatLabel}
+              copiedToast={t.copiedToast}
+              copyText={t.copyText}
+              meaningLabel={t.meaningLabel}
+              sourceReference={t.sourceReference}
+              completedLabel={t.completedLabel}
+              tapToCount={t.tapToCount}
+              onRegisterRef={handleRegisterRef}
+              onCopy={handleCopy}
+              onToggleFavoriteDhikr={onToggleFavoriteDhikr}
+              onTapCounter={handleTapCounter}
+            />
           );
         })}
       </div>

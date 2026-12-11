@@ -49,6 +49,7 @@ import {
   hasHisnNativeBridge,
   initNativeNotifications,
   isNativePlatform,
+  launchNativeTasbih,
   registerNativeTasbihAction,
   requestNativeNotificationPermission,
   scheduleNativeReminders,
@@ -959,23 +960,12 @@ export default function App() {
 
       if (isNativePlatform() || hasHisnNativeBridge()) {
         const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
-        if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
-          (window as any).HisnNative.showStyledPopup(
-            settings.popupStyle,
-            categoryLabel,
-            bodyText,
-            targetCount,
-            settings.popupAnimation
-          );
-        } else {
-          showNativeStyledPopup(
-            settings.popupStyle,
-            categoryLabel,
-            bodyText,
-            targetCount,
-            settings.popupAnimation
-          );
-        }
+        showNativeStyledPopup(
+          settings.popupStyle,
+          categoryLabel,
+          bodyText,
+          targetCount
+        );
 
         await fireImmediateNativePopup(
           {
@@ -1039,12 +1029,13 @@ export default function App() {
         }
       }
     },
-    [settings.language, t]
+    [settings.language, settings.popupStyle, t]
   );
 
   // Pre-schedule upcoming Dhikr + Sunnah & Golden Window alarms + Fasting reminders whenever rules/toggles/language change on Android
   useEffect(() => {
     if (!isNativePlatform() && !hasHisnNativeBridge()) return;
+    setNativePopupConfig(settings.popupStyle, settings.popupAnimation);
     void scheduleNativeReminders(
       reminders,
       t.absoluteCategories,
@@ -1053,9 +1044,10 @@ export default function App() {
       settings.language,
       sunnahAlerts,
       coords,
-      fastingConfig
+      fastingConfig,
+      settings.popupStyle
     );
-  }, [reminders, sunnahAlerts, coords, settings.language, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
+  }, [reminders, sunnahAlerts, coords, settings.language, settings.popupStyle, settings.popupAnimation, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
 
   // Auto-dismiss banner: 2.2s after completion, or 25s if untouched
   useEffect(() => {
@@ -1336,7 +1328,8 @@ export default function App() {
           settings.language,
           sunnahAlerts,
           coords,
-          fastingConfig
+          fastingConfig,
+          settings.popupStyle
         );
       }
     } catch {
@@ -1417,17 +1410,12 @@ export default function App() {
   ) => {
     setSettings((prev) => ({ ...prev, popupStyle: style, popupAnimation: anim }));
     setNativePopupConfig(style, anim);
-    if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
-      (window as any).HisnNative.showStyledPopup(
-        style,
-        t.absoluteCategories['baqiyat'],
-        'سُبحان الله وبحمده، سُبحان الله العظيم',
-        33,
-        anim
-      );
-    } else {
-      showNativeStyledPopup(style, t.absoluteCategories['baqiyat'], 'سُبحان الله وبحمده، سُبحان الله العظيم', 33, anim);
-    }
+    showNativeStyledPopup(
+      style,
+      t.absoluteCategories['baqiyat'],
+      'سُبحان الله وبحمده، سُبحان الله العظيم',
+      33
+    );
     void fireAbsoluteNotification('baqiyat', undefined, true);
   };
 
@@ -1446,6 +1434,11 @@ export default function App() {
   const todaySunnah: DailySunnahRecord = sunnahHistory[todayKey] ?? EMPTY_SUNNAH_RECORD;
 
   const handleToggleFloatingTasbih = useCallback(() => {
+    if (hasHisnNativeBridge()) {
+      launchNativeTasbih();
+      setFloatingTasbih((prev) => ({ ...prev, enabled: true }));
+      return;
+    }
     setFloatingTasbih((prev) => ({ ...prev, enabled: !prev.enabled }));
   }, []);
 
@@ -1514,7 +1507,7 @@ export default function App() {
   }, [settings.language]);
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
       <AnimatePresence>
         {showSplash && (
           <SplashScreen
@@ -1545,16 +1538,18 @@ export default function App() {
         onTapTasbih={handleBannerTasbihTap}
       />
 
-      <FloatingTasbihOrb
-        t={t}
-        language={settings.language}
-        state={floatingTasbih}
-        onIncrement={handleFloatingTasbihIncrement}
-        onReset={handleFloatingTasbihReset}
-        onChangeTarget={handleFloatingTasbihTarget}
-        onChangePreset={handleFloatingTasbihPreset}
-        onHide={() => setFloatingTasbih((prev) => ({ ...prev, enabled: false }))}
-      />
+      {!hasHisnNativeBridge() && (
+        <FloatingTasbihOrb
+          t={t}
+          language={settings.language}
+          state={floatingTasbih}
+          onIncrement={handleFloatingTasbihIncrement}
+          onReset={handleFloatingTasbihReset}
+          onChangeTarget={handleFloatingTasbihTarget}
+          onChangePreset={handleFloatingTasbihPreset}
+          onHide={() => setFloatingTasbih((prev) => ({ ...prev, enabled: false }))}
+        />
+      )}
 
       <TopBar
         t={t}
@@ -1608,7 +1603,7 @@ export default function App() {
         onSelectLocation={handleSelectLocation}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-28">
         <AnimatePresence mode="wait">
           <motion.div
             key={viewKey}

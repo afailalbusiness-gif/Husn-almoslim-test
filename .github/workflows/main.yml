@@ -19,44 +19,24 @@ jobs:
           cat << 'EOF' > inject_bridge.cjs
           const fs = require('fs');
           let html = fs.readFileSync('index.html', 'utf8');
-          const script = `<style>
-            html.is-overlay, html.is-overlay body, html.is-overlay #root { background: transparent !important; background-color: transparent !important; }
-            html.is-overlay header, html.is-overlay nav, html.is-overlay main { opacity: 0 !important; pointer-events: none !important; }
-          </style>
-          <script>
-            (function(){
-              const q = new URLSearchParams(window.location.search);
-              const mode = q.get('overlay');
-              if (mode) {
-                document.documentElement.classList.add('is-overlay');
-                localStorage.setItem('hisn_onboarding_completed_v1', 'true');
-                if (mode === 'tasbih') localStorage.setItem('hisn_floating_tasbih', 'true');
-                if (mode === 'popup') {
-                  if (q.get('style')) localStorage.setItem('hisn_notif_style', q.get('style'));
-                  window.addEventListener('DOMContentLoaded', () => {
-                    setTimeout(() => {
-                      const btns = Array.from(document.querySelectorAll('button'));
-                      const previewBtn = btns.find(b => (b.innerText || '').includes('معاينة'));
-                      if (previewBtn) previewBtn.click();
-                    }, 300);
-                  });
-                }
-              }
-            })();
+          const script = `<script>
             document.addEventListener('click', function(e) {
-              if (document.documentElement.classList.contains('is-overlay')) return;
               const btn = e.target.closest('button');
               if (!btn || !window.HisnNative) return;
               const t = btn.innerText || '';
               if (t.includes('المسبحة العائمة') || (btn.getAttribute('aria-label')||'').includes('مسبحة')) window.HisnNative.launchTasbih();
               else if (t.includes('معاينة')) {
-                const st = localStorage.getItem('hisn_notif_style') || 'glass';
-                window.HisnNative.showStyledPopup(st, 'الباقيات الصالحات', '', 15);
+                const txt = document.body.innerText || '';
+                let style = 'glass';
+                if (txt.includes('الكبسولة الذكية العائمة ...')) style = 'capsule';
+                else if (txt.includes('البطاقة الملكية المزخرف')) style = 'royal';
+                else if (txt.includes('الشريط الجانبي المدمج')) style = 'side';
+                window.HisnNative.showStyledPopup(style, 'الباقيات الصالحات', 'سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ.', 15);
               }
               else if (t.includes('تفعيل الإشعارات') || t.includes('تفعيل صلاحية')) window.HisnNative.requestExactAlarm();
             }, true);
           </script></head>`;
-          if (!html.includes('is-overlay')) fs.writeFileSync('index.html', html.replace('</head>', script));
+          if (!html.includes('HisnNative.launchTasbih')) fs.writeFileSync('index.html', html.replace('</head>', script));
           EOF
           node inject_bridge.cjs
           npm run build

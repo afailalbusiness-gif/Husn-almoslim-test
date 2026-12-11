@@ -39,11 +39,19 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void setPopupConfig(String template, String animation) {
+                setPopupConfig(template, animation, null);
+            }
+
+            @JavascriptInterface
+            public void setPopupConfig(String template, String animation, String lang) {
                 SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
-                prefs.edit()
+                SharedPreferences.Editor editor = prefs.edit()
                         .putString("popup_template", template != null ? template : "dynamic-island")
-                        .putString("popup_animation", animation != null ? animation : "slide-top")
-                        .apply();
+                        .putString("popup_animation", animation != null ? animation : "slide-top");
+                if (lang != null && !lang.trim().isEmpty()) {
+                    editor.putString("popup_lang", lang.trim());
+                }
+                editor.apply();
             }
 
             @JavascriptInterface
@@ -60,11 +68,20 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void showCapsule(String title) {
-                showStyledPopup("dynamic-island", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10);
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String lang = prefs.getString("popup_lang", "ar");
+                showStyledPopup("dynamic-island", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10, lang);
             }
 
             @JavascriptInterface
             public void showStyledPopup(String template, String title, String body, int target) {
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String lang = prefs.getString("popup_lang", "ar");
+                showStyledPopup(template, title, body, target, lang);
+            }
+
+            @JavascriptInterface
+            public void showStyledPopup(String template, String title, String body, int target, String lang) {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
                     Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
@@ -72,12 +89,18 @@ public class MainActivity extends BridgeActivity {
                 }
                 SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
                 String anim = prefs.getString("popup_animation", "slide-top");
+                String resolvedLang = (lang != null && !lang.trim().isEmpty())
+                        ? lang.trim()
+                        : prefs.getString("popup_lang", "ar");
+                prefs.edit().putString("popup_lang", resolvedLang).apply();
+
                 Intent i = new Intent(MainActivity.this, FloatingCapsuleService.class);
                 i.putExtra("template", template);
                 i.putExtra("animation", anim);
                 i.putExtra("title", title);
                 i.putExtra("body", body);
                 i.putExtra("target", target);
+                i.putExtra("lang", resolvedLang);
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                 else startService(i);
             }
@@ -101,21 +124,35 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void scheduleExactCapsule(int id, long triggerAtMillis, String title) {
-                scheduleExactPopup(id, triggerAtMillis, "dynamic-island", title, "", 0);
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String lang = prefs.getString("popup_lang", "ar");
+                scheduleExactPopup(id, triggerAtMillis, "dynamic-island", title, "", 0, lang);
             }
 
             @JavascriptInterface
             public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target) {
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String lang = prefs.getString("popup_lang", "ar");
+                scheduleExactPopup(id, triggerAtMillis, template, title, body, target, lang);
+            }
+
+            @JavascriptInterface
+            public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target, String lang) {
                 AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                 if (am == null) return;
                 SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
                 String anim = prefs.getString("popup_animation", "slide-top");
+                String resolvedLang = (lang != null && !lang.trim().isEmpty())
+                        ? lang.trim()
+                        : prefs.getString("popup_lang", "ar");
+
                 Intent i = new Intent(MainActivity.this, ExactAlarmReceiver.class);
                 i.putExtra("template", template);
                 i.putExtra("animation", anim);
                 i.putExtra("title", title);
                 i.putExtra("body", body);
                 i.putExtra("target", target);
+                i.putExtra("lang", resolvedLang);
                 PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
                 else if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);

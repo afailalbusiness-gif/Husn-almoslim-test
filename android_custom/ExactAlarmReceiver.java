@@ -16,6 +16,7 @@ public class ExactAlarmReceiver extends BroadcastReceiver {
             s.putExtra("title", intent.getStringExtra("title"));
             s.putExtra("body", intent.getStringExtra("body"));
             s.putExtra("target", intent.getIntExtra("target", 0));
+            s.putExtra("lang", intent.getStringExtra("lang"));
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(s);
             else ctx.startService(s);
         }

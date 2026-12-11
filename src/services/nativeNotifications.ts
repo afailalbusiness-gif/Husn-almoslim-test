@@ -47,11 +47,17 @@ export function isNativePlatform(): boolean {
   }
 }
 
+export const isAndroidNative =
+  typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+
 /**
  * Checks if running within Android native environment with HisnNative bridge
  */
 export function hasHisnNativeBridge(): boolean {
-  return typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+  return (
+    isAndroidNative ||
+    (typeof window !== 'undefined' && Boolean((window as any).HisnNative))
+  );
 }
 
 /**
@@ -92,7 +98,8 @@ export function showNativeStyledPopup(
   template: string,
   title: string,
   body: string,
-  targetCount: number
+  targetCount: number,
+  language: LanguageCode = 'ar'
 ): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
     try {
@@ -100,7 +107,8 @@ export function showNativeStyledPopup(
         template,
         title,
         body,
-        Math.max(0, Math.round(targetCount))
+        Math.max(0, Math.round(targetCount)),
+        language
       );
       return true;
     } catch {
@@ -111,12 +119,16 @@ export function showNativeStyledPopup(
 }
 
 /**
- * Sets popup style configuration on Android HisnNative bridge if supported
+ * Sets popup style & language configuration on Android HisnNative bridge if supported
  */
-export function setNativePopupConfig(template: string, animation: string): boolean {
+export function setNativePopupConfig(
+  template: string,
+  animation: string,
+  language: LanguageCode = 'ar'
+): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.setPopupConfig) {
     try {
-      (window as any).HisnNative.setPopupConfig(template, animation);
+      (window as any).HisnNative.setPopupConfig(template, animation, language);
       return true;
     } catch {
       return false;
@@ -183,7 +195,8 @@ export function scheduleExactPopupBridge(
   template: string,
   title: string,
   body: string,
-  targetCount: number
+  targetCount: number,
+  language: LanguageCode = 'ar'
 ): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.scheduleExactPopup) {
     try {
@@ -193,7 +206,8 @@ export function scheduleExactPopupBridge(
         template,
         title,
         body,
-        Math.max(0, Math.round(targetCount))
+        Math.max(0, Math.round(targetCount)),
+        language
       );
       return true;
     } catch {
@@ -405,14 +419,15 @@ export async function scheduleNativeReminders(
       const titleText = `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`;
       const nativeBodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
 
-      // Parallel Android Exact AlarmManager scheduling with integer ID & selected template
+      // Parallel Android Exact AlarmManager scheduling with integer ID, selected template & language
       scheduleExactPopupBridge(
         notifId,
         fireAtMs,
         popupStyle,
         categoryLabel,
         nativeBodyText,
-        targetCount
+        targetCount,
+        language
       );
 
       const extra: NativeNotificationPayload = {
@@ -466,7 +481,8 @@ export async function scheduleNativeReminders(
         popupStyle,
         ev.title,
         ev.dhikrArabic,
-        3
+        3,
+        language
       );
 
       const extra: NativeNotificationPayload = {
@@ -516,7 +532,8 @@ export async function scheduleNativeReminders(
         popupStyle,
         ev.title,
         ev.dhikrArabic,
-        1
+        1,
+        language
       );
 
       const extra: NativeNotificationPayload = {

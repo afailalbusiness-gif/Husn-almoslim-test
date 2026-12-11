@@ -538,14 +538,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'الكبسولة الذكية العائمة',
       'glass-card': 'اللوحة الزجاجية المضيئة',
-      'islamic-frame': 'البطاقة الملكية المزخرفة',
       'side-ribbon': 'الشريط الجانبي المدمج',
       'floating-bubble': 'الجوهرة العائمة التفاعلية',
     },
     popupStyleDescs: {
       'dynamic-island': 'كبسولة داكنة مصقولة بإضاءة محيطية في أعلى الشاشة',
       'glass-card': 'بطاقة زجاجية نقية بإطار متوهج وظل عميق',
-      'islamic-frame': 'إطار مزدوج ذهبي وزخرفة إسلامية هادئة',
       'side-ribbon': 'شريط جانبي أنيق مع زر تسبيح دائري سريع',
       'floating-bubble': 'جوهرة دائرية نابضة تفتح الذكر بلمسة واحدة',
     },
@@ -897,14 +895,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'Smart Floating Capsule',
       'glass-card': 'Luminous Glass Card',
-      'islamic-frame': 'Royal Arabesque Card',
       'side-ribbon': 'Sleek Edge Dock',
       'floating-bubble': 'Interactive Floating Gem',
     },
     popupStyleDescs: {
       'dynamic-island': 'Sleek dark pill with soft ambient glow at the top',
       'glass-card': 'Pure frosted card with glowing border and deep shadow',
-      'islamic-frame': 'Double golden frame with subtle geometric pattern',
       'side-ribbon': 'Compact side dock with quick circular tasbih button',
       'floating-bubble': 'Pulsing floating jewel that opens in one tap',
     },
@@ -1256,14 +1252,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'Capsule Intelligente Flottante',
       'glass-card': 'Panneau en Verre Lumineux',
-      'islamic-frame': 'Carte Royale Arabesque',
       'side-ribbon': 'Barre Latérale Intégrée',
       'floating-bubble': 'Gemme Flottante Interactive',
     },
     popupStyleDescs: {
       'dynamic-island': 'Capsule sombre avec halo lumineux en haut',
       'glass-card': 'Carte vitrée pure avec bordure lumineuse',
-      'islamic-frame': 'Double cadre doré et motif géométrique discret',
       'side-ribbon': 'Barre latérale compacte avec compteur circulaire',
       'floating-bubble': 'Gemme lumineuse ouvrant le dhikr en un toucher',
     },
@@ -1615,14 +1609,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'Cápsula Inteligente Flotante',
       'glass-card': 'Panel de Cristal Luminoso',
-      'islamic-frame': 'Tarjeta Real Arabesca',
       'side-ribbon': 'Barra Lateral Compacta',
       'floating-bubble': 'Gema Flotante Interactiva',
     },
     popupStyleDescs: {
       'dynamic-island': 'Cápsula oscura con brillo suave en la parte superior',
       'glass-card': 'Tarjeta translúcida con borde luminoso',
-      'islamic-frame': 'Doble marco dorado con patrón geométrico sutil',
       'side-ribbon': 'Panel lateral compacto con contador circular',
       'floating-bubble': 'Gema pulsante que abre el dhikr con un toque',
     },
@@ -1974,14 +1966,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'Akıllı Yüzen Kapsül',
       'glass-card': 'Işıltılı Cam Kart',
-      'islamic-frame': 'Kraliyet Tezhipli Kart',
       'side-ribbon': 'Şık Kenar Çubuğu',
       'floating-bubble': 'Etkileşimli Yüzen Mücevher',
     },
     popupStyleDescs: {
       'dynamic-island': 'Ekranın üstünde zarif koyu kapsül',
       'glass-card': 'Parlak kenarlıklı saf buzlu cam kart',
-      'islamic-frame': 'Çift altın çerçeveli klasik geometrik desen',
       'side-ribbon': 'Hızlı dairesel sayaçlı kompakt yan kart',
       'floating-bubble': 'Tek dokunuşla açılan ışıklı mücevher',
     },
@@ -2333,14 +2323,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'اسمارٹ تیرتا کیپسول',
       'glass-card': 'روشن شیشے کا کارڈ',
-      'islamic-frame': 'شاہی نقش و نگار کارڈ',
       'side-ribbon': 'مختصر سائیڈ پٹی',
       'floating-bubble': 'تیرتا ہوا جوہر',
     },
     popupStyleDescs: {
       'dynamic-island': 'اسکرین کے اوپر خوبصورت کیپسول',
       'glass-card': 'چمکدار کنارے کے ساتھ شیشے کا کارڈ',
-      'islamic-frame': 'دوہرا سنہری فریم اور اسلامی نقش',
       'side-ribbon': 'فوری گول بٹن کے ساتھ سائیڈ پٹی',
       'floating-bubble': 'ایک لمس میں کھلنے والا روشن جوہر',
     },
@@ -2692,14 +2680,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStyles: {
       'dynamic-island': 'Kapsul Mengambang Cerdas',
       'glass-card': 'Kartu Kaca Bercahaya',
-      'islamic-frame': 'Kartu Kerajaan Arabesque',
       'side-ribbon': 'Pita Samping Ringkas',
       'floating-bubble': 'Permata Mengambang Interaktif',
     },
     popupStyleDescs: {
       'dynamic-island': 'Kapsul gelap elegan dengan cahaya lembut di atas layar',
       'glass-card': 'Kartu kaca buram dengan bingkai bercahaya',
-      'islamic-frame': 'Bingkai emas ganda dengan ornamen geometris halus',
       'side-ribbon': 'Kartu samping ringkas dengan tombol tasbih bulat',
       'floating-bubble': 'Permata berdenyut yang terbuka dengan satu ketukan',
     },

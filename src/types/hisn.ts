@@ -106,7 +106,6 @@ export type PopupStyleOption =
   | 'dynamic-island'
   | 'glass-card'
   | 'side-ribbon'
-  | 'islamic-frame'
   | 'floating-bubble';
 
 export type PopupAnimationOption = 'slide-top' | 'glow-fade' | 'elastic-bounce' | 'center-expand';

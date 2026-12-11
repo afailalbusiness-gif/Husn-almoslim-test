@@ -36,6 +36,9 @@ interface TopBarProps {
   onToggleFloatingTasbih: () => void;
 }
 
+const isAndroidNative =
+  typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+
 export const TopBar: React.FC<TopBarProps> = ({
   t,
   language,
@@ -340,18 +343,28 @@ export const TopBar: React.FC<TopBarProps> = ({
             {/* Floating Tasbih Orb Toggle */}
             <button
               type="button"
-              onClick={onToggleFloatingTasbih}
-              aria-pressed={floatingTasbihEnabled}
+              onClick={() => {
+                if (isAndroidNative) {
+                  (window as any).HisnNative?.launchTasbih?.();
+                  return;
+                }
+                onToggleFloatingTasbih();
+              }}
+              aria-pressed={!isAndroidNative && floatingTasbihEnabled}
               className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
               style={{
-                backgroundColor: floatingTasbihEnabled
-                  ? 'rgba(245, 158, 11, 0.18)'
-                  : 'var(--bg-surface)',
-                borderColor: floatingTasbihEnabled ? '#F59E0B' : 'var(--border-subtle)',
-                color: floatingTasbihEnabled ? '#F59E0B' : 'var(--text-primary)',
-                boxShadow: floatingTasbihEnabled
-                  ? '0 0 14px rgba(245, 158, 11, 0.35)'
-                  : 'none',
+                backgroundColor:
+                  !isAndroidNative && floatingTasbihEnabled
+                    ? 'rgba(245, 158, 11, 0.18)'
+                    : 'var(--bg-surface)',
+                borderColor:
+                  !isAndroidNative && floatingTasbihEnabled ? '#F59E0B' : 'var(--border-subtle)',
+                color:
+                  !isAndroidNative && floatingTasbihEnabled ? '#F59E0B' : 'var(--text-primary)',
+                boxShadow:
+                  !isAndroidNative && floatingTasbihEnabled
+                    ? '0 0 14px rgba(245, 158, 11, 0.35)'
+                    : 'none',
               }}
               aria-label={t.floatingTasbihTitle}
               title={t.floatingTasbihTitle}

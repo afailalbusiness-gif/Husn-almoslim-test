@@ -31,6 +31,7 @@ import type {
   AbsoluteDhikrCategory,
   DailyTasbihLog,
   FastingReminderConfig,
+  LanguageCode,
   PopupAnimationOption,
   PopupStyleOption,
   ReminderFrequency,
@@ -40,15 +41,14 @@ import type {
 import type { Translations } from '../data/i18n';
 import {
   isNativePlatform,
-  launchNativeTasbih,
   requestNativeExactAlarm,
-  showNativeStyledPopup,
 } from '../services/nativeNotifications';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
 
 interface RemindMeViewProps {
   t: Translations;
+  language: LanguageCode;
   reminders: ReminderRule[];
   tasbihLog: DailyTasbihLog;
   popupStyle: PopupStyleOption;
@@ -69,6 +69,9 @@ interface RemindMeViewProps {
   onTestFastingAlert: () => void;
 }
 
+const isAndroidNative =
+  typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+
 const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
   'baqiyat',
   'salawat',
@@ -81,7 +84,6 @@ const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
 const POPUP_STYLES: PopupStyleOption[] = [
   'dynamic-island',
   'glass-card',
-  'islamic-frame',
   'side-ribbon',
   'floating-bubble',
 ];
@@ -118,17 +120,6 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
         <rect x="6" y="5" width="32" height="15" rx="4" fill="rgba(var(--accent-rgb), 0.16)" stroke={stroke} strokeWidth="1.2" />
         <line x1="11" y1="10.5" x2="33" y2="10.5" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
         <line x1="15" y1="15" x2="29" y2="15" stroke={gold} strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-
-  if (styleId === 'islamic-frame') {
-    return (
-      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-gold-rgb), 0.07)" stroke={gold} strokeOpacity="0.35" />
-        <rect x="6" y="5" width="32" height="16" rx="4" fill="rgba(var(--accent-gold-rgb), 0.14)" stroke={gold} strokeWidth="1.3" />
-        <rect x="8.5" y="7.5" width="27" height="11" rx="2.5" fill="none" stroke={gold} strokeOpacity="0.55" strokeWidth="0.7" />
-        <rect x="19" y="10" width="6" height="6" transform="rotate(45 22 13)" fill="none" stroke={gold} strokeWidth="1" />
       </svg>
     );
   }
@@ -488,6 +479,7 @@ const DigitalTimePicker: React.FC<DigitalTimePickerProps> = ({
 
 export const RemindMeView: React.FC<RemindMeViewProps> = ({
   t,
+  language,
   reminders,
   tasbihLog,
   popupStyle,
@@ -530,24 +522,27 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   }, [permissionState]);
 
   const handleLaunchFloatingTasbih = () => {
-    const invokedNative = launchNativeTasbih();
-    if (!invokedNative) {
-      onToggleFloatingTasbih();
+    if (isAndroidNative) {
+      (window as any).HisnNative?.launchTasbih?.();
+      return;
     }
+    onToggleFloatingTasbih();
     setNativeFeedback(t.nativeActionSuccessToast);
     window.setTimeout(() => setNativeFeedback(null), 3000);
   };
 
   const handlePreviewStyledPopup = () => {
-    const invokedNative = showNativeStyledPopup(
-      popupStyle,
-      'أذكار الصباح والمساء',
-      'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-      10
-    );
-    if (!invokedNative) {
-      onTestPopup('baqiyat');
+    if (isAndroidNative) {
+      (window as any).HisnNative?.showStyledPopup?.(
+        popupStyle,
+        t.absoluteCategories.baqiyat,
+        'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+        10,
+        language
+      );
+      return;
     }
+    onTestPopup('baqiyat');
     setNativeFeedback(t.nativeActionSuccessToast);
     window.setTimeout(() => setNativeFeedback(null), 3000);
   };
@@ -754,7 +749,10 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                borderColor: floatingTasbihEnabled ? 'var(--accent)' : 'var(--border-subtle)',
+                borderColor:
+                  !isAndroidNative && floatingTasbihEnabled
+                    ? 'var(--accent)'
+                    : 'var(--border-subtle)',
               }}
             >
               <div className="space-y-3">
@@ -788,7 +786,11 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   color: 'var(--accent)',
                 }}
               >
-                <span>{floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}</span>
+                <span>
+                  {!isAndroidNative && floatingTasbihEnabled
+                    ? t.floatingTasbihHideBtn
+                    : t.floatingTasbihShowBtn}
+                </span>
                 <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
               </div>
             </button>
@@ -1007,7 +1009,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   {t.popupStudioSubtitle}
                 </p>
 
-                {/* 1. Five Ultra-Modern Pop-up Templates */}
+                {/* 1. Four Ultra-Modern Pop-up Templates */}
                 <div className="space-y-3">
                   <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
                     {t.popupStyleLabel}

@@ -51,12 +51,10 @@ import {
   hasHisnNativeBridge,
   initNativeNotifications,
   isNativePlatform,
-  launchNativeTasbih,
   registerNativeTasbihAction,
   requestNativeNotificationPermission,
   scheduleNativeReminders,
   setNativePopupConfig,
-  showNativeStyledPopup,
   updateNativeTasbihProgress,
 } from './services/nativeNotifications';
 import {
@@ -89,6 +87,7 @@ import {
   popTopOpenModal,
   useBackCloseHandler,
 } from './utils/backNavigation';
+import { attachGlobalTactileRipples } from './utils/tactileRipple';
 
 const SETTINGS_KEY = 'hisn_settings_v1';
 const PROGRESS_KEY = 'hisn_daily_progress_v1';
@@ -97,6 +96,9 @@ const FAV_CHAPTERS_KEY = 'hisn_fav_chapters_v1';
 const FAV_ADHKAR_KEY = 'hisn_fav_adhkar_v1';
 const REMINDERS_KEY = 'hisn_reminders_v1';
 const ONBOARDING_COMPLETED_KEY = 'hisn_onboarding_completed_v1';
+
+const isAndroidNative =
+  typeof window !== 'undefined' && Boolean((window as any).HisnNative);
 
 function getTodayDateKey(): string {
   const d = new Date();
@@ -127,16 +129,24 @@ function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AppSettings> & { popupStyle?: string };
+      const sanitizedStyle: PopupStyleOption =
+        parsed.popupStyle === 'glass-card' ||
+        parsed.popupStyle === 'side-ribbon' ||
+        parsed.popupStyle === 'floating-bubble'
+          ? parsed.popupStyle
+          : 'dynamic-island';
+
       return {
         theme: 'obsidian-titanium',
         customAccent: '#F59E0B',
         language: 'ar',
         fontSizeStep: 1,
         autoAdvance: true,
-        popupStyle: 'dynamic-island',
         popupAnimation: 'slide-top',
         chapterLayout: 'grid-4',
-        ...JSON.parse(raw),
+        ...parsed,
+        popupStyle: sanitizedStyle,
       };
     }
   } catch {
@@ -256,7 +266,7 @@ function loadFloatingTasbihState(): FloatingTasbihState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FloatingTasbihState>;
       return {
-        enabled: Boolean(parsed.enabled),
+        enabled: isAndroidNative ? false : Boolean(parsed.enabled),
         count: Math.max(0, Number(parsed.count) || 0),
         target: Math.max(0, Number(parsed.target ?? 33) || 0),
         presetId: typeof parsed.presetId === 'string' ? parsed.presetId : 'free',
@@ -328,6 +338,13 @@ export default function App() {
   useEffect(() => {
     floatingTasbihRef.current = floatingTasbih;
   }, [floatingTasbih]);
+
+  const popupStyleRef = useRef(settings.popupStyle);
+  useEffect(() => {
+    popupStyleRef.current = settings.popupStyle;
+  }, [settings.popupStyle]);
+
+  useEffect(() => attachGlobalTactileRipples(), []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
     loadStringOrNumberList<number>(FAV_CHAPTERS_KEY, [1])
   );
@@ -814,6 +831,7 @@ export default function App() {
     }) => {
       if (payload?.type !== 'SW_TASBIH_TAP') return;
       recordTasbihTap(Boolean(payload.isCompleted));
+      if (isAndroidNative || hasHisnNativeBridge()) return;
       setBannerAlert((prev) => {
         if (!prev || (payload.alertId && prev.id !== payload.alertId)) return prev;
         return {
@@ -858,6 +876,10 @@ export default function App() {
 
         recordTasbihTap(isCompleted);
 
+        if (isAndroidNative || hasHisnNativeBridge()) {
+          return;
+        }
+
         setBannerAlert((prev) => {
           if (prev && prev.id === payload.alertId) {
             return {
@@ -889,11 +911,27 @@ export default function App() {
         );
       },
       onNotificationTap: (payload) => {
+        const resolvedMeaning =
+          payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined;
+        if (isAndroidNative || hasHisnNativeBridge()) {
+          const bodyText = resolvedMeaning
+            ? `${payload.dhikrText}\n${resolvedMeaning}`
+            : payload.dhikrText;
+          (window as any).HisnNative?.showStyledPopup?.(
+            popupStyleRef.current,
+            payload.categoryLabel,
+            bodyText,
+            payload.targetCount,
+            settings.language
+          );
+          return;
+        }
+
         setBannerAlert({
           id: payload.alertId,
           categoryLabel: payload.categoryLabel,
           dhikrText: payload.dhikrText,
-          meaning: payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined,
+          meaning: resolvedMeaning,
           reference: payload.reference,
           targetCount: payload.targetCount,
           currentCount: payload.currentCount,
@@ -901,6 +939,22 @@ export default function App() {
         });
       },
       onNotificationReceived: (payload) => {
+        const resolvedMeaning =
+          payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined;
+        if (isAndroidNative || hasHisnNativeBridge()) {
+          const bodyText = resolvedMeaning
+            ? `${payload.dhikrText}\n${resolvedMeaning}`
+            : payload.dhikrText;
+          (window as any).HisnNative?.showStyledPopup?.(
+            popupStyleRef.current,
+            payload.categoryLabel,
+            bodyText,
+            payload.targetCount,
+            settings.language
+          );
+          return;
+        }
+
         setBannerAlert((prev) =>
           prev && prev.id === payload.alertId
             ? prev
@@ -908,7 +962,7 @@ export default function App() {
                 id: payload.alertId,
                 categoryLabel: payload.categoryLabel,
                 dhikrText: payload.dhikrText,
-                meaning: payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined,
+                meaning: resolvedMeaning,
                 reference: payload.reference,
                 targetCount: payload.targetCount,
                 currentCount: payload.currentCount,
@@ -1065,28 +1119,21 @@ export default function App() {
       const categoryLabel = t.absoluteCategories[picked.category];
       const alertId = String(Date.now());
 
-      setBannerAlert({
-        id: alertId,
-        categoryLabel,
-        dhikrText: picked.text,
-        meaning: picked.meaning,
-        reference: picked.reference,
-        targetCount,
-        currentCount: 0,
-        completed: false,
-      });
+      const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
 
-      if (inAppOnly) return;
-
-      if (isNativePlatform() || hasHisnNativeBridge()) {
-        const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
-        showNativeStyledPopup(
+      // On Android with HisnNative bridge, show ONLY the native floating overlay popup and never open web banner
+      if (isAndroidNative || hasHisnNativeBridge()) {
+        (window as any).HisnNative?.showStyledPopup?.(
           settings.popupStyle,
           categoryLabel,
           bodyText,
-          targetCount
+          targetCount,
+          settings.language
         );
+        return;
+      }
 
+      if (!inAppOnly && isNativePlatform()) {
         await fireImmediateNativePopup(
           {
             alertId,
@@ -1101,6 +1148,19 @@ export default function App() {
         );
         return;
       }
+
+      setBannerAlert({
+        id: alertId,
+        categoryLabel,
+        dhikrText: picked.text,
+        meaning: picked.meaning,
+        reference: picked.reference,
+        targetCount,
+        currentCount: 0,
+        completed: false,
+      });
+
+      if (inAppOnly) return;
 
       if (
         typeof window !== 'undefined' &&
@@ -1155,7 +1215,7 @@ export default function App() {
   // Pre-schedule upcoming Dhikr + Sunnah & Golden Window alarms + Fasting reminders whenever rules/toggles/language change on Android
   useEffect(() => {
     if (!isNativePlatform() && !hasHisnNativeBridge()) return;
-    setNativePopupConfig(settings.popupStyle, settings.popupAnimation);
+    setNativePopupConfig(settings.popupStyle, settings.popupAnimation, settings.language);
     void scheduleNativeReminders(
       reminders,
       t.absoluteCategories,
@@ -1179,7 +1239,7 @@ export default function App() {
 
   // Browser-only background reminder & Sunnah scheduler
   useEffect(() => {
-    if (isNativePlatform()) return;
+    if (isNativePlatform() || hasHisnNativeBridge()) return;
     const checkReminders = () => {
       const now = new Date();
       const nowMs = now.getTime();
@@ -1530,13 +1590,17 @@ export default function App() {
     anim: PopupAnimationOption
   ) => {
     setSettings((prev) => ({ ...prev, popupStyle: style, popupAnimation: anim }));
-    setNativePopupConfig(style, anim);
-    showNativeStyledPopup(
-      style,
-      t.absoluteCategories['baqiyat'],
-      'سُبحان الله وبحمده، سُبحان الله العظيم',
-      33
-    );
+    setNativePopupConfig(style, anim, settings.language);
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      (window as any).HisnNative?.showStyledPopup?.(
+        style,
+        t.absoluteCategories['baqiyat'],
+        'سُبحان الله وبحمده، سُبحان الله العظيم',
+        33,
+        settings.language
+      );
+      return;
+    }
     void fireAbsoluteNotification('baqiyat', undefined, true);
   };
 
@@ -1555,9 +1619,8 @@ export default function App() {
   const todaySunnah: DailySunnahRecord = sunnahHistory[todayKey] ?? EMPTY_SUNNAH_RECORD;
 
   const handleToggleFloatingTasbih = useCallback(() => {
-    if (hasHisnNativeBridge()) {
-      launchNativeTasbih();
-      setFloatingTasbih((prev) => ({ ...prev, enabled: true }));
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      (window as any).HisnNative?.launchTasbih?.();
       return;
     }
     setFloatingTasbih((prev) => ({ ...prev, enabled: !prev.enabled }));
@@ -1616,6 +1679,16 @@ export default function App() {
 
   const handleTestFastingAlert = useCallback(() => {
     const copy = FASTING_EVENT_COPY.monday[settings.language] ?? FASTING_EVENT_COPY.monday.ar;
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      (window as any).HisnNative?.showStyledPopup?.(
+        settings.popupStyle,
+        copy.title,
+        copy.dhikrArabic,
+        1,
+        settings.language
+      );
+      return;
+    }
     setBannerAlert({
       id: `fasting-preview-${Date.now()}`,
       categoryLabel: copy.title,
@@ -1625,7 +1698,7 @@ export default function App() {
       currentCount: 0,
       completed: false,
     });
-  }, [settings.language]);
+  }, [settings.language, settings.popupStyle]);
 
   return (
     <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]">
@@ -1649,17 +1722,19 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <FloatingBanner
-        alert={bannerAlert}
-        t={t}
-        language={settings.language}
-        popupStyle={settings.popupStyle}
-        popupAnimation={settings.popupAnimation}
-        onDismiss={() => setBannerAlert(null)}
-        onTapTasbih={handleBannerTasbihTap}
-      />
+      {!isAndroidNative && !hasHisnNativeBridge() && (
+        <FloatingBanner
+          alert={bannerAlert}
+          t={t}
+          language={settings.language}
+          popupStyle={settings.popupStyle}
+          popupAnimation={settings.popupAnimation}
+          onDismiss={() => setBannerAlert(null)}
+          onTapTasbih={handleBannerTasbihTap}
+        />
+      )}
 
-      {!hasHisnNativeBridge() && (
+      {!isAndroidNative && !hasHisnNativeBridge() && (
         <FloatingTasbihOrb
           t={t}
           language={settings.language}
@@ -1685,7 +1760,7 @@ export default function App() {
         barsVisible={barsVisible}
         favoritesCount={favoriteChapterIds.length + favoriteDhikrKeys.length}
         activeRemindersCount={reminders.filter((r) => r.enabled).length}
-        floatingTasbihEnabled={floatingTasbih.enabled}
+        floatingTasbihEnabled={isAndroidNative ? false : floatingTasbih.enabled}
         onToggleFloatingTasbih={handleToggleFloatingTasbih}
       />
 
@@ -1786,6 +1861,7 @@ export default function App() {
             ) : activeScreen === 'remind' ? (
               <RemindMeView
                 t={t}
+                language={settings.language}
                 reminders={reminders}
                 tasbihLog={tasbihLog}
                 popupStyle={settings.popupStyle}
@@ -1799,7 +1875,7 @@ export default function App() {
                 onTestPopup={handleTestPopup}
                 sunnahAlerts={sunnahAlerts}
                 onToggleSunnahAlert={handleToggleSunnahAlert}
-                floatingTasbihEnabled={floatingTasbih.enabled}
+                floatingTasbihEnabled={isAndroidNative ? false : floatingTasbih.enabled}
                 onToggleFloatingTasbih={handleToggleFloatingTasbih}
                 fastingConfig={fastingConfig}
                 onUpdateFastingConfig={handleUpdateFastingConfig}

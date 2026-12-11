@@ -12,10 +12,47 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Build Exact AI Studio App with Native Overlay
+      - name: Auto-Patch Overlay & Build APK
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
+          cat << 'EOF' > patch_overlay.cjs
+          const fs = require('fs');
+          let html = fs.readFileSync('index.html', 'utf8');
+          const overlayStyle = `<style>html.is-overlay, html.is-overlay body, html.is-overlay #root { background: transparent !important; background-color: transparent !important; }</style>
+          <script>
+            (function(){
+              const q = new URLSearchParams(window.location.search);
+              const mode = q.get('overlay');
+              if (mode) {
+                document.documentElement.classList.add('is-overlay');
+                localStorage.setItem('hisn_onboarding_completed_v1', 'true');
+                if (mode === 'tasbih') localStorage.setItem('hisn_floating_tasbih', 'true');
+              } else if (window.HisnNative && window.HisnNative.showStyledPopup) {
+                const OrigNotif = window.Notification;
+                window.Notification = function(t, o) {
+                  window.HisnNative.showStyledPopup('card', t || 'حِصْنُ الْمُسْلِمِ', (o && o.body) || '', 5);
+                  return OrigNotif ? new OrigNotif(t, o) : {};
+                };
+                Object.defineProperty(window.Notification, 'permission', { get: () => 'granted' });
+                window.Notification.requestPermission = async () => 'granted';
+              }
+            })();
+          </script></head>`;
+          if (!html.includes('is-overlay')) fs.writeFileSync('index.html', html.replace('</head>', overlayStyle));
+
+          let app = fs.readFileSync('src/App.tsx', 'utf8');
+          if (!app.includes('isOverlayTasbih')) {
+            const hideChrome = `\nconst _q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('overlay') : null;\n`;
+            app = app.replace('export default function App()', hideChrome + 'export default function App()');
+            app = app.replace('<SplashScreen', '{!_q && <SplashScreen');
+            app = app.replace('onFinish={() => setShowSplash(false)} />', 'onFinish={() => setShowSplash(false)} />}');
+            app = app.replace('<TopBar', '{!_q && <TopBar');
+            app = app.replace('<BottomNav', '{!_q && <BottomNav');
+            fs.writeFileSync('src/App.tsx', app);
+          }
+          EOF
+          node patch_overlay.cjs
           npm run build
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi

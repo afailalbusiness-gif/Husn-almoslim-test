@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { AnimatePresence, motion } from 'motion/react';
 import { WifiOff } from 'lucide-react';
 import {
@@ -85,7 +86,6 @@ import {
 import { useOnlineStatus } from './utils/pwaInstall';
 import {
   popTopOpenModal,
-  subscribeModalStack,
   useBackCloseHandler,
 } from './utils/backNavigation';
 
@@ -404,16 +404,11 @@ export default function App() {
   useBackCloseHandler(Boolean(bannerAlert), () => setBannerAlert(null));
 
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
-  const [modalDepth, setModalDepth] = useState(0);
   const lastExitBackTapRef = useRef<number>(0);
   const exitPromptTimerRef = useRef<number | null>(null);
   const allowExitThroughRef = useRef(false);
   const navStateRef = useRef({ selectedChapterId, activeScreen, showSplash });
   navStateRef.current = { selectedChapterId, activeScreen, showSplash };
-
-  useEffect(() => {
-    return subscribeModalStack((depth) => setModalDepth(depth));
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -426,7 +421,7 @@ export default function App() {
   const handleStepBack = useCallback((source: 'native' | 'popstate'): 'consumed' | 'prompt_exit' | 'exit' => {
     if (navStateRef.current.showSplash) return 'consumed';
 
-    // 1) Close topmost open modal / menu / drawer first
+    // 1) Close topmost open modal / menu / drawer / popup first
     if (popTopOpenModal()) {
       return 'consumed';
     }
@@ -434,12 +429,14 @@ export default function App() {
     // 2) Close active dhikr chapter reader and return to chapter list
     if (navStateRef.current.selectedChapterId !== null) {
       setSelectedChapterId(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return 'consumed';
     }
 
-    // 3) Return from secondary tab (favorites/analytics/challenge/remind) to main chapters screen
+    // 3) Return from secondary tab (favorites / analytics / challenge / remind) to main chapters screen
     if (navStateRef.current.activeScreen !== 'chapters') {
       setActiveScreen('chapters');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return 'consumed';
     }
 
@@ -453,9 +450,7 @@ export default function App() {
         exitPromptTimerRef.current = null;
       }
       if (source === 'native') {
-        void import('@capacitor/app')
-          .then(({ App: CapacitorApp }) => CapacitorApp.exitApp())
-          .catch(() => {});
+        void CapacitorApp.exitApp().catch(() => {});
       }
       return 'exit';
     }
@@ -472,36 +467,46 @@ export default function App() {
     return 'prompt_exit';
   }, []);
 
-  // Native Android Hardware Back Button & Deep Link Handler (@capacitor/app loaded dynamically only on native builds)
+  // Native Android Hardware Back Button & Deep Link Handler (@capacitor/app)
   useEffect(() => {
     if (!isNativePlatform()) return;
     let backHandle: { remove: () => Promise<void> } | null = null;
     let urlHandle: { remove: () => Promise<void> } | null = null;
     let mounted = true;
 
-    void import('@capacitor/app')
-      .then(async ({ App: CapacitorApp }) => {
-        const bHandle = await CapacitorApp.addListener('backButton', () => {
-          handleStepBack('native');
-        });
-        const uHandle = await CapacitorApp.addListener('appUrlOpen', (event) => {
-          try {
-            const parsed = new URL(event.url);
-            const targetScreen = parseScreenParam(parsed.search);
-            if (targetScreen) {
-              setSelectedChapterId(null);
-              setActiveScreen(targetScreen);
-            }
-          } catch {
-            // Ignore invalid deep-link URLs
-          }
-        });
+    void Promise.resolve(
+      CapacitorApp.addListener('backButton', () => {
+        handleStepBack('native');
+      })
+    )
+      .then((handle) => {
         if (!mounted) {
-          await bHandle.remove();
-          await uHandle.remove();
+          void handle.remove();
         } else {
-          backHandle = bHandle;
-          urlHandle = uHandle;
+          backHandle = handle;
+        }
+      })
+      .catch(() => {});
+
+    void Promise.resolve(
+      CapacitorApp.addListener('appUrlOpen', (event) => {
+        try {
+          const parsed = new URL(event.url);
+          const targetScreen = parseScreenParam(parsed.search);
+          if (targetScreen) {
+            setSelectedChapterId(null);
+            setActiveScreen(targetScreen);
+          }
+        } catch {
+          // Ignore invalid deep-link URLs
+        }
+      })
+    )
+      .then((handle) => {
+        if (!mounted) {
+          void handle.remove();
+        } else {
+          urlHandle = handle;
         }
       })
       .catch(() => {});
@@ -533,9 +538,7 @@ export default function App() {
       }
     };
 
-    if (modalDepth > 0 || selectedChapterId !== null || activeScreen !== 'chapters') {
-      ensureGuardState();
-    }
+    ensureGuardState();
 
     const onFirstInteraction = () => {
       ensureGuardState();
@@ -559,6 +562,7 @@ export default function App() {
       }
       // Keep the history guard active for subsequent back presses
       ensureGuardState();
+      window.setTimeout(ensureGuardState, 0);
     };
 
     window.addEventListener('popstate', onPopState);
@@ -567,7 +571,7 @@ export default function App() {
       window.removeEventListener('keydown', onFirstInteraction);
       window.removeEventListener('popstate', onPopState);
     };
-  }, [modalDepth, selectedChapterId, activeScreen, handleStepBack]);
+  }, [handleStepBack]);
 
   // If the user has not chosen a country yet, silently detect location once on startup (deferred)
   useEffect(() => {
@@ -724,7 +728,7 @@ export default function App() {
     if (!isNativePlatform()) return;
 
     let active = true;
-    const tapTitle = `${t.tapNowLabel} +1`;
+    const tapTitle = t.tapNowLabel;
     void initNativeNotifications(tapTitle).then((perm) => {
       if (active) setPermissionState(perm);
     });
@@ -814,7 +818,7 @@ export default function App() {
   // Keep native Android tasbih action button synchronized with active language
   useEffect(() => {
     if (!isNativePlatform()) return;
-    void registerNativeTasbihAction(`${t.tapNowLabel} +1`);
+    void registerNativeTasbihAction(t.tapNowLabel);
   }, [t.tapNowLabel]);
 
   // Fetch complete 132-chapter GitHub JSON dataset and cache offline
@@ -1312,13 +1316,13 @@ export default function App() {
     );
   };
 
-  const handleRequestNotificationPermission = async () => {
+  const handleRequestNotificationPermission = async (): Promise<NotificationPermission | 'unsupported'> => {
     try {
       const res = await requestNativeNotificationPermission();
       setPermissionState(res);
       if (res === 'granted' && (isNativePlatform() || hasHisnNativeBridge())) {
         if (isNativePlatform()) {
-          await initNativeNotifications(`${t.tapNowLabel} +1`);
+          await initNativeNotifications(t.tapNowLabel);
         }
         await scheduleNativeReminders(
           reminders,
@@ -1332,8 +1336,9 @@ export default function App() {
           settings.popupStyle
         );
       }
+      return res;
     } catch {
-      // Ignore permission rejection
+      return permissionState;
     }
   };
 
@@ -1507,8 +1512,8 @@ export default function App() {
   }, [settings.language]);
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
-      <AnimatePresence>
+    <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]">
+      <AnimatePresence initial={false}>
         {showSplash && (
           <SplashScreen
             t={t}
@@ -1518,7 +1523,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {!showSplash && showOnboarding && (
           <OnboardingShowcase
             t={t}
@@ -1735,7 +1740,7 @@ export default function App() {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="status"
             aria-live="polite"
-            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-[60] flex justify-center px-4 pointer-events-none"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-[70] flex justify-center px-4 pointer-events-none"
           >
             <div
               className="glass-strong rounded-2xl px-4 py-2.5 border text-xs sm:text-sm font-semibold shadow-2xl"

@@ -8,7 +8,6 @@ import {
   MailCheck,
   MoonStar,
   Move,
-  Plus,
   RotateCcw,
   ShieldCheck,
   Sun,
@@ -36,18 +35,30 @@ const STEP2_MEANING: Record<Exclude<LanguageCode, 'ar'>, string> = {
   id: 'Mahasuci Allah dan segala puji bagi-Nya.',
 };
 
-const STEP4_MOCK_ROWS = [
-  { rank: 1, letterAr: 'ع', letterLatin: 'A', color: '#10B981', score: 1240, streak: 14 },
-  { rank: 2, letterAr: 'س', letterLatin: 'S', color: '#E5B84B', score: 980, streak: 9 },
-  { rank: 3, letterAr: 'ع', letterLatin: 'A', color: '#38BDF8', score: 760, streak: 6 },
+const STEP4_NEUTRAL_ROWS = [
+  { rank: 1, letterAr: 'ح', letterLatin: 'Y', color: '#10B981', score: 1240, streak: 14 },
+  { rank: 2, letterAr: '١', letterLatin: '1', color: '#F59E0B', score: 980, streak: 9 },
+  { rank: 3, letterAr: '٢', letterLatin: '2', color: '#38BDF8', score: 760, streak: 6 },
 ] as const;
 
-const PATH_WAYPOINTS = [
-  { cx: 88, cy: 132 },
-  { cx: 308, cy: 278 },
-  { cx: 94, cy: 446 },
-  { cx: 304, cy: 598 },
+const RTL_HORIZONTAL_WAYPOINTS = [
+  { cx: 356, cy: 36 },
+  { cx: 252, cy: 36 },
+  { cx: 148, cy: 36 },
+  { cx: 44, cy: 36 },
 ] as const;
+
+const LTR_HORIZONTAL_WAYPOINTS = [
+  { cx: 44, cy: 36 },
+  { cx: 148, cy: 36 },
+  { cx: 252, cy: 36 },
+  { cx: 356, cy: 36 },
+] as const;
+
+const RTL_HORIZONTAL_PATH =
+  'M 356 36 C 322 14, 286 58, 252 36 C 218 14, 182 58, 148 36 C 114 14, 78 58, 44 36';
+const LTR_HORIZONTAL_PATH =
+  'M 44 36 C 78 14, 114 58, 148 36 C 182 14, 218 58, 252 36 C 286 14, 322 58, 356 36';
 
 export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
   t,
@@ -64,10 +75,10 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
   const [demoDhikrCount, setDemoDhikrCount] = useState(0);
   const [lightningKey, setLightningKey] = useState(0);
 
-  // Step 3 draggable floating tasbih orb state
-  const orbArenaRef = useRef<HTMLDivElement | null>(null);
+  // Step 3 full-screen draggable floating tasbih orb state
+  const fullScreenDragRef = useRef<HTMLDivElement | null>(null);
   const [orbCount, setOrbCount] = useState(0);
-  const [orbBurstKey, setOrbBurstKey] = useState(0);
+  const [tapRipples, setTapRipples] = useState<number[]>([]);
   const [orbInteracted, setOrbInteracted] = useState(false);
   const isDraggingOrbRef = useRef(false);
 
@@ -114,7 +125,11 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
       navigator.vibrate(14);
     }
     setOrbInteracted(true);
-    setOrbBurstKey((k) => k + 1);
+    const id = Date.now() + Math.random();
+    setTapRipples((prev) => [...prev.slice(-3), id]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((item) => item !== id));
+    }, 900);
     setOrbCount((c) => c + 1);
   };
 
@@ -135,7 +150,7 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
       : orbCount % orbTarget === 0
         ? 100
         : Math.round(((orbCount % orbTarget) / orbTarget) * 100);
-  const orbRadius = 31;
+  const orbRadius = 33;
   const orbCirc = 2 * Math.PI * orbRadius;
   const orbDashOffset = orbCirc - (orbProgress / 100) * orbCirc;
 
@@ -144,19 +159,21 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
   const DirectionalPrevIcon = isRtl ? ArrowRight : ArrowLeft;
 
   const slideDir = isRtl ? -36 : 36;
-  const pathProgress = (step + 1) / TOTAL_STEPS;
+  const horizontalPathD = isRtl ? RTL_HORIZONTAL_PATH : LTR_HORIZONTAL_PATH;
+  const horizontalWaypoints = isRtl ? RTL_HORIZONTAL_WAYPOINTS : LTR_HORIZONTAL_WAYPOINTS;
+  const pathProgress = [0.03, 0.34, 0.67, 1][step] ?? 1;
 
   return (
     <motion.div
+      ref={fullScreenDragRef}
       key="hisn-onboarding-showcase"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{
         opacity: 0,
-        scale: 0.98,
-        transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
+        transition: { duration: 0.28, ease: 'easeOut' },
       }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
       className="fixed inset-0 h-[100dvh] w-full max-w-[100vw] z-[95] flex flex-col justify-between overflow-hidden select-none"
       style={{
         paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
@@ -169,94 +186,6 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
       aria-modal="true"
       aria-label={t.appName}
     >
-      {/* Continuous Animated SVG Path of Light (SVG Path Glow) */}
-      <svg
-        viewBox="0 0 400 720"
-        preserveAspectRatio="none"
-        className="pointer-events-none fixed inset-0 w-full h-full opacity-75"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="onboardingPathGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--accent)" />
-            <stop offset="50%" stopColor="var(--accent-gold)" />
-            <stop offset="100%" stopColor="var(--accent)" />
-          </linearGradient>
-          <filter id="onboardingPathBlur" x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="7" />
-          </filter>
-        </defs>
-
-        {/* Subtle Base Track */}
-        <path
-          d="M 88 132 C 260 175, 360 220, 308 278 C 250 342, 42 384, 94 446 C 148 510, 355 538, 304 598"
-          fill="none"
-          stroke="rgba(var(--accent-rgb), 0.14)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeDasharray="6 8"
-        />
-
-        {/* Soft Luminous Halo Following Step Progress */}
-        <motion.path
-          d="M 88 132 C 260 175, 360 220, 308 278 C 250 342, 42 384, 94 446 C 148 510, 355 538, 304 598"
-          fill="none"
-          stroke="url(#onboardingPathGrad)"
-          strokeWidth="8"
-          strokeLinecap="round"
-          filter="url(#onboardingPathBlur)"
-          opacity={0.48}
-          initial={{ pathLength: 0.25 }}
-          animate={{ pathLength: pathProgress }}
-          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-        />
-
-        {/* Crisp Illuminated Thread */}
-        <motion.path
-          d="M 88 132 C 260 175, 360 220, 308 278 C 250 342, 42 384, 94 446 C 148 510, 355 538, 304 598"
-          fill="none"
-          stroke="url(#onboardingPathGrad)"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          initial={{ pathLength: 0.25 }}
-          animate={{ pathLength: pathProgress }}
-          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-        />
-
-        {/* Luminous Milestone Nodes */}
-        {PATH_WAYPOINTS.map((pt, idx) => {
-          const reached = idx <= step;
-          const active = idx === step;
-          return (
-            <g key={idx}>
-              {active && (
-                <motion.circle
-                  cx={pt.cx}
-                  cy={pt.cy}
-                  r={14}
-                  fill="none"
-                  stroke="var(--accent-gold)"
-                  strokeWidth="1.5"
-                  initial={{ opacity: 0.7, scale: 0.6 }}
-                  animate={{ opacity: [0.7, 0.1, 0.7], scale: [0.75, 1.35, 0.75] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                  style={{ transformOrigin: `${pt.cx}px ${pt.cy}px` }}
-                />
-              )}
-              <motion.circle
-                cx={pt.cx}
-                cy={pt.cy}
-                r={active ? 6 : 4}
-                fill={reached ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.28)'}
-                animate={{ scale: active ? 1.2 : 1 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-                style={{ transformOrigin: `${pt.cx}px ${pt.cy}px` }}
-              />
-            </g>
-          );
-        })}
-      </svg>
-
       {/* Top Bar: Expanding Capsule Indicator (4 dots) + Skip Action */}
       <header className="relative z-20 w-full max-w-2xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
         <div
@@ -314,21 +243,122 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
         </button>
       </header>
 
+      {/* Horizontal Animated Golden Path of Light (RTL: Right -> Left, LTR: Left -> Right) */}
+      <div className="relative z-10 w-full max-w-2xl mx-auto px-4 sm:px-6 shrink-0">
+        <svg
+          viewBox="0 0 400 72"
+          className="w-full h-14 sm:h-16 overflow-visible"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient
+              id="onboardingPathGradHoriz"
+              x1={isRtl ? '100%' : '0%'}
+              y1="0%"
+              x2={isRtl ? '0%' : '100%'}
+              y2="0%"
+            >
+              <stop offset="0%" stopColor="var(--accent)" />
+              <stop offset="50%" stopColor="var(--accent-gold)" />
+              <stop offset="100%" stopColor="#FEF08A" />
+            </linearGradient>
+            <filter id="onboardingPathBlurHoriz" x="-20%" y="-40%" width="140%" height="180%">
+              <feGaussianBlur stdDeviation="5" />
+            </filter>
+          </defs>
+
+          {/* Subtle Dashed Guide Track */}
+          <path
+            d={horizontalPathD}
+            fill="none"
+            stroke="rgba(var(--accent-rgb), 0.18)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray="6 8"
+          />
+
+          {/* Soft Luminous Halo Flowing Horizontally */}
+          <motion.path
+            key={`halo-${isRtl ? 'rtl' : 'ltr'}`}
+            d={horizontalPathD}
+            fill="none"
+            stroke="url(#onboardingPathGradHoriz)"
+            strokeWidth="8"
+            strokeLinecap="round"
+            filter="url(#onboardingPathBlurHoriz)"
+            opacity={0.55}
+            initial={{ pathLength: 0.03 }}
+            animate={{ pathLength: pathProgress }}
+            transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+          />
+
+          {/* Crisp Golden Light Thread */}
+          <motion.path
+            key={`thread-${isRtl ? 'rtl' : 'ltr'}`}
+            d={horizontalPathD}
+            fill="none"
+            stroke="url(#onboardingPathGradHoriz)"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            initial={{ pathLength: 0.03 }}
+            animate={{ pathLength: pathProgress }}
+            transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+          />
+
+          {/* Interactive Station Milestone Nodes */}
+          {horizontalWaypoints.map((pt, idx) => {
+            const reached = idx <= step;
+            const active = idx === step;
+            return (
+              <g
+                key={idx}
+                className="cursor-pointer"
+                onClick={() => setStep(idx)}
+              >
+                {active && (
+                  <motion.circle
+                    cx={pt.cx}
+                    cy={pt.cy}
+                    r={13}
+                    fill="none"
+                    stroke="var(--accent-gold)"
+                    strokeWidth="1.5"
+                    initial={{ opacity: 0.75, scale: 0.7 }}
+                    animate={{ opacity: [0.75, 0.12, 0.75], scale: [0.8, 1.35, 0.8] }}
+                    transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
+                    style={{ transformOrigin: `${pt.cx}px ${pt.cy}px` }}
+                  />
+                )}
+                <motion.circle
+                  cx={pt.cx}
+                  cy={pt.cy}
+                  r={active ? 6.5 : 4.5}
+                  fill={reached ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.3)'}
+                  animate={{ scale: active ? 1.18 : 1 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                  style={{ transformOrigin: `${pt.cx}px ${pt.cy}px` }}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
       {/* Center Interactive Stage */}
       <main className="relative z-10 flex-1 min-h-0 w-full max-w-2xl mx-auto px-4 sm:px-6 overflow-y-auto overscroll-contain flex flex-col items-center justify-center py-2">
         <AnimatePresence mode="wait">
           <motion.section
             key={step}
-            initial={{ opacity: 0, x: slideDir, scale: 0.97 }}
+            initial={{ opacity: 0, x: slideDir, scale: 0.98 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -slideDir, scale: 0.97 }}
-            transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, x: -slideDir, scale: 0.98 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="w-full flex flex-col items-center text-center gap-4 sm:gap-5 will-change-transform"
           >
             {/* STEP 1: 3D Glowing Emblem + Orbiting Rings + 3 Core Offline Features */}
             {step === 0 && (
               <>
-                <div className="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center">
+                <div className="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center">
                   {/* Ambient radial aura */}
                   <div
                     className="absolute inset-4 rounded-full blur-2xl opacity-60 pointer-events-none"
@@ -511,7 +541,6 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                     />
                   )}
 
-                  {/* Unboxed Typographic Header */}
                   <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold" style={{ color: 'var(--accent)' }}>
                       {t.onboarding.step2DemoLabel}
@@ -527,7 +556,6 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                     </span>
                   </div>
 
-                  {/* Dhikr Text */}
                   <div className="relative z-10 space-y-1.5 py-1">
                     <p
                       dir="rtl"
@@ -547,7 +575,6 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                     )}
                   </div>
 
-                  {/* Live Progress Track */}
                   <div
                     className="relative z-10 w-full h-1.5 rounded-full overflow-hidden"
                     style={{ backgroundColor: 'rgba(var(--accent-rgb), 0.16)' }}
@@ -563,7 +590,6 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                     />
                   </div>
 
-                  {/* Interactive "سبّح +1" Button */}
                   <div className="relative z-10 flex items-center justify-center gap-2.5 pt-1">
                     <motion.button
                       type="button"
@@ -578,11 +604,7 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                         boxShadow: '0 10px 24px -6px rgba(var(--accent-rgb), 0.52)',
                       }}
                     >
-                      {demoCompleted ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-                      )}
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{t.onboarding.step2TapBtn}</span>
                     </motion.button>
 
@@ -620,7 +642,7 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
               </>
             )}
 
-            {/* STEP 3: Interactive Draggable & Tappable Floating Tasbih Orb */}
+            {/* STEP 3: Descriptive Center Guide while Real Floating Tasbih Orb Roams Full-Screen */}
             {step === 2 && (
               <>
                 <div className="space-y-1.5 max-w-lg px-2">
@@ -638,114 +660,26 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                   </p>
                 </div>
 
+                {/* Calm Landing Target Guide (Orb itself floats above in full-screen layer) */}
                 <div
-                  ref={orbArenaRef}
-                  className="relative w-full max-w-md h-56 sm:h-64 rounded-3xl glass-card border overflow-hidden flex items-center justify-center"
-                  style={{ borderColor: 'var(--border-luminous)' }}
+                  className="relative w-full max-w-md h-48 sm:h-52 rounded-3xl glass-card border flex flex-col items-center justify-center"
+                  style={{ borderColor: 'rgba(245, 158, 11, 0.34)' }}
                 >
-                  {/* Subtle concentric geometric backdrop rings */}
                   <div
-                    className="pointer-events-none w-44 h-44 rounded-full border border-dashed opacity-30"
-                    style={{ borderColor: 'var(--accent)' }}
+                    className="pointer-events-none w-36 h-36 rounded-full border border-dashed opacity-35"
+                    style={{ borderColor: '#F59E0B' }}
                     aria-hidden="true"
                   />
                   <div
-                    className="pointer-events-none absolute w-28 h-28 rounded-full border opacity-25"
-                    style={{ borderColor: 'var(--accent-gold)' }}
+                    className="pointer-events-none absolute w-24 h-24 rounded-full border opacity-25"
+                    style={{ borderColor: '#FBBF24' }}
                     aria-hidden="true"
                   />
 
-                  {/* Draggable & Tappable Floating Orb */}
-                  <motion.div
-                    drag
-                    dragConstraints={orbArenaRef}
-                    dragElastic={0.18}
-                    dragMomentum={false}
-                    onDragStart={() => {
-                      isDraggingOrbRef.current = true;
-                      setOrbInteracted(true);
-                    }}
-                    onDragEnd={() => {
-                      window.setTimeout(() => {
-                        isDraggingOrbRef.current = false;
-                      }, 80);
-                    }}
-                    onTap={handleOrbTap}
-                    whileDrag={{ scale: 1.09, cursor: 'grabbing' }}
-                    whileTap={{ scale: 0.92 }}
-                    className="relative z-20 w-20 h-20 rounded-full flex items-center justify-center cursor-grab touch-none select-none shadow-2xl"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.4), var(--bg-surface-strong))',
-                      boxShadow:
-                        '0 14px 34px -6px rgba(0, 0, 0, 0.65), 0 0 26px -4px rgba(var(--accent-rgb), 0.55)',
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleOrbTap();
-                      }
-                    }}
-                    aria-label={`${t.floatingTasbihTitle}: ${orbCount}`}
-                  >
-                    {orbBurstKey > 0 && (
-                      <span
-                        key={orbBurstKey}
-                        className="tap-burst-ring"
-                        aria-hidden="true"
-                      />
-                    )}
-
-                    <svg
-                      viewBox="0 0 72 72"
-                      className="w-full h-full -rotate-90 pointer-events-none"
-                    >
-                      <circle
-                        cx="36"
-                        cy="36"
-                        r={orbRadius}
-                        fill="none"
-                        stroke="rgba(var(--accent-rgb), 0.24)"
-                        strokeWidth="4"
-                      />
-                      <circle
-                        cx="36"
-                        cy="36"
-                        r={orbRadius}
-                        fill="none"
-                        stroke={orbCount > 0 && orbCount % orbTarget === 0 ? 'var(--accent-gold)' : 'var(--accent)'}
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                        strokeDasharray={orbCirc}
-                        strokeDashoffset={orbDashOffset}
-                        style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
-                      />
-                    </svg>
-
-                    <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <span
-                        className="text-xl font-extrabold tabular-nums leading-none"
-                        style={{ color: 'var(--text-primary)' }}
-                        dir="ltr"
-                      >
-                        {orbCount}
-                      </span>
-                      <span
-                        className="text-[10px] font-semibold mt-0.5 leading-none"
-                        style={{ color: 'var(--accent-gold)' }}
-                      >
-                        {t.onboarding.step3OrbLabel}
-                      </span>
-                    </span>
-                  </motion.div>
-
-                  {/* Interactive Drag & Tap Prompt Footer Inside Arena */}
                   <div
                     className="pointer-events-none absolute bottom-3 inset-x-3 flex items-center justify-center gap-1.5 text-[11px] font-medium transition-opacity"
                     style={{
-                      color: orbInteracted ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                      color: orbInteracted ? '#FBBF24' : 'var(--text-secondary)',
                     }}
                   >
                     <Move className="w-3.5 h-3.5 shrink-0" />
@@ -755,7 +689,7 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
               </>
             )}
 
-            {/* STEP 4: Privacy-First Email Leaderboard Preview */}
+            {/* STEP 4: Privacy-First Email Leaderboard Preview (Neutral Descriptive Labels) */}
             {step === 3 && (
               <>
                 <div className="space-y-1.5 max-w-lg px-2">
@@ -803,9 +737,9 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                     <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
                   </div>
 
-                  {/* Clean Initial-Letter Avatar Rows */}
+                  {/* Neutral Descriptive Leaderboard Preview Rows */}
                   <div className="space-y-2">
-                    {STEP4_MOCK_ROWS.map((row, idx) => {
+                    {STEP4_NEUTRAL_ROWS.map((row, idx) => {
                       const displayName =
                         idx === 0
                           ? t.onboarding.step4Row1Name
@@ -819,7 +753,7 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
                           key={row.rank}
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.1 + idx * 0.08, duration: 0.3 }}
+                          transition={{ delay: 0.08 + idx * 0.07, duration: 0.28 }}
                           className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl border"
                           style={{
                             backgroundColor:
@@ -878,6 +812,96 @@ export const OnboardingShowcase: React.FC<OnboardingShowcaseProps> = ({
           </motion.section>
         </AnimatePresence>
       </main>
+
+      {/* Free Full-Screen Floating Tasbih Orb Layer for Step 3 */}
+      {step === 2 && (
+        <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
+          <motion.div
+            drag
+            dragConstraints={fullScreenDragRef}
+            dragElastic={0.14}
+            dragMomentum={false}
+            onDragStart={() => {
+              isDraggingOrbRef.current = true;
+              setOrbInteracted(true);
+            }}
+            onDragEnd={() => {
+              window.setTimeout(() => {
+                isDraggingOrbRef.current = false;
+              }, 80);
+            }}
+            onTap={handleOrbTap}
+            whileDrag={{ scale: 1.09, cursor: 'grabbing' }}
+            whileTap={{ scale: 0.92 }}
+            className="pointer-events-auto relative mt-14 w-[84px] h-[84px] rounded-full flex items-center justify-center cursor-grab touch-none select-none shadow-2xl"
+            style={{
+              background:
+                'radial-gradient(circle at 30% 26%, rgba(245, 158, 11, 0.3), rgba(11, 15, 19, 0.96) 72%)',
+              boxShadow:
+                '0 18px 40px -8px rgba(0, 0, 0, 0.8), 0 0 28px -4px rgba(245, 158, 11, 0.55)',
+            }}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOrbTap();
+              }
+            }}
+            aria-label={`${t.floatingTasbihTitle}: ${orbCount}`}
+          >
+            {/* Multi-Ring Outer Expanding Golden Ripples radiating outside the orb */}
+            {tapRipples.map((id) => (
+              <React.Fragment key={id}>
+                <span className="tasbih-outer-ripple-1" aria-hidden="true" />
+                <span className="tasbih-outer-ripple-2" aria-hidden="true" />
+              </React.Fragment>
+            ))}
+
+            <svg
+              viewBox="0 0 76 76"
+              className="w-full h-full -rotate-90 pointer-events-none"
+            >
+              <circle
+                cx="38"
+                cy="38"
+                r={orbRadius}
+                fill="none"
+                stroke="rgba(245, 158, 11, 0.24)"
+                strokeWidth="5"
+              />
+              <circle
+                cx="38"
+                cy="38"
+                r={orbRadius}
+                fill="none"
+                stroke={orbCount > 0 && orbCount % orbTarget === 0 ? '#FDE047' : '#F59E0B'}
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={orbCirc}
+                strokeDashoffset={orbDashOffset}
+                style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
+              />
+            </svg>
+
+            <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span
+                className="text-xl font-extrabold tabular-nums leading-none"
+                style={{ color: 'var(--text-primary)' }}
+                dir="ltr"
+              >
+                {orbCount}
+              </span>
+              <span
+                className="text-[10px] font-semibold mt-0.5 leading-none"
+                style={{ color: '#FBBF24' }}
+              >
+                {t.onboarding.step3OrbLabel}
+              </span>
+            </span>
+          </motion.div>
+        </div>
+      )}
 
       {/* Bottom Ergonomic Thumb-Zone Actions */}
       <footer className="relative z-20 w-full max-w-2xl mx-auto px-4 sm:px-6 pt-2 flex items-center justify-between gap-3 shrink-0">

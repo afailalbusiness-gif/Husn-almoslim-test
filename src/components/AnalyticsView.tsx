@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import {
+  Activity,
   BarChart3,
   CheckCircle2,
   Crown,
   Flame,
-  Sparkles,
   TrendingUp,
   Trophy,
 } from 'lucide-react';
@@ -246,7 +246,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
               {t.analyticsTodayTasbih}
             </span>
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <Activity className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
           </div>
           <div className="text-2xl sm:text-3xl font-bold tabular-nums" style={{ color: 'var(--text-primary)' }} dir="ltr">
             {todayLog.totalCount}

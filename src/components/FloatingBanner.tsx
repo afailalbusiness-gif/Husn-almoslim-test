@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CheckCircle2, Gem, Minimize2, Sparkles, X } from 'lucide-react';
+import { BellRing, CheckCircle2, Gem, Minimize2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { LanguageCode, PopupAnimationOption, PopupStyleOption } from '../types/hisn';
 import { isRtlLanguage } from '../types/hisn';
@@ -276,7 +276,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
               {alert.completed ? (
                 <div className="py-2 flex items-center justify-center gap-2">
-                  <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                  <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
                   <p className="text-base font-bold" style={{ color: 'var(--accent)' }}>
                     {t.tasbihCompletedMessage}
                   </p>
@@ -405,7 +405,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                       color: 'var(--accent-gold)',
                     }}
                   >
-                    <Sparkles className="w-4 h-4" />
+                    <Gem className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-bold truncate" style={{ color: 'var(--accent-gold)' }}>

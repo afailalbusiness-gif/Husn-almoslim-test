@@ -474,7 +474,6 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         key={lang.code}
                         type="button"
                         onClick={() => onUpdateSettings({ language: lang.code })}
-                        dir={lang.dir}
                         className="touch-pan-y select-none relative min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-1.5"
                         style={{
                           backgroundColor: 'transparent',
@@ -494,8 +493,8 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                             aria-hidden="true"
                           />
                         )}
-                        <span className="relative z-10 truncate">{lang.nativeName}</span>
-                        <span className="relative z-10 text-[10px] opacity-70 shrink-0" dir="ltr">
+                        <span className="relative z-10 flex-1 text-start truncate">{lang.nativeName}</span>
+                        <span className="relative z-10 w-6 text-center text-[10px] font-mono opacity-75 shrink-0" dir="ltr">
                           {lang.code.toUpperCase()}
                         </span>
                       </button>

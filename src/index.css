@@ -583,14 +583,14 @@
     90deg,
     transparent 0%,
     rgba(255, 255, 255, 0.08) 30%,
-    rgba(253, 224, 71, 0.42) 50%,
-    rgba(255, 255, 255, 0.55) 56%,
+    rgba(253, 224, 71, 0.44) 50%,
+    rgba(255, 255, 255, 0.58) 56%,
     transparent 100%
   );
   transform: translateX(-150%) skewX(-22deg);
   opacity: 0;
   pointer-events: none;
-  animation: splashIconSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+  animation: splashIconSweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) 2.55s forwards;
   will-change: transform, opacity;
 }
 
@@ -616,7 +616,7 @@
 .splash-progress-fill {
   transform: scaleX(0);
   transform-origin: left center;
-  animation: splashProgressFill 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: splashProgressFill 4s cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
   will-change: transform;
 }
 

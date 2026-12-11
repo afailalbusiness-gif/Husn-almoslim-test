@@ -224,7 +224,7 @@ export async function checkNativeNotificationPermission(): Promise<NotificationP
   }
 }
 
-export async function registerNativeTasbihAction(tapPlusOneTitle = 'سبّح الآن +1'): Promise<void> {
+export async function registerNativeTasbihAction(tapTitle = 'سبّح الآن'): Promise<void> {
   if (!isNativePlatform()) return;
   try {
     await LocalNotifications.registerActionTypes({
@@ -234,7 +234,7 @@ export async function registerNativeTasbihAction(tapPlusOneTitle = 'سبّح ا�
           actions: [
             {
               id: NATIVE_TASBIH_ACTION_ID,
-              title: tapPlusOneTitle,
+              title: tapTitle,
               foreground: false,
             },
           ],
@@ -247,7 +247,7 @@ export async function registerNativeTasbihAction(tapPlusOneTitle = 'سبّح ا�
 }
 
 export async function initNativeNotifications(
-  tapPlusOneTitle = 'سبّح الآن +1'
+  tapTitle = 'سبّح الآن'
 ): Promise<NotificationPermission> {
   if (!isNativePlatform()) {
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -289,7 +289,7 @@ export async function initNativeNotifications(
     // Channel may not be supported on iOS/web
   }
 
-  await registerNativeTasbihAction(tapPlusOneTitle);
+  await registerNativeTasbihAction(tapTitle);
 
   return perm;
 }

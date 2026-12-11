@@ -1,15 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Crown,
   Link2,
   LogIn,
   LogOut,
   RotateCcw,
   Save,
-  Sparkles,
   Trophy,
-  UserPlus,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -702,7 +701,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                     : '0 0 14px -4px rgba(var(--accent-gold-rgb), 0.3)',
                 }}
               >
-                {copiedNotice ? <Check className="w-4 h-4 shrink-0" /> : <UserPlus className="w-4 h-4 shrink-0" />}
+                {copiedNotice ? <Check className="w-4 h-4 shrink-0" /> : <Users className="w-4 h-4 shrink-0" />}
                 <span className="truncate">{copiedNotice ? t.challengeInviteCopied : t.challengeInviteBtn}</span>
               </button>
 
@@ -748,7 +747,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                           color: 'var(--accent)',
                         }}
                       >
-                        <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                        <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
                         <span>{t.challengeSyncingBadge}</span>
                       </span>
                     </div>

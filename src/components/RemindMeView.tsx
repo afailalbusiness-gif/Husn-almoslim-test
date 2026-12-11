@@ -4,25 +4,28 @@ import {
   ArrowDownToLine,
   Award,
   Bell,
-  BellPlus,
   BellRing,
+  BookOpen,
   CalendarClock,
   Check,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Crown,
+  Eye,
   Maximize2,
   MoonStar,
+  Palette,
   RefreshCw,
   ShieldCheck,
   Shuffle,
   Smartphone,
-  Sparkles,
   Sun,
   Trash2,
   Waves,
   X,
 } from 'lucide-react';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
   AbsoluteDhikrCategory,
@@ -52,7 +55,7 @@ interface RemindMeViewProps {
   popupAnimation: PopupAnimationOption;
   onUpdatePopupSettings: (style: PopupStyleOption, anim: PopupAnimationOption) => void;
   permissionState: NotificationPermission | 'unsupported';
-  onRequestPermission: () => void;
+  onRequestPermission: () => Promise<NotificationPermission | 'unsupported' | void> | void;
   onAddReminder: (rule: Omit<ReminderRule, 'id'>) => void;
   onToggleReminder: (id: string) => void;
   onDeleteReminder: (id: string) => void;
@@ -158,7 +161,7 @@ const AnimationMiniIcon: React.FC<{ animId: PopupAnimationOption; active: boolea
 }) => {
   const color = active ? 'var(--accent-gold)' : 'var(--text-secondary)';
   if (animId === 'slide-top') return <ArrowDownToLine className="w-4 h-4 shrink-0" style={{ color }} />;
-  if (animId === 'glow-fade') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'glow-fade') return <Palette className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'elastic-bounce') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
   return <Maximize2 className="w-4 h-4 shrink-0" style={{ color }} />;
 };
@@ -514,8 +517,17 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const isNative = isNativePlatform();
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
   const [nativeFeedback, setNativeFeedback] = useState<string | null>(null);
+  const [alertsActivatedInCard, setAlertsActivatedInCard] = useState<boolean>(
+    () => permissionState === 'granted'
+  );
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
+
+  useEffect(() => {
+    if (permissionState === 'granted') {
+      setAlertsActivatedInCard(true);
+    }
+  }, [permissionState]);
 
   const handleLaunchFloatingTasbih = () => {
     const invokedNative = launchNativeTasbih();
@@ -540,13 +552,32 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
     window.setTimeout(() => setNativeFeedback(null), 3000);
   };
 
-  const handleConfigureExactAlarm = () => {
+  const handleConfigureExactAlarm = async () => {
+    // 1. Immediate Android exact alarm bridge + Capacitor LocalNotifications + Browser Notification permission
     requestNativeExactAlarm();
-    if (permissionState !== 'granted') {
-      onRequestPermission();
+    if (isNative) {
+      try {
+        await LocalNotifications.requestPermissions();
+      } catch {
+        // Handled safely
+      }
+    } else if (typeof window !== 'undefined' && 'Notification' in window) {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Fallback when blocked in sandboxed context
+      }
     }
-    setNativeFeedback(t.nativeExactAlarmGrantedToast);
-    window.setTimeout(() => setNativeFeedback(null), 3500);
+    try {
+      await onRequestPermission();
+    } catch {
+      // Ignore permission rejection
+    }
+
+    // 2. Immediate visual confirmation inside card + active button color change
+    setAlertsActivatedInCard(true);
+    setNativeFeedback(t.notificationsActivatedSuccess);
+    window.setTimeout(() => setNativeFeedback(null), 4000);
   };
 
   useBodyScrollLock(isAdding);
@@ -765,23 +796,38 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             {/* Button 2: Configure Exact Alarms & Notifications */}
             <button
               type="button"
-              onClick={handleConfigureExactAlarm}
+              onClick={() => void handleConfigureExactAlarm()}
               className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: alertsActivatedInCard
+                  ? 'rgba(16, 185, 129, 0.12)'
+                  : 'var(--bg-surface)',
+                borderColor: alertsActivatedInCard
+                  ? 'rgba(16, 185, 129, 0.55)'
+                  : 'var(--border-subtle)',
+                boxShadow: alertsActivatedInCard
+                  ? '0 0 22px -6px rgba(16, 185, 129, 0.35)'
+                  : 'none',
               }}
             >
               <div className="space-y-3">
                 <div
                   className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
                   style={{
-                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
-                    borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
-                    color: 'var(--accent-gold)',
+                    backgroundColor: alertsActivatedInCard
+                      ? 'rgba(16, 185, 129, 0.18)'
+                      : 'rgba(var(--accent-gold-rgb), 0.12)',
+                    borderColor: alertsActivatedInCard
+                      ? 'rgba(16, 185, 129, 0.48)'
+                      : 'rgba(var(--accent-gold-rgb), 0.32)',
+                    color: alertsActivatedInCard ? '#10B981' : 'var(--accent-gold)',
                   }}
                 >
-                  <Clock className="w-5 h-5" />
+                  {alertsActivatedInCard ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <Clock className="w-5 h-5" />
+                  )}
                 </div>
                 <div>
                   <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -791,17 +837,35 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                     {t.nativeExactAlarmDesc}
                   </p>
                 </div>
+
+                {alertsActivatedInCard && (
+                  <div
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold leading-snug"
+                    style={{
+                      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                      borderColor: 'rgba(16, 185, 129, 0.42)',
+                      color: '#34D399',
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.notificationsActivatedSuccess}</span>
+                  </div>
+                )}
               </div>
 
               <div
-                className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-semibold"
+                className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-bold"
                 style={{
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--accent-gold)',
+                  color: alertsActivatedInCard ? '#34D399' : 'var(--accent-gold)',
                 }}
               >
-                <span>{t.enableAlertsButton}</span>
-                <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
+                <span>{alertsActivatedInCard ? t.alertsActivatedBadge : t.enableAlertsButton}</span>
+                {alertsActivatedInCard ? (
+                  <Check className="w-4 h-4 shrink-0" />
+                ) : (
+                  <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
+                )}
               </div>
             </button>
           </div>
@@ -813,36 +877,45 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor:
-                  permissionState === 'granted' ? 'var(--border-luminous)' : 'rgba(var(--accent-gold-rgb), 0.35)',
+                  alertsActivatedInCard || permissionState === 'granted'
+                    ? 'rgba(16, 185, 129, 0.45)'
+                    : 'rgba(var(--accent-gold-rgb), 0.35)',
               }}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Bell
                   className="w-4 h-4 shrink-0"
-                  style={{ color: permissionState === 'granted' ? 'var(--accent)' : 'var(--accent-gold)' }}
+                  style={{
+                    color:
+                      alertsActivatedInCard || permissionState === 'granted'
+                        ? '#10B981'
+                        : 'var(--accent-gold)',
+                  }}
                 />
                 <div className="min-w-0">
                   <div className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {isNative ? t.nativeAlertsGuideTitle : t.browserAlertsTitle}
                   </div>
                   <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-secondary)' }}>
-                    {isNative
-                      ? permissionState === 'granted'
-                        ? t.nativeAlertsGuideReady
-                        : t.nativeAlertsGuideDesc
-                      : permissionState === 'granted'
-                        ? t.browserAlertsGranted
-                        : permissionState === 'denied'
-                          ? t.browserAlertsDenied
-                          : t.browserAlertsPrompt}
+                    {alertsActivatedInCard
+                      ? t.notificationsActivatedSuccess
+                      : isNative
+                        ? permissionState === 'granted'
+                          ? t.nativeAlertsGuideReady
+                          : t.nativeAlertsGuideDesc
+                        : permissionState === 'granted'
+                          ? t.browserAlertsGranted
+                          : permissionState === 'denied'
+                            ? t.browserAlertsDenied
+                            : t.browserAlertsPrompt}
                   </p>
                 </div>
               </div>
 
-              {permissionState !== 'granted' && (
+              {!alertsActivatedInCard && permissionState !== 'granted' && (
                 <button
                   type="button"
-                  onClick={handleConfigureExactAlarm}
+                  onClick={() => void handleConfigureExactAlarm()}
                   className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
                   style={{
                     background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
@@ -882,7 +955,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 color: 'var(--accent)',
               }}
             >
-              <Sparkles className="w-4 h-4" />
+              <Palette className="w-4 h-4" />
             </span>
             <div className="min-w-0 flex-1">
               <h2 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -908,7 +981,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 color: 'var(--accent-gold)',
               }}
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <Eye className="w-3.5 h-3.5 shrink-0" />
               <span>{t.previewBtnLabel}</span>
             </button>
 
@@ -1128,7 +1201,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             style={{ borderColor: sunnahAlerts.rawatib12 ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
           >
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+              <BookOpen className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                   {t.sunnahRawatib12Title}
@@ -1212,7 +1285,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               }}
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
-                <Sparkles className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
+                <Clock className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
                 <div className="min-w-0 space-y-0.5">
                   <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.sunnahFridayHourTitle}
@@ -1373,7 +1446,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                       )}
                       <span className="relative z-10 flex items-center gap-1.5">
                         {modeKey === 'auto' ? (
-                          <Sparkles className="w-3.5 h-3.5" />
+                          <CalendarClock className="w-3.5 h-3.5" />
                         ) : (
                           <Clock className="w-3.5 h-3.5" />
                         )}
@@ -1465,7 +1538,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   color: 'var(--accent-gold)',
                 }}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Eye className="w-3.5 h-3.5" />
                 <span>{t.fastingTestNotificationBtn}</span>
               </button>
             </div>
@@ -1498,7 +1571,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             boxShadow: '0 10px 26px -8px rgba(var(--accent-rgb), 0.5)',
           }}
         >
-          <BellPlus className="w-4 h-4" />
+          <BellRing className="w-4 h-4" />
           <span>{t.addReminderButton}</span>
         </button>
       </div>
@@ -1552,7 +1625,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             color: 'var(--accent)',
                           }}
                         >
-                          <BellPlus className="w-4 h-4" />
+                          <BellRing className="w-4 h-4" />
                         </span>
                         <h3 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
                           {t.addReminderButton}

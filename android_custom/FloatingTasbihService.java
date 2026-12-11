@@ -176,7 +176,7 @@ public class FloatingTasbihService extends Service {
         LinearLayout bottomRow = new LinearLayout(this);
         bottomRow.setOrientation(LinearLayout.HORIZONTAL);
         TextView tapBigBtn = new TextView(this);
-        tapBigBtn.setText("+1  سَبِّح");
+        tapBigBtn.setText("سَبِّح الآن");
         tapBigBtn.setTextColor(Color.parseColor("#12110E"));
         tapBigBtn.setTextSize(14);
         tapBigBtn.setTypeface(Typeface.DEFAULT_BOLD);

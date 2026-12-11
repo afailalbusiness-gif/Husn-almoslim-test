@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { ActiveScreen, LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type ActiveScreen, type LanguageCode } from '../types/hisn';
 import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
@@ -54,21 +54,60 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [isStatsChallengeMenuOpen, setIsStatsChallengeMenuOpen] = useState(false);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+  const [langMenuCoords, setLangMenuCoords] = useState<{ top: number; left: number }>({
+    top: 64,
+    left: 16,
+  });
+  const langBtnRef = useRef<HTMLButtonElement | null>(null);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const isRtl = isRtlLanguage(language);
   useBodyScrollLock(isStatsChallengeMenuOpen);
   useBackCloseHandler(isLangMenuOpen, () => setIsLangMenuOpen(false));
   useBackCloseHandler(isStatsChallengeMenuOpen, () => setIsStatsChallengeMenuOpen(false));
 
   useEffect(() => {
     if (!isLangMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+
+    const updateMenuPosition = () => {
+      if (typeof window === 'undefined') return;
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const sideMargin = 16;
+      const menuWidth = Math.min(224, Math.max(180, vw - sideMargin * 2));
+      const rect = langBtnRef.current?.getBoundingClientRect();
+
+      if (!rect) {
+        setLangMenuCoords({
+          top: 64,
+          left: isRtl ? sideMargin : Math.max(sideMargin, vw - menuWidth - sideMargin),
+        });
+        return;
+      }
+
+      const idealLeft = isRtl ? rect.right - menuWidth : rect.left;
+      const maxLeft = Math.max(sideMargin, vw - menuWidth - sideMargin);
+      const clampedLeft = Math.max(sideMargin, Math.min(idealLeft, maxLeft));
+      const top = Math.max(56, Math.round(rect.bottom + 8));
+
+      setLangMenuCoords({ top, left: Math.round(clampedLeft) });
+    };
+
+    updateMenuPosition();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         setIsLangMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [isLangMenuOpen]);
+
+    window.addEventListener('resize', updateMenuPosition, { passive: true });
+    window.addEventListener('scroll', updateMenuPosition, { passive: true });
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isLangMenuOpen, isRtl]);
 
   const navItems: {
     id: ActiveScreen;
@@ -176,8 +215,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           {/* Zone 3: 2-Letter Language Badge + World Country Picker + Floating Tasbih + Statistics & Challenge + Quick Settings */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <div className="relative" ref={langMenuRef}>
+            <div className="relative">
               <button
+                ref={langBtnRef}
                 type="button"
                 onClick={() => setIsLangMenuOpen((v) => !v)}
                 aria-expanded={isLangMenuOpen}
@@ -193,71 +233,89 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 {language.toUpperCase()}
               </button>
-
-              {isLangMenuOpen && (
-                <div
-                  role="listbox"
-                  aria-label={t.languageLabel}
-                  className="absolute top-12 end-0 w-52 max-w-[calc(100vw-1rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl z-50 space-y-1 bg-[#0b0f13]/98 backdrop-blur-2xl border-white/15"
-                  style={{
-                    backgroundColor: 'rgba(11, 15, 19, 0.98)',
-                    borderColor: 'rgba(255, 255, 255, 0.16)',
-                    boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--accent-rgb), 0.2)',
-                  }}
-                >
-                  {SUPPORTED_LANGUAGES.map((lang) => {
-                    const active = lang.code === language;
-                    return (
-                      <button
-                        key={lang.code}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => {
-                          onSelectLanguage(lang.code);
-                          setIsLangMenuOpen(false);
-                        }}
-                        className="touch-pan-y select-none relative w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        style={{
-                          backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
-                          color: active ? 'var(--accent)' : '#f1f5f9',
-                        }}
-                        dir={lang.dir}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="topLangGlow"
-                            transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
-                            className="absolute inset-0 rounded-xl pointer-events-none"
-                            style={{
-                              backgroundColor: 'rgba(var(--accent-rgb), 0.2)',
-                              boxShadow: '0 0 16px rgba(var(--accent-rgb), 0.4)',
-                            }}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="relative z-10 truncate font-medium">{lang.nativeName}</span>
-                        <span className="relative z-10 flex items-center gap-1.5 shrink-0">
-                          <span
-                            className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded-md"
-                            dir="ltr"
-                            style={{
-                              backgroundColor: active
-                                ? 'rgba(var(--accent-rgb), 0.25)'
-                                : 'rgba(255, 255, 255, 0.1)',
-                              color: active ? 'var(--accent)' : '#94a3b8',
-                            }}
-                          >
-                            {lang.code.toUpperCase()}
-                          </span>
-                          {active && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
+
+            {isLangMenuOpen &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <>
+                  <div
+                    className="fixed inset-0 z-[55]"
+                    onClick={() => setIsLangMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    ref={langMenuRef}
+                    role="listbox"
+                    dir={isRtl ? 'rtl' : 'ltr'}
+                    aria-label={t.languageLabel}
+                    className="fixed z-[60] w-56 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl space-y-1 bg-[#0b0f13]/98 backdrop-blur-2xl border-white/15"
+                    style={{
+                      top: `${langMenuCoords.top}px`,
+                      left: `${langMenuCoords.left}px`,
+                      right: 'auto',
+                      backgroundColor: 'rgba(11, 15, 19, 0.98)',
+                      borderColor: 'rgba(255, 255, 255, 0.16)',
+                      boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--accent-rgb), 0.2)',
+                    }}
+                  >
+                    {SUPPORTED_LANGUAGES.map((lang) => {
+                      const active = lang.code === language;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            onSelectLanguage(lang.code);
+                            setIsLangMenuOpen(false);
+                          }}
+                          className="touch-pan-y select-none relative w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
+                            color: active ? 'var(--accent)' : '#f1f5f9',
+                          }}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="topLangGlow"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                              className="absolute inset-0 rounded-xl pointer-events-none"
+                              style={{
+                                backgroundColor: 'rgba(var(--accent-rgb), 0.2)',
+                                boxShadow: '0 0 16px rgba(var(--accent-rgb), 0.4)',
+                              }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10 flex-1 text-start truncate font-medium">
+                            {lang.nativeName}
+                          </span>
+                          <span className="relative z-10 flex items-center gap-1.5 shrink-0">
+                            <span
+                              className="w-8 text-center text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded-md"
+                              dir="ltr"
+                              style={{
+                                backgroundColor: active
+                                  ? 'rgba(var(--accent-rgb), 0.25)'
+                                  : 'rgba(255, 255, 255, 0.1)',
+                                color: active ? 'var(--accent)' : '#94a3b8',
+                              }}
+                            >
+                              {lang.code.toUpperCase()}
+                            </span>
+                            <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
+                              {active && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>,
+                document.body
+              )}
 
             {/* World Country / Location Selector Trigger */}
             <button

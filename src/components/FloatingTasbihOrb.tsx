@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   EyeOff,
   Minimize2,
-  Plus,
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -622,13 +621,10 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 {burstKey > 0 && (
                   <span key={burstKey} className="tap-burst-ring" aria-hidden="true" />
                 )}
-                {reachedTarget ? (
-                  <CheckCircle2 className="w-4 h-4" />
-                ) : (
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                )}
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">{t.tapNowLabel}</span>
                 <span className="tabular-nums" dir="ltr">
-                  +1 ({state.count})
+                  ({state.count})
                 </span>
               </button>
             </div>

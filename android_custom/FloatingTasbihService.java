@@ -49,8 +49,9 @@ public class FloatingTasbihService extends Service {
         p.x = (int) (8 * d);
         p.y = (int) (250 * d);
 
+        String host = "appassets" + ".androidplatform.net";
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .setDomain("appassets.androidplatform.net")
+                .setDomain(host)
                 .addPathHandler("/public/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
@@ -81,7 +82,7 @@ public class FloatingTasbihService extends Service {
             }
         }, "HisnOverlayBridge");
 
-        webView.loadUrl("https://androidplatform.net");
+        webView.loadUrl("https://" + host + "/public/index.html?overlay=tasbih");
 
         webView.setOnTouchListener(new View.OnTouchListener() {
             int ix, iy; float tx, ty; boolean drag;

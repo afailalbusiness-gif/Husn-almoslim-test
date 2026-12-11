@@ -354,10 +354,21 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
           lastSyncedTotalRef.current = data.totalScore ?? 0;
           lastSyncedDateRef.current = data.lastActiveDate ?? '';
 
-          // Only push immediately if >= 30 new tasbihat accumulated while away from the challenge screen
+          // Push immediately if >= 30 tasbihat accumulated OR if Android background tasbihat just synced
+          let hasNativePendingSync = false;
+          try {
+            hasNativePendingSync = localStorage.getItem('hisn_pending_challenge_sync_v1') === '1';
+          } catch {
+            // Ignore storage access failure
+          }
           const currentStats = latestSyncContextRef.current.userStats;
-          if (currentStats.totalScore - (data.totalScore ?? 0) >= SYNC_BATCH_THRESHOLD) {
-            await flushBufferedSync(false);
+          if (hasNativePendingSync || currentStats.totalScore - (data.totalScore ?? 0) >= SYNC_BATCH_THRESHOLD) {
+            try {
+              localStorage.removeItem('hisn_pending_challenge_sync_v1');
+            } catch {
+              // Ignore
+            }
+            await flushBufferedSync(hasNativePendingSync);
           }
         } else {
           const currentStats = latestSyncContextRef.current.userStats;
@@ -399,12 +410,25 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     };
   }, [authReady, firebaseUser]);
 
-  // Batch trigger: ONLY send an update to Firestore once every 30 tasbihat (+30 delta)
+  // Batch trigger: send update to Firestore every 30 tasbihat, or immediately when Android floating tasbihat sync
   useEffect(() => {
     if (!authReady || !firebaseUser || profileDocExists !== true) return;
     if (lastSyncedTotalRef.current === null) return;
+    let hasNativePendingSync = false;
+    try {
+      hasNativePendingSync = localStorage.getItem('hisn_pending_challenge_sync_v1') === '1';
+    } catch {
+      // Ignore
+    }
     const pendingDelta = userStats.totalScore - lastSyncedTotalRef.current;
-    if (pendingDelta >= SYNC_BATCH_THRESHOLD) {
+    if (hasNativePendingSync && pendingDelta > 0) {
+      try {
+        localStorage.removeItem('hisn_pending_challenge_sync_v1');
+      } catch {
+        // Ignore
+      }
+      void flushBufferedSync(true);
+    } else if (pendingDelta >= SYNC_BATCH_THRESHOLD) {
       void flushBufferedSync(false);
     }
   }, [authReady, firebaseUser, profileDocExists, userStats.totalScore]);
@@ -420,13 +444,26 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       }
     };
 
+    const handleNativeTasbihSynced = () => {
+      try {
+        localStorage.removeItem('hisn_pending_challenge_sync_v1');
+      } catch {
+        // Ignore
+      }
+      window.setTimeout(() => {
+        void flushBufferedSync(true);
+      }, 200);
+    };
+
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('beforeunload', handlePageHide);
+    window.addEventListener('hisn-tasbih-synced', handleNativeTasbihSynced);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handlePageHide);
+      window.removeEventListener('hisn-tasbih-synced', handleNativeTasbihSynced);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       void flushBufferedSync(true);
     };

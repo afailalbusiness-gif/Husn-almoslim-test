@@ -126,6 +126,21 @@ export function setNativePopupConfig(template: string, animation: string): boole
 }
 
 /**
+ * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
+ */
+export function consumeNativePendingTasbih(): number {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.consumePendingTasbih) {
+    try {
+      const count = Number((window as any).HisnNative.consumePendingTasbih());
+      return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+/**
  * Requests Android SCHEDULE_EXACT_ALARM permission in system settings
  */
 export function requestNativeExactAlarm(): boolean {

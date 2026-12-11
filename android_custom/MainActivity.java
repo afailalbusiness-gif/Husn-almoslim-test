@@ -38,8 +38,29 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public void setPopupConfig(String template, String animation) {
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                prefs.edit()
+                        .putString("popup_template", template != null ? template : "dynamic-island")
+                        .putString("popup_animation", animation != null ? animation : "slide-top")
+                        .apply();
+            }
+
+            @JavascriptInterface
+            public int consumePendingTasbih() {
+                synchronized (MainActivity.this) {
+                    SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                    int pending = prefs.getInt("pending_sync_count", 0);
+                    if (pending > 0) {
+                        prefs.edit().putInt("pending_sync_count", 0).commit();
+                    }
+                    return pending;
+                }
+            }
+
+            @JavascriptInterface
             public void showCapsule(String title) {
-                showStyledPopup("capsule", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10);
+                showStyledPopup("dynamic-island", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10);
             }
 
             @JavascriptInterface
@@ -49,8 +70,11 @@ public class MainActivity extends BridgeActivity {
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String anim = prefs.getString("popup_animation", "slide-top");
                 Intent i = new Intent(MainActivity.this, FloatingCapsuleService.class);
                 i.putExtra("template", template);
+                i.putExtra("animation", anim);
                 i.putExtra("title", title);
                 i.putExtra("body", body);
                 i.putExtra("target", target);
@@ -77,15 +101,18 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void scheduleExactCapsule(int id, long triggerAtMillis, String title) {
-                scheduleExactPopup(id, triggerAtMillis, "capsule", title, "", 0);
+                scheduleExactPopup(id, triggerAtMillis, "dynamic-island", title, "", 0);
             }
 
             @JavascriptInterface
             public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target) {
                 AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                 if (am == null) return;
+                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                String anim = prefs.getString("popup_animation", "slide-top");
                 Intent i = new Intent(MainActivity.this, ExactAlarmReceiver.class);
                 i.putExtra("template", template);
+                i.putExtra("animation", anim);
                 i.putExtra("title", title);
                 i.putExtra("body", body);
                 i.putExtra("target", target);
@@ -103,7 +130,6 @@ public class MainActivity extends BridgeActivity {
         SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
         int pending = prefs.getInt("pending_sync_count", 0);
         if (pending > 0 && getBridge() != null && getBridge().getWebView() != null) {
-            prefs.edit().putInt("pending_sync_count", 0).apply();
             String js = "window.dispatchEvent(new CustomEvent('hisn-native-tasbih', { detail: " + pending + " }));";
             getBridge().getWebView().evaluateJavascript(js, null);
         }

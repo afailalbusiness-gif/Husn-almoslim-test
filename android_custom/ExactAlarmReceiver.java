@@ -12,6 +12,7 @@ public class ExactAlarmReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)) {
             Intent s = new Intent(ctx, FloatingCapsuleService.class);
             s.putExtra("template", intent.getStringExtra("template"));
+            s.putExtra("animation", intent.getStringExtra("animation"));
             s.putExtra("title", intent.getStringExtra("title"));
             s.putExtra("body", intent.getStringExtra("body"));
             s.putExtra("target", intent.getIntExtra("target", 0));

@@ -46,6 +46,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { OnboardingShowcase } from './components/OnboardingShowcase';
 import {
   attachNativeActionListener,
+  consumeNativePendingTasbih,
   fireImmediateNativePopup,
   hasHisnNativeBridge,
   initNativeNotifications,
@@ -688,6 +689,121 @@ export default function App() {
       };
     });
   }, []);
+
+  // Record bulk tasbih delta synced from Android overlay services (pending_sync_count)
+  const recordNativeTasbihDelta = useCallback((rawDelta: number) => {
+    const delta = Math.floor(Number(rawDelta) || 0);
+    if (delta <= 0) return;
+
+    const today = getTodayDateKey();
+
+    setTasbihLog((prev) => {
+      const base =
+        prev.dateKey === today
+          ? prev
+          : { dateKey: today, totalCount: 0, completedSessions: 0 };
+      const nextLog: DailyTasbihLog = {
+        dateKey: today,
+        totalCount: base.totalCount + delta,
+        completedSessions: base.completedSessions,
+      };
+      try {
+        localStorage.setItem(TASBIH_LOG_KEY, JSON.stringify(nextLog));
+      } catch {
+        // Ignore storage error
+      }
+      return nextLog;
+    });
+
+    setAllDailyLogs((prev) => {
+      const next = {
+        ...prev,
+        [today]: Math.max(0, Number(prev[today]) || 0) + delta,
+      };
+      try {
+        localStorage.setItem('hisn_all_daily_logs_v1', JSON.stringify(next));
+        localStorage.setItem('hisn_pending_challenge_sync_v1', '1');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+
+    window.dispatchEvent(new CustomEvent('hisn-tasbih-synced', { detail: delta }));
+  }, []);
+
+  // Synchronize pending Android background/floating tasbihat on mount, resume, focus, and native events
+  useEffect(() => {
+    const syncPendingFromAndroid = (fallbackDelta = 0) => {
+      const hasAtomicBridge =
+        typeof window !== 'undefined' &&
+        typeof (window as any).HisnNative?.consumePendingTasbih === 'function';
+
+      if (hasAtomicBridge) {
+        const consumed = consumeNativePendingTasbih();
+        if (consumed > 0) {
+          recordNativeTasbihDelta(consumed);
+        }
+        return;
+      }
+
+      if (fallbackDelta > 0) {
+        recordNativeTasbihDelta(fallbackDelta);
+      }
+    };
+
+    syncPendingFromAndroid(0);
+
+    const onNativeTasbihEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<number>;
+      const detailDelta = Math.max(0, Math.floor(Number(customEvent?.detail) || 0));
+      syncPendingFromAndroid(detailDelta);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncPendingFromAndroid(0);
+      }
+    };
+
+    const onWindowFocus = () => {
+      syncPendingFromAndroid(0);
+    };
+
+    window.addEventListener('hisn-native-tasbih', onNativeTasbihEvent);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
+
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    let active = true;
+    if (isNativePlatform()) {
+      void Promise.resolve(
+        CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+          if (isActive) {
+            syncPendingFromAndroid(0);
+          }
+        })
+      )
+        .then((handle) => {
+          if (!active) {
+            void handle.remove();
+          } else {
+            appStateHandle = handle;
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener('hisn-native-tasbih', onNativeTasbihEvent);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
+      if (appStateHandle) {
+        void appStateHandle.remove();
+      }
+    };
+  }, [recordNativeTasbihDelta]);
 
   useEffect(() => {
     const handleSwPayload = (payload: {

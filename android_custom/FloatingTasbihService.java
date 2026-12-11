@@ -52,7 +52,7 @@ public class FloatingTasbihService extends Service {
         String host = "appassets" + ".androidplatform.net";
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain(host)
-                .addPathHandler("/public/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
         webView = new WebView(this);

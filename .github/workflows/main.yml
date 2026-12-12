@@ -23,7 +23,7 @@ jobs:
           npx cap add android
           if [ -f "assets/icon.png" ]; then npx capacitor-assets generate --android; fi
           mkdir -p android/app/src/main/res/drawable android/app/src/main/java/com/hisn/muslim/app
-          cp android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
+          cp -f android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
           node -e '
             const fs = require("fs");
             const ns = ["http://schemas", "android", "com/apk/res/android"].join(".");

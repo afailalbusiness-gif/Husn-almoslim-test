@@ -6,7 +6,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -48,7 +51,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 public class FloatingCapsuleService extends Service {
-    private static final String PREFS_NAME = "hisn_floating_prefs";
+    private static final String PREFS_NAME = MainActivity.PREFS_NAME;
     private static final long AUTO_DISMISS_IDLE_MS = 25000L;
     private static final long AUTO_DISMISS_COMPLETED_MS = 2200L;
     private static final int PROGRESS_PRECISION = 100;
@@ -58,6 +61,7 @@ public class FloatingCapsuleService extends Service {
     private WindowManager.LayoutParams overlayParams;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable autoDismissRunnable;
+    private BroadcastReceiver themeReceiver;
 
     private boolean isClosing = false;
     private boolean wasMissed = true;
@@ -68,6 +72,18 @@ public class FloatingCapsuleService extends Service {
     private String activeLang = "ar";
     private String activeTitle = "الباقيات الصالحات";
     private String activeBody = "سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ.";
+    private boolean vibrationEnabled = true;
+
+    // Active theme colors synced from app
+    private boolean themeIsLight = false;
+    private int themeCanvasColor = Color.parseColor("#0B0F13");
+    private int themeSurfaceColor = Color.parseColor("#121821");
+    private int themeSurfaceStrongColor = Color.parseColor("#141B24");
+    private int themeTextPrimaryColor = Color.parseColor("#FAFAFA");
+    private int themeTextSecondaryColor = Color.parseColor("#D4D4D8");
+    private int themeAccentColor = Color.parseColor("#F59E0B");
+    private int themeGoldColor = Color.parseColor("#FBBF24");
+    private int themeAccentContrastColor = Color.parseColor("#141008");
 
     // Localized labels resolved for activeLang
     private String labelTasbihNow = "سَبِّح الآن";
@@ -87,6 +103,79 @@ public class FloatingCapsuleService extends Service {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        registerThemeReceiver();
+    }
+
+    private void registerThemeReceiver() {
+        if (themeReceiver != null) return;
+        themeReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                loadThemePalette();
+                if (overlayView != null && !isClosing && currentCount < targetCount) {
+                    if ("floating-bubble".equals(activeTemplate)) {
+                        if (isGemExpanded) {
+                            showExpandedGemCard();
+                        } else {
+                            showCollapsedGemOrb(false);
+                        }
+                    } else {
+                        removeOverlayImmediate();
+                        showStandardTemplate(false);
+                    }
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(MainActivity.ACTION_THEME_UPDATED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(themeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(themeReceiver, filter);
+        }
+    }
+
+    private int parseHexSafe(String hex, int fallback) {
+        if (hex == null || hex.trim().isEmpty()) return fallback;
+        try {
+            return Color.parseColor(hex.trim());
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    private int withAlpha(int color, int alpha) {
+        return Color.argb(
+                Math.max(0, Math.min(255, alpha)),
+                Color.red(color),
+                Color.green(color),
+                Color.blue(color)
+        );
+    }
+
+    private int blendColor(int c1, int c2, float ratio) {
+        float inv = 1f - ratio;
+        int r = Math.round(Color.red(c1) * inv + Color.red(c2) * ratio);
+        int g = Math.round(Color.green(c1) * inv + Color.green(c2) * ratio);
+        int b = Math.round(Color.blue(c1) * inv + Color.blue(c2) * ratio);
+        return Color.rgb(r, g, b);
+    }
+
+    private void loadThemePalette() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        themeIsLight = prefs.getBoolean("theme_is_light", false);
+        themeCanvasColor = parseHexSafe(prefs.getString("theme_canvas", "#0B0F13"), Color.parseColor("#0B0F13"));
+        themeSurfaceColor = parseHexSafe(prefs.getString("theme_surface", "#121821"), Color.parseColor("#121821"));
+        themeSurfaceStrongColor = parseHexSafe(prefs.getString("theme_surface_strong", "#141B24"), Color.parseColor("#141B24"));
+        themeTextPrimaryColor = parseHexSafe(prefs.getString("theme_text_primary", "#FAFAFA"), Color.parseColor("#FAFAFA"));
+        themeTextSecondaryColor = parseHexSafe(prefs.getString("theme_text_secondary", "#D4D4D8"), Color.parseColor("#D4D4D8"));
+        themeAccentColor = parseHexSafe(prefs.getString("theme_accent", "#F59E0B"), Color.parseColor("#F59E0B"));
+        themeGoldColor = parseHexSafe(prefs.getString("theme_gold", "#FBBF24"), Color.parseColor("#FBBF24"));
+        themeAccentContrastColor = parseHexSafe(prefs.getString("theme_accent_contrast", "#141008"), Color.parseColor("#141008"));
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         handler.removeCallbacksAndMessages(null);
         removeOverlayImmediate();
@@ -97,7 +186,10 @@ public class FloatingCapsuleService extends Service {
         screenWidth = dm.widthPixels;
         screenHeight = dm.heightPixels;
 
+        loadThemePalette();
+
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        vibrationEnabled = prefs.getBoolean("vibration_enabled", true);
         String savedTemplate = prefs.getString("popup_template", "dynamic-island");
         String savedAnim = prefs.getString("popup_animation", "slide-top");
         String savedLang = prefs.getString("popup_lang", "ar");
@@ -118,6 +210,11 @@ public class FloatingCapsuleService extends Service {
             prefs.edit().putString("popup_lang", activeLang).apply();
         }
 
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.cancel(9911);
+        }
+
         startFgNotif();
 
         activeTitle = !TextUtils.isEmpty(extraTitle) ? extraTitle : getDefaultTitle(activeLang);
@@ -136,9 +233,10 @@ public class FloatingCapsuleService extends Service {
         if ("floating-bubble".equals(activeTemplate)) {
             showCollapsedGemOrb(true);
         } else {
-            showStandardTemplate();
+            showStandardTemplate(true);
         }
 
+        vibrate(24);
         scheduleIdleDismiss(AUTO_DISMISS_IDLE_MS);
         return START_NOT_STICKY;
     }
@@ -283,7 +381,7 @@ public class FloatingCapsuleService extends Service {
         return p;
     }
 
-    private void showStandardTemplate() {
+    private void showStandardTemplate(boolean playEntryAnim) {
         float d = density;
         int maxCardWidth = Math.min((int) (screenWidth * 0.92f), (int) (460 * d));
 
@@ -323,22 +421,31 @@ public class FloatingCapsuleService extends Service {
 
         applyLanguageDirection(overlayView);
         wm.addView(overlayView, overlayParams);
-        animateEntry(overlayView);
+        if (playEntryAnim) {
+            animateEntry(overlayView);
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Shared Translucent Frosted Glass + Subtle Islamic Geometric Pattern
+    // Shared Translucent Frosted Glass + Dynamic Theme + Islamic Pattern
     // -------------------------------------------------------------------------
     private Drawable createLuxuryGlassBackground(float cornerRadiusDp) {
-        return new IslamicGeometricGlassDrawable(cornerRadiusDp, density);
+        return new IslamicGeometricGlassDrawable(
+                cornerRadiusDp,
+                density,
+                themeSurfaceStrongColor,
+                themeCanvasColor,
+                themeAccentColor,
+                themeIsLight
+        );
     }
 
     private Drawable wrapWithGoldRipple(Drawable contentBg) {
-        return wrapWithRipple(contentBg, Color.parseColor("#66FEF08A"));
+        return wrapWithRipple(contentBg, withAlpha(themeGoldColor, 0x66));
     }
 
     private Drawable wrapWithLightGoldRipple(Drawable contentBg) {
-        return wrapWithRipple(contentBg, Color.parseColor("#55FFFFFF"));
+        return wrapWithRipple(contentBg, withAlpha(themeTextSecondaryColor, 0x44));
     }
 
     private Drawable wrapWithRipple(Drawable contentBg, int rippleColor) {
@@ -353,12 +460,14 @@ public class FloatingCapsuleService extends Service {
     }
 
     /**
-     * Translucent (~85% opacity #D914120F) frosted glass surface with 1.2dp luminous gold border
-     * and ultra-subtle (7% opacity #F59E0B) Islamic Rub el Hizb + geometric arch filigree behind text.
+     * Translucent frosted glass surface synced to active theme colors with 1.2dp luminous border
+     * and subtle Islamic Rub el Hizb + geometric arch filigree behind text.
      */
     private static class IslamicGeometricGlassDrawable extends Drawable {
         private final float cornerRadiusPx;
         private final float d;
+        private final int topSurfaceColor;
+        private final int bottomCanvasColor;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint patternPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint archPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -367,25 +476,37 @@ public class FloatingCapsuleService extends Service {
         private final RectF boundsF = new RectF();
         private final RectF arcF = new RectF();
 
-        IslamicGeometricGlassDrawable(float cornerRadiusDp, float density) {
+        IslamicGeometricGlassDrawable(
+                float cornerRadiusDp,
+                float density,
+                int surfaceColor,
+                int canvasColor,
+                int accentColor,
+                boolean isLight
+        ) {
             this.d = density;
             this.cornerRadiusPx = cornerRadiusDp * density;
 
+            int bgAlphaTop = isLight ? 0xEE : 0xD9;
+            int bgAlphaBot = isLight ? 0xE8 : 0xD9;
+            this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
+            this.bottomCanvasColor = Color.argb(bgAlphaBot, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
+
             bgPaint.setStyle(Paint.Style.FILL);
 
-            // Subtle Islamic Geometric Pattern (#F59E0B at ~7% opacity -> alpha 18/255)
+            int patAlpha = isLight ? 24 : 19;
+            int archAlpha = isLight ? 20 : 16;
             patternPaint.setStyle(Paint.Style.STROKE);
             patternPaint.setStrokeWidth(0.85f * density);
-            patternPaint.setColor(Color.argb(19, 0xF5, 0x9E, 0x0B));
+            patternPaint.setColor(Color.argb(patAlpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
 
             archPaint.setStyle(Paint.Style.STROKE);
             archPaint.setStrokeWidth(0.75f * density);
-            archPaint.setColor(Color.argb(16, 0xF5, 0x9E, 0x0B));
+            archPaint.setColor(Color.argb(archAlpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
 
-            // 1.2dp luminous gold rim
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(1.2f * density);
-            borderPaint.setColor(Color.parseColor("#66F59E0B"));
+            borderPaint.setColor(Color.argb(isLight ? 0x80 : 0x66, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
         }
 
         @Override
@@ -400,26 +521,21 @@ public class FloatingCapsuleService extends Service {
 
             bgPaint.setShader(new LinearGradient(
                     boundsF.left, boundsF.top, boundsF.right, boundsF.bottom,
-                    Color.parseColor("#D914120F"),
-                    Color.parseColor("#D90D0B09"),
+                    topSurfaceColor,
+                    bottomCanvasColor,
                     Shader.TileMode.CLAMP
             ));
         }
 
         private void drawRubElHizb(Canvas canvas, float cx, float cy, float size) {
             float half = size * 0.5f;
-            float rotHalf = half * 1.0f;
-
-            // Square 1 (axis-aligned)
             canvas.drawRect(cx - half, cy - half, cx + half, cy + half, patternPaint);
 
-            // Square 2 (rotated 45 deg -> 8-pointed Rub el Hizb star)
             canvas.save();
             canvas.rotate(45f, cx, cy);
-            canvas.drawRect(cx - rotHalf, cy - rotHalf, cx + rotHalf, cy + rotHalf, patternPaint);
+            canvas.drawRect(cx - half, cy - half, cx + half, cy + half, patternPaint);
             canvas.restore();
 
-            // Inner delicate rosette ring
             canvas.drawCircle(cx, cy, half * 0.42f, archPaint);
         }
 
@@ -437,14 +553,12 @@ public class FloatingCapsuleService extends Service {
             float cx = boundsF.centerX();
             float cy = boundsF.centerY();
 
-            // Delicate flanking geometric arches
             float archStep = 58f * d;
             for (float x = boundsF.left - archStep * 0.5f; x <= boundsF.right + archStep; x += archStep) {
                 arcF.set(x - archStep * 0.65f, boundsF.top - 10f * d, x + archStep * 0.65f, boundsF.bottom + 10f * d);
                 canvas.drawArc(arcF, 0f, 360f, false, archPaint);
             }
 
-            // Center and side Rub el Hizb 8-pointed geometric stars
             float starSize = Math.min(44f * d, Math.max(24f * d, h * 0.62f));
             drawRubElHizb(canvas, cx, cy, starSize);
             if (w > 180f * d) {
@@ -498,7 +612,7 @@ public class FloatingCapsuleService extends Service {
                             .start();
                     break;
             }
-            return false; // Let RippleDrawable + OnClickListener fire normally
+            return false;
         });
     }
 
@@ -514,20 +628,18 @@ public class FloatingCapsuleService extends Service {
         if (Build.VERSION.SDK_INT >= 21) capsule.setElevation(24 * d);
         capsule.setBackground(createLuxuryGlassBackground(999f));
 
-        // Start icon: Vector Bell with pulsing glowing notification dot
         VectorBellView bellBadge = new VectorBellView(d, true);
         LinearLayout.LayoutParams bellP = new LinearLayout.LayoutParams((int) (44 * d), (int) (44 * d));
         bellP.setMarginEnd((int) (8 * d));
         capsule.addView(bellBadge, bellP);
 
-        // Center column: Title + Count, Dhikr text, Smooth Gold->Amber progress bar
         LinearLayout centerCol = new LinearLayout(this);
         centerCol.setOrientation(LinearLayout.VERTICAL);
         centerCol.setGravity(Gravity.START);
 
         TextView metaTv = new TextView(this);
         metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
-        metaTv.setTextColor(Color.parseColor("#FBBF24"));
+        metaTv.setTextColor(themeGoldColor);
         metaTv.setTextSize(11);
         metaTv.setTypeface(Typeface.DEFAULT_BOLD);
         metaTv.setMaxLines(1);
@@ -537,7 +649,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView dhikrTv = new TextView(this);
         dhikrTv.setText(activeBody);
-        dhikrTv.setTextColor(Color.parseColor("#FAFAFA"));
+        dhikrTv.setTextColor(themeTextPrimaryColor);
         dhikrTv.setTextSize(14);
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
         dhikrTv.setMaxLines(2);
@@ -556,16 +668,15 @@ public class FloatingCapsuleService extends Service {
         centerP.setMarginEnd((int) (8 * d));
         capsule.addView(centerCol, centerP);
 
-        // End controls: Tasbih action pill + Vector Close X button
         TextView tapBtn = createGradientPillButton(
                 labelTasbihNow,
                 999f,
                 13f,
                 8f,
                 12f,
-                Color.parseColor("#F59E0B"),
-                Color.parseColor("#FBBF24"),
-                Color.parseColor("#141008")
+                themeAccentColor,
+                themeGoldColor,
+                themeAccentContrastColor
         );
         LinearLayout.LayoutParams tapP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -588,7 +699,7 @@ public class FloatingCapsuleService extends Service {
                 metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
-                dhikrTv.setTextColor(Color.parseColor("#FDE047"));
+                dhikrTv.setTextColor(themeGoldColor);
                 tapBtn.setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
@@ -611,7 +722,6 @@ public class FloatingCapsuleService extends Service {
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(24 * d);
         card.setBackground(createLuxuryGlassBackground(24f));
 
-        // Top Row: Vector Bell icon + Title on Start, Vector Close X on End
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -627,7 +737,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView titleTv = new TextView(this);
         titleTv.setText(activeTitle);
-        titleTv.setTextColor(Color.parseColor("#FBBF24"));
+        titleTv.setTextColor(themeGoldColor);
         titleTv.setTextSize(13);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextDirection(getLocaleTextDirection());
@@ -635,7 +745,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView subTv = new TextView(this);
         subTv.setText(labelTarget + ": " + currentCount + " / " + targetCount);
-        subTv.setTextColor(Color.parseColor("#CBD5E1"));
+        subTv.setTextColor(themeTextSecondaryColor);
         subTv.setTextSize(11);
         subTv.setTextDirection(getLocaleTextDirection());
         titleCol.addView(subTv);
@@ -646,10 +756,9 @@ public class FloatingCapsuleService extends Service {
         topRow.addView(closeX, new LinearLayout.LayoutParams((int) (34 * d), (int) (34 * d)));
         card.addView(topRow);
 
-        // Centered Dhikr Body
         TextView dhikrTv = new TextView(this);
         dhikrTv.setText(activeBody);
-        dhikrTv.setTextColor(Color.parseColor("#FAFAFA"));
+        dhikrTv.setTextColor(themeTextPrimaryColor);
         dhikrTv.setTextSize(17.5f);
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
         dhikrTv.setGravity(Gravity.CENTER);
@@ -658,7 +767,6 @@ public class FloatingCapsuleService extends Service {
         dhikrTv.setPadding((int) (4 * d), (int) (14 * d), (int) (4 * d), (int) (14 * d));
         card.addView(dhikrTv);
 
-        // Smooth Gold->Amber Progress Bar
         ProgressBar progBar = createSmoothProgressBar();
         progBar.setMax(targetCount * PROGRESS_PRECISION);
         progBar.setProgress(currentCount * PROGRESS_PRECISION);
@@ -667,7 +775,6 @@ public class FloatingCapsuleService extends Service {
         pbP.setMargins(0, 0, 0, (int) (14 * d));
         card.addView(progBar, pbP);
 
-        // Bottom Row: Tasbih Button on Start, Localized Close on End
         LinearLayout botRow = new LinearLayout(this);
         botRow.setOrientation(LinearLayout.HORIZONTAL);
         botRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -678,9 +785,9 @@ public class FloatingCapsuleService extends Service {
                 16f,
                 9f,
                 12.5f,
-                Color.parseColor("#F59E0B"),
-                Color.parseColor("#FDE047"),
-                Color.parseColor("#141008")
+                themeAccentColor,
+                themeGoldColor,
+                themeAccentContrastColor
         );
         botRow.addView(tapBtn);
 
@@ -704,7 +811,7 @@ public class FloatingCapsuleService extends Service {
                 bellBox.setCompleted(true);
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
-                dhikrTv.setTextColor(Color.parseColor("#FDE047"));
+                dhikrTv.setTextColor(themeGoldColor);
                 botRow.setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
@@ -728,7 +835,6 @@ public class FloatingCapsuleService extends Service {
         if (Build.VERSION.SDK_INT >= 21) dock.setElevation(24 * d);
         dock.setBackground(createLuxuryGlassBackground(20f));
 
-        // Start: Quick Circular Progress Ring Tasbih Button (56dp) with Ripple + Tactile Scale
         CircularRingTasbihView ringBtn = new CircularRingTasbihView(d);
         ringBtn.setState(currentCount, targetCount, false);
         GradientDrawable ringRippleMask = new GradientDrawable();
@@ -741,7 +847,6 @@ public class FloatingCapsuleService extends Service {
         ringP.setMarginEnd((int) (12 * d));
         dock.addView(ringBtn, ringP);
 
-        // End: Category + Vector Close X, Dhikr text, Smooth Progress Bar
         LinearLayout bodyCol = new LinearLayout(this);
         bodyCol.setOrientation(LinearLayout.VERTICAL);
 
@@ -751,7 +856,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView catTv = new TextView(this);
         catTv.setText(activeTitle);
-        catTv.setTextColor(Color.parseColor("#FBBF24"));
+        catTv.setTextColor(themeGoldColor);
         catTv.setTextSize(12);
         catTv.setTypeface(Typeface.DEFAULT_BOLD);
         catTv.setMaxLines(1);
@@ -765,7 +870,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView dhikrTv = new TextView(this);
         dhikrTv.setText(activeBody);
-        dhikrTv.setTextColor(Color.parseColor("#FAFAFA"));
+        dhikrTv.setTextColor(themeTextPrimaryColor);
         dhikrTv.setTextSize(14.5f);
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
         dhikrTv.setMaxLines(3);
@@ -794,7 +899,7 @@ public class FloatingCapsuleService extends Service {
                 ringBtn.setState(currentCount, targetCount, true);
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
-                dhikrTv.setTextColor(Color.parseColor("#FDE047"));
+                dhikrTv.setTextColor(themeGoldColor);
                 scheduleCompletedDismiss();
             } else {
                 ringBtn.setState(currentCount, targetCount, false);
@@ -826,7 +931,6 @@ public class FloatingCapsuleService extends Service {
         orbP.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         container.addView(orbView, orbP);
 
-        // Vector Close X chip on top-end corner
         VectorCloseButtonView dismissChip = new VectorCloseButtonView(d, 24, true);
         FrameLayout.LayoutParams chipP = new FrameLayout.LayoutParams((int) (24 * d), (int) (24 * d));
         chipP.gravity = Gravity.TOP | (isRtl ? Gravity.LEFT : Gravity.RIGHT);
@@ -896,10 +1000,10 @@ public class FloatingCapsuleService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         v.animate().scaleX(1f).scaleY(1f).setDuration(190)
                                 .setInterpolator(new OvershootInterpolator(1.35f)).start();
-                        if (!dragging) {
+                        if (!dragging && event.getActionMasked() == MotionEvent.ACTION_UP) {
                             orbView.triggerTapBurst();
                             showExpandedGemCard();
-                        } else {
+                        } else if (dragging) {
                             int targetX = (overlayParams.x + boxSize / 2 < screenWidth / 2)
                                     ? (int) (14 * d)
                                     : (screenWidth - boxSize - (int) (14 * d));
@@ -937,7 +1041,6 @@ public class FloatingCapsuleService extends Service {
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(24 * d);
         card.setBackground(createLuxuryGlassBackground(24f));
 
-        // Top Row: Vector Gem Icon + Title on Start, Vector Minimize + Vector Close on End
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -949,7 +1052,7 @@ public class FloatingCapsuleService extends Service {
 
         TextView titleTv = new TextView(this);
         titleTv.setText(activeTitle);
-        titleTv.setTextColor(Color.parseColor("#FBBF24"));
+        titleTv.setTextColor(themeGoldColor);
         titleTv.setTextSize(12.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setMaxLines(1);
@@ -966,10 +1069,9 @@ public class FloatingCapsuleService extends Service {
         topRow.addView(closeX, new LinearLayout.LayoutParams((int) (30 * d), (int) (30 * d)));
         card.addView(topRow);
 
-        // Dhikr Body
         TextView dhikrTv = new TextView(this);
         dhikrTv.setText(activeBody);
-        dhikrTv.setTextColor(Color.parseColor("#FAFAFA"));
+        dhikrTv.setTextColor(themeTextPrimaryColor);
         dhikrTv.setTextSize(16.5f);
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
         dhikrTv.setGravity(Gravity.CENTER);
@@ -985,7 +1087,6 @@ public class FloatingCapsuleService extends Service {
         pbP.setMargins(0, 0, 0, (int) (12 * d));
         card.addView(progBar, pbP);
 
-        // Bottom Row: Tasbih Pill on Start, Localized Close on End
         LinearLayout botRow = new LinearLayout(this);
         botRow.setOrientation(LinearLayout.HORIZONTAL);
         botRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -996,9 +1097,9 @@ public class FloatingCapsuleService extends Service {
                 15f,
                 8.5f,
                 12f,
-                Color.parseColor("#F59E0B"),
-                Color.parseColor("#FDE047"),
-                Color.parseColor("#141008")
+                themeAccentColor,
+                themeGoldColor,
+                themeAccentContrastColor
         );
         botRow.addView(tapBtn);
 
@@ -1025,7 +1126,7 @@ public class FloatingCapsuleService extends Service {
                 wasMissed = false;
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
-                dhikrTv.setTextColor(Color.parseColor("#FDE047"));
+                dhikrTv.setTextColor(themeGoldColor);
                 botRow.setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
@@ -1218,13 +1319,24 @@ public class FloatingCapsuleService extends Service {
     private void recordTapIncrement() {
         wasMissed = false;
         currentCount++;
-        vibrate(currentCount >= targetCount ? 34 : 18);
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int pending = prefs.getInt("pending_sync_count", 0) + 1;
-        prefs.edit()
-                .putInt("floating_count", prefs.getInt("floating_count", 0) + 1)
-                .putInt("pending_sync_count", pending)
-                .apply();
+        boolean completedNow = (currentCount >= targetCount);
+        vibrate(completedNow ? 34 : 18);
+        synchronized (MainActivity.SYNC_LOCK) {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            int pending = prefs.getInt("pending_sync_count", 0) + 1;
+            int pendingSessions = prefs.getInt("pending_completed_sessions", 0);
+            if (completedNow) {
+                pendingSessions++;
+            }
+            prefs.edit()
+                    .putInt("floating_count", prefs.getInt("floating_count", 0) + 1)
+                    .putInt("pending_sync_count", pending)
+                    .putInt("pending_completed_sessions", pendingSessions)
+                    .commit();
+        }
+        Intent syncIntent = new Intent(MainActivity.ACTION_TASBIH_SYNC);
+        syncIntent.setPackage(getPackageName());
+        sendBroadcast(syncIntent);
     }
 
     private ProgressBar createSmoothProgressBar() {
@@ -1232,12 +1344,11 @@ public class FloatingCapsuleService extends Service {
         ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         GradientDrawable track = new GradientDrawable();
         track.setCornerRadius(10 * d);
-        track.setColor(Color.parseColor("#24FFFFFF"));
+        track.setColor(withAlpha(themeTextSecondaryColor, themeIsLight ? 0x33 : 0x26));
 
-        // Gold -> Luminous Amber progress fill
         GradientDrawable fill = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.parseColor("#D97706"), Color.parseColor("#F59E0B"), Color.parseColor("#FDE047")}
+                new int[]{themeAccentColor, blendColor(themeAccentColor, themeGoldColor, 0.5f), themeGoldColor}
         );
         fill.setCornerRadius(10 * d);
 
@@ -1285,7 +1396,7 @@ public class FloatingCapsuleService extends Service {
         float d = density;
         TextView btn = new TextView(this);
         btn.setText(label);
-        btn.setTextColor(Color.parseColor("#CBD5E1"));
+        btn.setTextColor(themeTextSecondaryColor);
         btn.setTextSize(12.5f);
         btn.setTypeface(Typeface.DEFAULT_BOLD);
         btn.setGravity(Gravity.CENTER);
@@ -1294,8 +1405,8 @@ public class FloatingCapsuleService extends Service {
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(12 * d);
-        bg.setColor(Color.parseColor("#24FFFFFF"));
-        bg.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#38FFFFFF"));
+        bg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0xD9 : 0x59));
+        bg.setStroke(Math.max(1, Math.round(d)), withAlpha(themeTextSecondaryColor, 0x3D));
         btn.setBackground(wrapWithLightGoldRipple(bg));
         attachTactileFeedback(btn);
         return btn;
@@ -1305,10 +1416,6 @@ public class FloatingCapsuleService extends Service {
     // Custom Canvas Vector Views (Zero Text Emojis or Character Symbols)
     // -------------------------------------------------------------------------
 
-    /**
-     * Warm Gold Vector Bell inside a glass circle with glowing Amber/Emerald pulsing notification dot.
-     * Emits continuous expanding circular ripples upon appearance and an extra golden wave on every tap.
-     */
     private class VectorBellView extends View {
         private final float d;
         private final boolean showDot;
@@ -1334,28 +1441,28 @@ public class FloatingCapsuleService extends Service {
             this.showDot = showDot;
 
             glassBgPaint.setStyle(Paint.Style.FILL);
-            glassBgPaint.setColor(Color.parseColor("#26F59E0B"));
+            glassBgPaint.setColor(withAlpha(themeAccentColor, 0x26));
 
             glassStrokePaint.setStyle(Paint.Style.STROKE);
             glassStrokePaint.setStrokeWidth(1.1f * d);
-            glassStrokePaint.setColor(Color.parseColor("#66F59E0B"));
+            glassStrokePaint.setColor(withAlpha(themeAccentColor, 0x66));
 
             bellPaint.setStyle(Paint.Style.STROKE);
             bellPaint.setStrokeCap(Paint.Cap.ROUND);
             bellPaint.setStrokeJoin(Paint.Join.ROUND);
             bellPaint.setStrokeWidth(1.9f * d);
-            bellPaint.setColor(Color.parseColor("#F59E0B"));
+            bellPaint.setColor(themeAccentColor);
 
             clapperPaint.setStyle(Paint.Style.STROKE);
             clapperPaint.setStrokeCap(Paint.Cap.ROUND);
             clapperPaint.setStrokeWidth(1.8f * d);
-            clapperPaint.setColor(Color.parseColor("#FDE047"));
+            clapperPaint.setColor(themeGoldColor);
 
             dotGlowPaint.setStyle(Paint.Style.FILL);
-            dotGlowPaint.setColor(Color.parseColor("#7734D399"));
+            dotGlowPaint.setColor(withAlpha(themeAccentColor, 0x77));
 
             dotCorePaint.setStyle(Paint.Style.FILL);
-            dotCorePaint.setColor(Color.parseColor("#FBBF24"));
+            dotCorePaint.setColor(themeGoldColor);
 
             dotRipplePaint.setStyle(Paint.Style.STROKE);
             dotRipplePaint.setStrokeWidth(1.3f * d);
@@ -1414,8 +1521,8 @@ public class FloatingCapsuleService extends Service {
 
         void setCompleted(boolean done) {
             this.completed = done;
-            glassBgPaint.setColor(Color.parseColor(done ? "#2E10B981" : "#26F59E0B"));
-            glassStrokePaint.setColor(Color.parseColor(done ? "#8834D399" : "#66F59E0B"));
+            glassBgPaint.setColor(done ? Color.parseColor("#2E10B981") : withAlpha(themeAccentColor, 0x26));
+            glassStrokePaint.setColor(done ? Color.parseColor("#8834D399") : withAlpha(themeAccentColor, 0x66));
             invalidate();
         }
 
@@ -1430,11 +1537,10 @@ public class FloatingCapsuleService extends Service {
             canvas.drawCircle(cx, cy, r, glassBgPaint);
             canvas.drawCircle(cx, cy, r, glassStrokePaint);
 
-            // Extra golden pulse wave triggered on each tasbih tap
             if (tapWavePhase >= 0f && tapWavePhase < 1f) {
                 float waveRadius = r * (0.75f + tapWavePhase * 0.48f);
                 int alpha = Math.max(0, Math.round((1f - tapWavePhase) * 210f));
-                tapWavePaint.setColor(Color.argb(alpha, 0xFD, 0xE0, 0x47));
+                tapWavePaint.setColor(withAlpha(themeGoldColor, alpha));
                 canvas.drawCircle(cx, cy, waveRadius, tapWavePaint);
             }
 
@@ -1447,7 +1553,6 @@ public class FloatingCapsuleService extends Service {
                 return;
             }
 
-            // Sculpted rounded Bell silhouette
             float u = r * 0.54f;
             path.reset();
             path.moveTo(cx - u * 0.92f, cy + u * 0.52f);
@@ -1466,14 +1571,12 @@ public class FloatingCapsuleService extends Service {
             path.close();
             canvas.drawPath(path, bellPaint);
 
-            // Top loop & lower clapper arc
             canvas.drawCircle(cx, cy - u * 1.02f, 1.3f * d, bellPaint);
             path.reset();
             path.moveTo(cx - 2.3f * d, cy + u * 0.78f);
             path.quadTo(cx, cy + u * 1.06f, cx + 2.3f * d, cy + u * 0.78f);
             canvas.drawPath(path, clapperPaint);
 
-            // Glowing Amber/Emerald notification dot with continuous dual circular ripples
             if (showDot) {
                 float dotX = isRtl ? (cx - r * 0.66f) : (cx + r * 0.66f);
                 float dotY = cy - r * 0.66f;
@@ -1483,8 +1586,8 @@ public class FloatingCapsuleService extends Service {
                     float rippleR = (2.2f + p * 6.8f) * d;
                     int a = Math.max(0, Math.round((1f - p) * 175f));
                     dotRipplePaint.setColor(wave == 0
-                            ? Color.argb(a, 0xFB, 0xBF, 0x24)
-                            : Color.argb(a, 0x34, 0xD3, 0x99));
+                            ? withAlpha(themeGoldColor, a)
+                            : withAlpha(themeAccentColor, a));
                     canvas.drawCircle(dotX, dotY, rippleR, dotRipplePaint);
                 }
 
@@ -1494,9 +1597,6 @@ public class FloatingCapsuleService extends Service {
         }
     }
 
-    /**
-     * Crisp Vector Close X icon inside a dark translucent glass circle with gold hairline + Ripple + Scale.
-     */
     private class VectorCloseButtonView extends View {
         private final float d;
         private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1508,13 +1608,15 @@ public class FloatingCapsuleService extends Service {
             crossPaint.setStyle(Paint.Style.STROKE);
             crossPaint.setStrokeCap(Paint.Cap.ROUND);
             crossPaint.setStrokeWidth(1.9f * d);
-            crossPaint.setColor(Color.parseColor("#E2E8F0"));
+            crossPaint.setColor(themeTextPrimaryColor);
 
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(Color.parseColor("#D9161411"));
-            bg.setStroke(Math.max(1, Math.round(1.1f * d)),
-                    Color.parseColor(warmStroke ? "#59F59E0B" : "#40FFFFFF"));
+            bg.setColor(withAlpha(themeSurfaceStrongColor, themeIsLight ? 0xEE : 0xD9));
+            bg.setStroke(
+                    Math.max(1, Math.round(1.1f * d)),
+                    warmStroke ? withAlpha(themeAccentColor, 0x66) : withAlpha(themeTextSecondaryColor, 0x44)
+            );
 
             setBackground(wrapWithLightGoldRipple(bg));
             attachTactileFeedback(this);
@@ -1530,9 +1632,6 @@ public class FloatingCapsuleService extends Service {
         }
     }
 
-    /**
-     * Crisp Vector Minimize horizontal bar button inside dark translucent glass circle with Ripple + Scale.
-     */
     private class VectorMinimizeButtonView extends View {
         private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -1541,12 +1640,12 @@ public class FloatingCapsuleService extends Service {
             linePaint.setStyle(Paint.Style.STROKE);
             linePaint.setStrokeCap(Paint.Cap.ROUND);
             linePaint.setStrokeWidth(2.0f * density);
-            linePaint.setColor(Color.parseColor("#FBBF24"));
+            linePaint.setColor(themeGoldColor);
 
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(Color.parseColor("#D9161411"));
-            bg.setStroke(Math.max(1, Math.round(1.1f * density)), Color.parseColor("#59F59E0B"));
+            bg.setColor(withAlpha(themeSurfaceStrongColor, themeIsLight ? 0xEE : 0xD9));
+            bg.setStroke(Math.max(1, Math.round(1.1f * density)), withAlpha(themeAccentColor, 0x66));
 
             setBackground(wrapWithLightGoldRipple(bg));
             attachTactileFeedback(this);
@@ -1561,9 +1660,6 @@ public class FloatingCapsuleService extends Service {
         }
     }
 
-    /**
-     * Shimmering Cut Diamond/Gem Vector Emblem with continuous pulsing golden ripples and tap burst.
-     */
     private class VectorGemIconView extends View {
         private final float d;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1583,28 +1679,28 @@ public class FloatingCapsuleService extends Service {
             this.d = density;
 
             bgPaint.setStyle(Paint.Style.FILL);
-            bgPaint.setColor(Color.parseColor("#24FBBF24"));
+            bgPaint.setColor(withAlpha(themeGoldColor, 0x24));
 
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeWidth(1.1f * d);
-            strokePaint.setColor(Color.parseColor("#66FBBF24"));
+            strokePaint.setColor(withAlpha(themeGoldColor, 0x66));
 
             ripplePaint.setStyle(Paint.Style.STROKE);
             ripplePaint.setStrokeWidth(1.3f * d);
 
             gemFillPaint.setStyle(Paint.Style.FILL);
-            gemFillPaint.setColor(Color.parseColor("#3DFBBF24"));
+            gemFillPaint.setColor(withAlpha(themeGoldColor, 0x3D));
 
             gemOuterPaint.setStyle(Paint.Style.STROKE);
             gemOuterPaint.setStrokeCap(Paint.Cap.ROUND);
             gemOuterPaint.setStrokeJoin(Paint.Join.ROUND);
             gemOuterPaint.setStrokeWidth(1.6f * d);
-            gemOuterPaint.setColor(Color.parseColor("#FBBF24"));
+            gemOuterPaint.setColor(themeGoldColor);
 
             gemFacetPaint.setStyle(Paint.Style.STROKE);
             gemFacetPaint.setStrokeCap(Paint.Cap.ROUND);
             gemFacetPaint.setStrokeWidth(1.0f * d);
-            gemFacetPaint.setColor(Color.parseColor("#FEF08A"));
+            gemFacetPaint.setColor(themeAccentColor);
         }
 
         @Override
@@ -1659,21 +1755,20 @@ public class FloatingCapsuleService extends Service {
                 float p = (ambientPhase + i * 0.5f) % 1f;
                 float rr = r * (0.72f + p * 0.45f);
                 int a = Math.max(0, Math.round((1f - p) * 145f));
-                ripplePaint.setColor(Color.argb(a, 0xFB, 0xBF, 0x24));
+                ripplePaint.setColor(withAlpha(themeGoldColor, a));
                 canvas.drawCircle(cx, cy, rr, ripplePaint);
             }
 
             if (burstPhase >= 0f && burstPhase < 1f) {
                 float rr = r * (0.8f + burstPhase * 0.55f);
                 int a = Math.max(0, Math.round((1f - burstPhase) * 230f));
-                ripplePaint.setColor(Color.argb(a, 0xFE, 0xF0, 0x8A));
+                ripplePaint.setColor(withAlpha(themeAccentColor, a));
                 canvas.drawCircle(cx, cy, rr, ripplePaint);
             }
 
             canvas.drawCircle(cx, cy, r, bgPaint);
             canvas.drawCircle(cx, cy, r, strokePaint);
 
-            // Cut Diamond Gem vector silhouette
             float halfW = r * 0.62f;
             float crownW = halfW * 0.58f;
             float topY = cy - r * 0.46f;
@@ -1691,7 +1786,6 @@ public class FloatingCapsuleService extends Service {
             canvas.drawPath(path, gemFillPaint);
             canvas.drawPath(path, gemOuterPaint);
 
-            // Internal diamond facet lines
             canvas.drawLine(cx - halfW, girdleY, cx + halfW, girdleY, gemFacetPaint);
             canvas.drawLine(cx - crownW, topY, cx - halfW * 0.34f, girdleY, gemFacetPaint);
             canvas.drawLine(cx + crownW, topY, cx + halfW * 0.34f, girdleY, gemFacetPaint);
@@ -1721,12 +1815,12 @@ public class FloatingCapsuleService extends Service {
             this.d = density;
             bgPaint.setStyle(Paint.Style.FILL);
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setColor(Color.parseColor("#29F59E0B"));
+            trackPaint.setColor(withAlpha(themeAccentColor, 0x29));
             trackPaint.setStrokeWidth(3.2f * d);
 
             progressPaint.setStyle(Paint.Style.STROKE);
             progressPaint.setStrokeCap(Paint.Cap.ROUND);
-            progressPaint.setColor(Color.parseColor("#F59E0B"));
+            progressPaint.setColor(themeAccentColor);
             progressPaint.setStrokeWidth(3.6f * d);
 
             tapWavePaint.setStyle(Paint.Style.STROKE);
@@ -1740,7 +1834,7 @@ public class FloatingCapsuleService extends Service {
             checkPaint.setStrokeCap(Paint.Cap.ROUND);
             checkPaint.setStrokeJoin(Paint.Join.ROUND);
             checkPaint.setStrokeWidth(2.6f * d);
-            checkPaint.setColor(Color.parseColor("#141008"));
+            checkPaint.setColor(themeAccentContrastColor);
         }
 
         @Override
@@ -1780,7 +1874,7 @@ public class FloatingCapsuleService extends Service {
             float cy = h / 2f;
             float r = Math.min(w, h) / 2f - 4 * d;
 
-            bgPaint.setColor(done ? Color.parseColor("#F59E0B") : Color.parseColor("#26F59E0B"));
+            bgPaint.setColor(done ? themeAccentColor : withAlpha(themeAccentColor, 0x26));
             canvas.drawCircle(cx, cy, r - 3 * d, bgPaint);
 
             arcRect.set(cx - r, cy - r, cx + r, cy + r);
@@ -1789,12 +1883,12 @@ public class FloatingCapsuleService extends Service {
             if (tapWavePhase >= 0f && tapWavePhase < 1f) {
                 float waveR = r * (0.85f + tapWavePhase * 0.28f);
                 int alpha = Math.max(0, Math.round((1f - tapWavePhase) * 220f));
-                tapWavePaint.setColor(Color.argb(alpha, 0xFE, 0xF0, 0x8A));
+                tapWavePaint.setColor(withAlpha(themeGoldColor, alpha));
                 canvas.drawCircle(cx, cy, waveR, tapWavePaint);
             }
 
             float sweep = Math.min(360f, (360f * count) / total);
-            progressPaint.setColor(done ? Color.parseColor("#FDE047") : Color.parseColor("#F59E0B"));
+            progressPaint.setColor(done ? themeGoldColor : themeAccentColor);
             canvas.drawArc(arcRect, -90f, sweep, false, progressPaint);
 
             if (done) {
@@ -1804,7 +1898,7 @@ public class FloatingCapsuleService extends Service {
                 checkPath.lineTo(cx + 6.2f * d, cy - 4.2f * d);
                 canvas.drawPath(checkPath, checkPaint);
             } else {
-                textPaint.setColor(Color.parseColor("#FDE047"));
+                textPaint.setColor(themeGoldColor);
                 Paint.FontMetrics fm = textPaint.getFontMetrics();
                 float textY = cy - (fm.ascent + fm.descent) / 2f;
                 canvas.drawText(count + "/" + total, cx, textY, textPaint);
@@ -1812,10 +1906,6 @@ public class FloatingCapsuleService extends Service {
         }
     }
 
-    /**
-     * Draggable Floating Gem Orb with cut diamond #FBBF24 vector icon,
-     * continuous ambient pulsing golden ripples, and intensified ripple burst on tap.
-     */
     private class GemOrbView extends View {
         private final float d;
         private final Paint orbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1845,7 +1935,7 @@ public class FloatingCapsuleService extends Service {
 
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(1.2f * d);
-            borderPaint.setColor(Color.parseColor("#66F59E0B"));
+            borderPaint.setColor(withAlpha(themeAccentColor, 0x66));
 
             ambientRipplePaint.setStyle(Paint.Style.STROKE);
             ambientRipplePaint.setStrokeWidth(1.5f * d);
@@ -1854,27 +1944,27 @@ public class FloatingCapsuleService extends Service {
             tapBurstPaint.setStrokeWidth(2.4f * d);
 
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setColor(Color.parseColor("#33F59E0B"));
+            trackPaint.setColor(withAlpha(themeAccentColor, 0x33));
             trackPaint.setStrokeWidth(3 * d);
 
             arcPaint.setStyle(Paint.Style.STROKE);
             arcPaint.setStrokeCap(Paint.Cap.ROUND);
-            arcPaint.setColor(Color.parseColor("#F59E0B"));
+            arcPaint.setColor(themeAccentColor);
             arcPaint.setStrokeWidth(3.5f * d);
 
             gemFillPaint.setStyle(Paint.Style.FILL);
-            gemFillPaint.setColor(Color.parseColor("#3DFBBF24"));
+            gemFillPaint.setColor(withAlpha(themeGoldColor, 0x3D));
 
             gemPaint.setStyle(Paint.Style.STROKE);
             gemPaint.setStrokeCap(Paint.Cap.ROUND);
             gemPaint.setStrokeJoin(Paint.Join.ROUND);
             gemPaint.setStrokeWidth(1.7f * d);
-            gemPaint.setColor(Color.parseColor("#FBBF24"));
+            gemPaint.setColor(themeGoldColor);
 
             gemFacetPaint.setStyle(Paint.Style.STROKE);
             gemFacetPaint.setStrokeCap(Paint.Cap.ROUND);
             gemFacetPaint.setStrokeWidth(1.0f * d);
-            gemFacetPaint.setColor(Color.parseColor("#FEF08A"));
+            gemFacetPaint.setColor(themeAccentColor);
 
             checkPaint.setStyle(Paint.Style.STROKE);
             checkPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1884,7 +1974,7 @@ public class FloatingCapsuleService extends Service {
 
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
-            textPaint.setColor(Color.parseColor("#FAFAFA"));
+            textPaint.setColor(themeTextPrimaryColor);
             textPaint.setTextSize(10 * d);
         }
 
@@ -1945,33 +2035,37 @@ public class FloatingCapsuleService extends Service {
             float cy = h / 2f;
             float r = Math.min(w, h) / 2f - 10.5f * d;
 
-            // Continuous double ambient golden pulsing ripples around the floating gem orb
             for (int wave = 0; wave < 2; wave++) {
                 float phase = (ambientPhase + wave * 0.5f) % 1f;
                 float rippleR = r + phase * 9.5f * d;
                 int alpha = Math.max(0, Math.round((1f - phase) * 165f));
-                ambientRipplePaint.setColor(Color.argb(alpha, 0xFB, 0xBF, 0x24));
+                ambientRipplePaint.setColor(withAlpha(themeGoldColor, alpha));
                 canvas.drawCircle(cx, cy, rippleR, ambientRipplePaint);
             }
 
-            // Intensified ripple wave on press/tap
             if (tapBurstPhase >= 0f && tapBurstPhase < 1f) {
                 float burstR = r + tapBurstPhase * 10.2f * d;
                 int alpha = Math.max(0, Math.round((1f - tapBurstPhase) * 235f));
-                tapBurstPaint.setColor(Color.argb(alpha, 0xFE, 0xF0, 0x8A));
+                tapBurstPaint.setColor(withAlpha(themeAccentColor, alpha));
                 canvas.drawCircle(cx, cy, burstR, tapBurstPaint);
             }
 
-            // Translucent frosted glass core (#D914120F)
-            orbPaint.setShader(new LinearGradient(0, 0, w, h,
-                    Color.parseColor("#D914120F"), Color.parseColor("#D90B0A08"), Shader.TileMode.CLAMP));
+            orbPaint.setShader(new LinearGradient(
+                    0,
+                    0,
+                    w,
+                    h,
+                    withAlpha(themeSurfaceStrongColor, themeIsLight ? 0xEE : 0xD9),
+                    withAlpha(themeCanvasColor, themeIsLight ? 0xEB : 0xD9),
+                    Shader.TileMode.CLAMP
+            ));
             canvas.drawCircle(cx, cy, r - 2 * d, orbPaint);
             canvas.drawCircle(cx, cy, r - 2 * d, borderPaint);
 
             arcRect.set(cx - r, cy - r, cx + r, cy + r);
             canvas.drawCircle(cx, cy, r, trackPaint);
             float sweep = Math.min(360f, (360f * count) / total);
-            arcPaint.setColor(done ? Color.parseColor("#FDE047") : Color.parseColor("#F59E0B"));
+            arcPaint.setColor(done ? themeGoldColor : themeAccentColor);
             canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
 
             if (done) {
@@ -1981,7 +2075,6 @@ public class FloatingCapsuleService extends Service {
                 gemPath.lineTo(cx + 6.5f * d, cy - 4.5f * d);
                 canvas.drawPath(gemPath, checkPaint);
             } else {
-                // Cut Diamond Gem vector icon in #FBBF24 gold above progress counter
                 float gy = cy - 6.5f * d;
                 float halfW = 8.4f * d;
                 float crownW = halfW * 0.58f;
@@ -2048,15 +2141,26 @@ public class FloatingCapsuleService extends Service {
     }
 
     private void vibrate(int ms) {
+        if (!vibrationEnabled) return;
         Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (v != null) {
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, -1));
-            else v.vibrate(ms);
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                v.vibrate(ms);
+            }
         }
     }
 
     @Override
     public void onDestroy() {
+        if (themeReceiver != null) {
+            try {
+                unregisterReceiver(themeReceiver);
+            } catch (Exception ignored) {
+            }
+            themeReceiver = null;
+        }
         super.onDestroy();
         handler.removeCallbacksAndMessages(null);
         removeOverlayImmediate();

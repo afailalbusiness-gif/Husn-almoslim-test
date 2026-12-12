@@ -4,14 +4,18 @@ import android.Manifest;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
@@ -19,6 +23,14 @@ import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    public static final String PREFS_NAME = "hisn_floating_prefs";
+    public static final Object SYNC_LOCK = new Object();
+    public static final String ACTION_TASBIH_SYNC = "com.hisn.muslim.app.ACTION_TASBIH_SYNC";
+    public static final String ACTION_TASBIH_VISIBILITY = "com.hisn.muslim.app.ACTION_TASBIH_VISIBILITY";
+    public static final String ACTION_THEME_UPDATED = "com.hisn.muslim.app.ACTION_THEME_UPDATED";
+
+    private BroadcastReceiver overlaySyncReceiver;
+
     private boolean hasOverlayPermission() {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
     }
@@ -46,16 +58,59 @@ public class MainActivity extends BridgeActivity {
         return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
     }
 
-    private void dispatchPermissionsChangedEvent() {
+    private void dispatchJsEvent(String jsExpression) {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {
-                    getBridge().getWebView().evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('hisn-permissions-changed'));",
-                            null
-                    );
+                    getBridge().getWebView().evaluateJavascript(jsExpression, null);
                 }
             });
+        }
+    }
+
+    private void dispatchPermissionsChangedEvent() {
+        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-permissions-changed'));");
+    }
+
+    private void dispatchFloatingTasbihStateEvent(boolean visible) {
+        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-floating-tasbih-state', { detail: " + (visible ? "true" : "false") + " }));");
+    }
+
+    private void dispatchPendingTasbihEvent() {
+        int pendingCount;
+        int pendingSessions;
+        synchronized (SYNC_LOCK) {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            pendingCount = prefs.getInt("pending_sync_count", 0);
+            pendingSessions = prefs.getInt("pending_completed_sessions", 0);
+        }
+        if (pendingCount > 0 || pendingSessions > 0) {
+            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-tasbih', { detail: " + Math.max(0, pendingCount) + " }));");
+        }
+    }
+
+    private void registerOverlaySyncReceiver() {
+        if (overlaySyncReceiver != null) return;
+        overlaySyncReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                String action = intent.getAction();
+                if (ACTION_TASBIH_SYNC.equals(action)) {
+                    dispatchPendingTasbihEvent();
+                } else if (ACTION_TASBIH_VISIBILITY.equals(action)) {
+                    boolean visible = intent.getBooleanExtra("visible", false);
+                    dispatchFloatingTasbihStateEvent(visible);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_TASBIH_SYNC);
+        filter.addAction(ACTION_TASBIH_VISIBILITY);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(overlaySyncReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(overlaySyncReceiver, filter);
         }
     }
 
@@ -66,6 +121,8 @@ public class MainActivity extends BridgeActivity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
+
+        registerOverlaySyncReceiver();
 
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
@@ -121,11 +178,16 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void launchTasbih() {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
-                    Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show();
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات",
+                            Toast.LENGTH_LONG
+                    ).show());
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
                 Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
+                i.setAction("TOGGLE");
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                 else startService(i);
             }
@@ -137,38 +199,108 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void setPopupConfig(String template, String animation, String lang) {
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 SharedPreferences.Editor editor = prefs.edit()
                         .putString("popup_template", template != null ? template : "dynamic-island")
                         .putString("popup_animation", animation != null ? animation : "slide-top");
                 if (lang != null && !lang.trim().isEmpty()) {
                     editor.putString("popup_lang", lang.trim());
                 }
-                editor.apply();
+                editor.commit();
+                Intent refreshIntent = new Intent(ACTION_THEME_UPDATED);
+                refreshIntent.setPackage(getPackageName());
+                sendBroadcast(refreshIntent);
+            }
+
+            @JavascriptInterface
+            public void setVibrationEnabled(boolean enabled) {
+                synchronized (SYNC_LOCK) {
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    prefs.edit().putBoolean("vibration_enabled", enabled).commit();
+                }
+                if (enabled) {
+                    Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                    if (v != null) {
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
+                        } else {
+                            v.vibrate(40);
+                        }
+                    }
+                }
+            }
+
+            @JavascriptInterface
+            public void setThemeConfig(String jsonConfig) {
+                if (jsonConfig == null || jsonConfig.trim().isEmpty()) return;
+                try {
+                    JSONObject obj = new JSONObject(jsonConfig);
+                    boolean isLight = obj.optBoolean("isLight", false);
+                    String canvasHex = obj.optString("canvasHex", "#0B0F13");
+                    String surfaceHex = obj.optString("surfaceHex", "#121821");
+                    String surfaceStrongHex = obj.optString("surfaceStrongHex", "#141B24");
+                    String textPrimaryHex = obj.optString("textPrimaryHex", "#FAFAFA");
+                    String textSecondaryHex = obj.optString("textSecondaryHex", "#D4D4D8");
+                    String accentHex = obj.optString("accentHex", "#F59E0B");
+                    String goldHex = obj.optString("goldHex", "#FBBF24");
+                    String accentContrastHex = obj.optString("accentContrastHex", "#141008");
+
+                    synchronized (SYNC_LOCK) {
+                        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                        prefs.edit()
+                                .putBoolean("theme_is_light", isLight)
+                                .putString("theme_canvas", canvasHex)
+                                .putString("theme_surface", surfaceHex)
+                                .putString("theme_surface_strong", surfaceStrongHex)
+                                .putString("theme_text_primary", textPrimaryHex)
+                                .putString("theme_text_secondary", textSecondaryHex)
+                                .putString("theme_accent", accentHex)
+                                .putString("theme_gold", goldHex)
+                                .putString("theme_accent_contrast", accentContrastHex)
+                                .commit();
+                    }
+
+                    Intent themeIntent = new Intent(ACTION_THEME_UPDATED);
+                    themeIntent.setPackage(getPackageName());
+                    sendBroadcast(themeIntent);
+                } catch (Exception ignored) {
+                }
             }
 
             @JavascriptInterface
             public int consumePendingTasbih() {
-                synchronized (MainActivity.this) {
-                    SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                synchronized (SYNC_LOCK) {
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                     int pending = prefs.getInt("pending_sync_count", 0);
                     if (pending > 0) {
                         prefs.edit().putInt("pending_sync_count", 0).commit();
                     }
-                    return pending;
+                    return Math.max(0, pending);
+                }
+            }
+
+            @JavascriptInterface
+            public int consumePendingCompletedSessions() {
+                synchronized (SYNC_LOCK) {
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    int sessions = prefs.getInt("pending_completed_sessions", 0);
+                    if (sessions > 0) {
+                        prefs.edit().putInt("pending_completed_sessions", 0).commit();
+                    }
+                    return Math.max(0, sessions);
                 }
             }
 
             @JavascriptInterface
             public void showCapsule(String title) {
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
                 showStyledPopup("dynamic-island", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10, lang);
             }
 
             @JavascriptInterface
             public void showStyledPopup(String template, String title, String body, int target) {
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
                 showStyledPopup(template, title, body, target, lang);
             }
@@ -176,11 +308,15 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void showStyledPopup(String template, String title, String body, int target, String lang) {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
-                    Toast.makeText(MainActivity.this, "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات", Toast.LENGTH_LONG).show();
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات",
+                            Toast.LENGTH_LONG
+                    ).show());
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                     return;
                 }
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String anim = prefs.getString("popup_animation", "slide-top");
                 String resolvedLang = (lang != null && !lang.trim().isEmpty())
                         ? lang.trim()
@@ -228,14 +364,14 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void scheduleExactCapsule(int id, long triggerAtMillis, String title) {
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
                 scheduleExactPopup(id, triggerAtMillis, "dynamic-island", title, "", 0, lang);
             }
 
             @JavascriptInterface
             public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target) {
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
                 scheduleExactPopup(id, triggerAtMillis, template, title, body, target, lang);
             }
@@ -244,7 +380,7 @@ public class MainActivity extends BridgeActivity {
             public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target, String lang) {
                 AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                 if (am == null) return;
-                SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String anim = prefs.getString("popup_animation", "slide-top");
                 String resolvedLang = (lang != null && !lang.trim().isEmpty())
                         ? lang.trim()
@@ -283,11 +419,20 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         dispatchPermissionsChangedEvent();
-        SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
-        int pending = prefs.getInt("pending_sync_count", 0);
-        if (pending > 0 && getBridge() != null && getBridge().getWebView() != null) {
-            String js = "window.dispatchEvent(new CustomEvent('hisn-native-tasbih', { detail: " + pending + " }));";
-            getBridge().getWebView().evaluateJavascript(js, null);
+        dispatchPendingTasbihEvent();
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        dispatchFloatingTasbihStateEvent(prefs.getBoolean("floating_tasbih_visible", false));
+    }
+
+    @Override
+    public void onDestroy() {
+        if (overlaySyncReceiver != null) {
+            try {
+                unregisterReceiver(overlaySyncReceiver);
+            } catch (Exception ignored) {
+            }
+            overlaySyncReceiver = null;
         }
+        super.onDestroy();
     }
 }

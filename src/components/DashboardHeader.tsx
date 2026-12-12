@@ -24,6 +24,10 @@ import {
   getSolarCycleState,
   type GoldenWindowType,
 } from '../utils/solarTime';
+import {
+  prefetchPrayerTimesForLocation,
+  subscribePrayerTimes,
+} from '../services/prayerTimes';
 import { getLocationDisplayName } from '../utils/locationStorage';
 import { getGoldenWindowCopy, getSunnahChecklistMeta } from '../data/goldenWindows';
 import {
@@ -200,12 +204,33 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onStartupSweepComplete,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
+  const [, setPrayerSyncTick] = useState(0);
   const [manualPeriod, setManualPeriod] = useState<'morning' | 'evening' | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribePrayerTimes(() => {
+      setPrayerSyncTick((v) => v + 1);
+    });
+    void prefetchPrayerTimesForLocation({
+      lat: location.lat,
+      lng: location.lng,
+      tz: location.tz,
+      countryCode: location.countryCode,
+      calculationMethod: location.calculationMethod,
+    });
+    return unsub;
+  }, [
+    location.lat,
+    location.lng,
+    location.tz,
+    location.countryCode,
+    location.calculationMethod,
+  ]);
 
   const [sweepPhase, setSweepPhase] = useState<'idle' | 'sweeping' | 'done'>(() =>
     skipStartupSweep ? 'done' : 'idle'
@@ -243,6 +268,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     lng: location.lng,
     tz: location.tz,
     countryCode: location.countryCode,
+    calculationMethod: location.calculationMethod,
   };
   const solar = getSolarCycleState(now, solarCoords);
   const prayerState = getPrayerCountdownState(now, solarCoords);
@@ -693,11 +719,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          {/* Row 1: Daylight Title + Active Country Pill (Start) | Rawatib Counter Chip (End) */}
-          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          {/* Row 1: Daylight Title + Active Country Sub-line (Start) | Rawatib Counter Chip (End) */}
+          <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
               <span
-                className="w-6 h-6 rounded-lg flex items-center justify-center border shrink-0"
+                className="w-7 h-7 rounded-lg flex items-center justify-center border shrink-0 mt-0.5"
                 style={{
                   backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
                   borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
@@ -706,12 +732,31 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               >
                 {solar.isDaylight ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               </span>
-              <h2
-                className="text-xs sm:text-sm font-semibold leading-tight whitespace-nowrap shrink-0"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
-              </h2>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h2
+                  className="text-xs sm:text-sm font-semibold whitespace-normal break-words leading-snug"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenLocationPicker) {
+                      onOpenLocationPicker();
+                    } else if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new CustomEvent('hisn-open-country-picker'));
+                    }
+                  }}
+                  className="touch-pan-y select-none inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer text-start transition-opacity hover:opacity-100 opacity-90"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                  <span className="whitespace-normal break-words leading-snug">
+                    {locationLabel}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <button
@@ -743,26 +788,18 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             </button>
           </div>
 
-          {/* Clear Next-Prayer Iqamah Countdown Strip */}
+          {/* Clear Next-Prayer Adhan Entry Countdown Strip */}
           <div
             className="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm"
             style={{
-              backgroundColor: prayerState.isBetweenAdhanAndIqamah
-                ? 'rgba(var(--accent-gold-rgb), 0.12)'
-                : 'var(--bg-canvas)',
-              borderColor: prayerState.isBetweenAdhanAndIqamah
-                ? 'rgba(var(--accent-gold-rgb), 0.42)'
-                : 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-subtle)',
             }}
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <Clock
                 className="w-3.5 h-3.5 shrink-0"
-                style={{
-                  color: prayerState.isBetweenAdhanAndIqamah
-                    ? 'var(--accent-gold)'
-                    : 'var(--accent)',
-                }}
+                style={{ color: 'var(--accent)' }}
               />
               <span
                 className="font-semibold text-xs sm:text-sm leading-snug break-words min-w-0"
@@ -777,11 +814,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" dir="ltr">
               <span
                 className="font-bold tabular-nums text-xs sm:text-sm tracking-tight"
-                style={{
-                  color: prayerState.isBetweenAdhanAndIqamah
-                    ? 'var(--accent-gold)'
-                    : 'var(--text-primary)',
-                }}
+                style={{ color: 'var(--text-primary)' }}
               >
                 {prayerState.countdownText}
               </span>
@@ -793,94 +826,102 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   color: 'var(--text-secondary)',
                 }}
               >
-                {prayerState.nextIqamahFormatted}
+                {prayerState.nextAdhanFormatted}
               </span>
             </div>
           </div>
 
-          {/* Row 2: Full-Width Current Sunnah / Golden Window Capsule + Solar Track Directly Below */}
+          {/* Row 2: Full-Width Current Sunnah / Golden Window Capsule (hides smoothly on check) + Solar Track Directly Below */}
           <div className="space-y-2.5">
-            <div
-              className="w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl border transition-all"
-              style={{
-                backgroundColor: isCurrentWindowChecked
-                  ? 'rgba(var(--accent-rgb), 0.16)'
-                  : isGoldEmphasis
-                    ? 'rgba(var(--accent-gold-rgb), 0.16)'
-                    : 'var(--bg-surface)',
-                borderColor: isCurrentWindowChecked
-                  ? 'var(--accent)'
-                  : isGoldEmphasis
-                    ? 'rgba(var(--accent-gold-rgb), 0.5)'
-                    : 'var(--border-luminous)',
-                boxShadow: isGoldEmphasis
-                  ? '0 0 16px -4px rgba(var(--accent-gold-rgb), 0.42)'
-                  : '0 0 14px -4px rgba(var(--accent-rgb), 0.25)',
-              }}
-            >
-              {/* Clickable Info Side -> Opens Golden Window Supplications Modal */}
-              <button
-                type="button"
-                onClick={() => setIsGoldenModalOpen(true)}
-                className="touch-pan-y select-none flex items-center gap-2 min-w-0 flex-1 text-start text-xs font-semibold cursor-pointer leading-snug"
-                style={{
-                  color: isGoldEmphasis
-                    ? 'var(--accent-gold)'
-                    : isCurrentWindowChecked
-                      ? 'var(--accent)'
-                      : 'var(--text-primary)',
-                }}
-              >
-                <span
-                  className="inline-flex items-center justify-center shrink-0"
+            <AnimatePresence initial={false}>
+              {!isCurrentWindowChecked && (
+                <motion.div
+                  key={`sunnah-capsule-${golden.type}-${golden.dhuhrStage || 'main'}`}
+                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{
+                    opacity: 0,
+                    height: 0,
+                    paddingTop: 0,
+                    paddingBottom: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                    borderWidth: 0,
+                    overflow: 'hidden',
+                    scale: 0.95,
+                  }}
+                  transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl border transition-colors"
                   style={{
-                    color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--accent)',
+                    backgroundColor: isGoldEmphasis
+                      ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                      : 'var(--bg-surface)',
+                    borderColor: isGoldEmphasis
+                      ? 'rgba(var(--accent-gold-rgb), 0.5)'
+                      : 'var(--border-luminous)',
+                    boxShadow: isGoldEmphasis
+                      ? '0 0 16px -4px rgba(var(--accent-gold-rgb), 0.42)'
+                      : '0 0 14px -4px rgba(var(--accent-rgb), 0.25)',
                   }}
                 >
-                  <WindowSvgIcon type={golden.type} isFriday={golden.isFriday} />
-                </span>
-                <span className="inline-flex items-center gap-1.5 flex-wrap">{renderPillContent()}</span>
-              </button>
+                  {/* Clickable Info Side -> Opens Golden Window Supplications Modal */}
+                  <button
+                    type="button"
+                    onClick={() => setIsGoldenModalOpen(true)}
+                    className="touch-pan-y select-none flex items-center gap-2 min-w-0 flex-1 text-start text-xs font-semibold cursor-pointer leading-snug"
+                    style={{
+                      color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--text-primary)',
+                    }}
+                  >
+                    <span
+                      className="inline-flex items-center justify-center shrink-0"
+                      style={{
+                        color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--accent)',
+                      }}
+                    >
+                      <WindowSvgIcon type={golden.type} isFriday={golden.isFriday} />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 flex-wrap whitespace-normal break-words leading-snug">
+                      {renderPillContent()}
+                    </span>
+                  </button>
 
-              {/* Quick Sunnah Completion Checkbox on the opposite end */}
-              <motion.button
-                key={checkPulseKey}
-                type="button"
-                onClick={handleQuickWindowToggle}
-                initial={checkPulseKey > 0 ? { scale: 0.85, rotate: -10 } : false}
-                animate={
-                  checkPulseKey > 0
-                    ? { scale: [1, 1.24, 0.94, 1], rotate: [0, -7, 6, 0] }
-                    : { scale: 1, rotate: 0 }
-                }
-                transition={{ duration: 0.32, ease: 'easeOut' }}
-                className="touch-pan-y select-none w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: isCurrentWindowChecked
-                    ? isGoldEmphasis
-                      ? 'var(--accent-gold)'
-                      : 'var(--accent)'
-                    : 'var(--bg-canvas)',
-                  borderColor: isCurrentWindowChecked
-                    ? 'transparent'
-                    : 'var(--border-luminous)',
-                  color: isCurrentWindowChecked ? 'var(--accent-contrast)' : 'var(--text-muted)',
-                }}
-                aria-pressed={isCurrentWindowChecked}
-                aria-label={goldenCopy.modalTitle}
-              >
-                {isCurrentWindowChecked && <Check className="w-3 h-3 stroke-[3]" />}
-              </motion.button>
-            </div>
+                  {/* Quick Sunnah Completion Checkbox on the opposite end */}
+                  <motion.button
+                    key={checkPulseKey}
+                    type="button"
+                    onClick={handleQuickWindowToggle}
+                    initial={checkPulseKey > 0 ? { scale: 0.85, rotate: -10 } : false}
+                    animate={
+                      checkPulseKey > 0
+                        ? { scale: [1, 1.24, 0.94, 1], rotate: [0, -7, 6, 0] }
+                        : { scale: 1, rotate: 0 }
+                    }
+                    transition={{ duration: 0.28, ease: 'easeOut' }}
+                    className="touch-pan-y select-none w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors hover:border-[var(--accent)]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-luminous)',
+                      color: 'var(--text-muted)',
+                    }}
+                    aria-pressed={false}
+                    aria-label={goldenCopy.modalTitle}
+                  >
+                    <Check className="w-3 h-3 opacity-35" />
+                  </motion.button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            {/* Illuminated Horizontal Progress Track (Always Originates at Sunrise -> Progresses to Sunset) */}
-            <div className="space-y-1.5" dir={isRtl ? 'rtl' : 'ltr'}>
-              <div className="relative pt-0.5 pb-0.5">
+            {/* Illuminated Horizontal Progress Track (Always Originates at Sunrise Edge -> Dark Remaining Side Toward Sunset) */}
+            <div className="space-y-2" dir={isRtl ? 'rtl' : 'ltr'}>
+              <div className="relative py-2">
                 <div
-                  className="relative h-2 w-full rounded-full overflow-visible border"
+                  className="relative h-2.5 w-full rounded-full overflow-visible border"
                   style={{
-                    backgroundColor: 'var(--bg-canvas)',
+                    backgroundColor: 'rgba(15, 23, 42, 0.42)',
                     borderColor: 'var(--border-subtle)',
+                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.45)',
                   }}
                 >
                   {/* Glowing lit portion starting strictly at Sunrise edge */}
@@ -891,46 +932,57 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       width: `${displaySolarPercent}%`,
                       transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
                       background: solar.isDaylight
-                        ? `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.35), var(--accent-gold))`
-                        : `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.3), var(--accent))`,
+                        ? `linear-gradient(${isRtl ? '270deg' : '90deg'}, var(--accent), var(--accent-gold))`
+                        : `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.55), var(--accent))`,
                       boxShadow: solar.isDaylight
-                        ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.5 + sweepGlow * 0.38).toFixed(2)})`
-                        : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.5 + sweepGlow * 0.38).toFixed(2)})`,
+                        ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.58 + sweepGlow * 0.35).toFixed(2)})`
+                        : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.52 + sweepGlow * 0.35).toFixed(2)})`,
                     }}
                   />
 
-                  {/* Moving illuminated orb anchored cleanly along Sunrise -> Sunset path */}
+                  {/* Moving glowing Sun (daylight) / Moon (night) indicator orb */}
                   <div
-                    className="absolute top-1/2 w-4.5 h-4.5 rounded-full flex items-center justify-center"
+                    className="absolute top-1/2 w-7 h-7 rounded-full flex items-center justify-center border-[1.5px] z-10"
                     style={{
                       ...(isRtl
                         ? {
                             right: `${displaySolarPercent}%`,
                             left: 'auto',
-                            transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
+                            transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
                           }
                         : {
                             left: `${displaySolarPercent}%`,
                             right: 'auto',
-                            transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.16).toFixed(3)})`,
+                            transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
                           }),
                       transition:
                         sweepPhase !== 'done'
                           ? 'none'
                           : `${isRtl ? 'right' : 'left'} 700ms ease, transform 300ms ease`,
-                      backgroundColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
-                      color: 'var(--accent-contrast)',
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
+                      color: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
                       boxShadow: solar.isDaylight
-                        ? `0 0 ${Math.round(14 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.6 + sweepGlow * 0.35).toFixed(2)})`
-                        : `0 0 ${Math.round(14 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.6 + sweepGlow * 0.35).toFixed(2)})`,
+                        ? `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.62 + sweepGlow * 0.32).toFixed(2)})`
+                        : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
                     }}
+                    aria-label={solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
                   >
-                    <ShapeRippleIcon
-                      kind={solar.isDaylight ? 'sun' : 'moon'}
-                      active
-                      className="w-2.5 h-2.5"
-                      strokeWidth={2.4}
-                    />
+                    {solar.isDaylight ? (
+                      <Sun
+                        className="w-4 h-4"
+                        fill="currentColor"
+                        fillOpacity={0.28}
+                        strokeWidth={2.2}
+                      />
+                    ) : (
+                      <Moon
+                        className="w-4 h-4"
+                        fill="currentColor"
+                        fillOpacity={0.32}
+                        strokeWidth={2.1}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -1019,7 +1071,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         <WindowSvgIcon type={golden.type} isFriday={golden.isFriday} />
                       </span>
                       <h3
-                        className="text-sm sm:text-base font-bold leading-relaxed truncate"
+                        className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         {goldenCopy.modalTitle}
@@ -1178,7 +1230,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       </span>
                       <div className="min-w-0">
                         <h3
-                          className="text-sm sm:text-base font-bold leading-relaxed truncate"
+                          className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug"
                           style={{ color: 'var(--text-primary)' }}
                         >
                           {rawatibModalTitle}
@@ -1268,7 +1320,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                                 <Check className="w-3.5 h-3.5 stroke-[3]" />
                               </span>
                               <span
-                                className="text-xs sm:text-sm font-bold leading-relaxed truncate"
+                                className="text-xs sm:text-sm font-bold whitespace-normal break-words leading-snug"
                                 style={{ color: checked ? 'var(--accent)' : 'var(--text-primary)' }}
                               >
                                 {item.label}

@@ -30,7 +30,12 @@ import type { DailyTasbihLog } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { LetterAvatar, getAvatarBgColor } from './LetterAvatar';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { getLocalDateKey } from '../utils/sunnahStorage';
+import {
+  CHALLENGE_SYNC_BATCH_THRESHOLD,
+  clearChallengeProfileCache,
+  computeChallengeStats,
+  saveChallengeProfileCache,
+} from '../services/challengeSync';
 import { useBackCloseHandler } from '../utils/backNavigation';
 
 interface ChallengeProfileDoc {
@@ -65,7 +70,7 @@ const SHARED_APP_URL =
 const ENV_PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
 const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
 
-const SYNC_BATCH_THRESHOLD = 30;
+const SYNC_BATCH_THRESHOLD = CHALLENGE_SYNC_BATCH_THRESHOLD;
 const LEADERBOARD_LIMIT = 50;
 
 const AVATAR_GRADIENTS = [
@@ -195,65 +200,10 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
   }, []);
 
   // Compute authentic scores and streak from real local tasbih logs
-  const userStats = useMemo(() => {
-    const now = new Date();
-    const todayKey = todayLog.dateKey || getLocalDateKey(now);
-
-    const getDayCount = (offsetDays: number) => {
-      const target = new Date(now);
-      target.setDate(target.getDate() - offsetDays);
-      const key = getLocalDateKey(target);
-      if (key === todayKey) {
-        return Math.max(allLogs[key] || 0, todayLog.totalCount);
-      }
-      return allLogs[key] || 0;
-    };
-
-    const dailyScore = getDayCount(0);
-
-    let weeklyScore = 0;
-    for (let i = 0; i < 7; i++) {
-      weeklyScore += getDayCount(i);
-    }
-
-    let monthlyScore = 0;
-    for (let i = 0; i < 30; i++) {
-      monthlyScore += getDayCount(i);
-    }
-
-    let totalScore = 0;
-    let todayCounted = false;
-    for (const [dateKey, count] of Object.entries(allLogs)) {
-      if (dateKey === todayKey) {
-        totalScore += Math.max(count, todayLog.totalCount);
-        todayCounted = true;
-      } else {
-        totalScore += count;
-      }
-    }
-    if (!todayCounted) {
-      totalScore += todayLog.totalCount;
-    }
-
-    let streak = 0;
-    for (let i = 0; i < 365; i++) {
-      const cnt = getDayCount(i);
-      if (cnt > 0) {
-        streak++;
-      } else if (i > 0) {
-        break;
-      }
-    }
-
-    return {
-      dailyScore,
-      weeklyScore,
-      monthlyScore,
-      totalScore,
-      streak,
-      lastActiveDate: todayKey,
-    };
-  }, [allLogs, todayLog.dateKey, todayLog.totalCount]);
+  const userStats = useMemo(
+    () => computeChallengeStats(allLogs, todayLog),
+    [allLogs, todayLog]
+  );
 
   // Keep latest state in a ref so unmount / pagehide flush always uses fresh data without extra effects
   const latestSyncContextRef = useRef({
@@ -305,6 +255,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       });
       lastSyncedTotalRef.current = ctx.userStats.totalScore;
       lastSyncedDateRef.current = ctx.userStats.lastActiveDate;
+      saveChallengeProfileCache({
+        uid,
+        displayName: cleanName,
+        avatarColor: ctx.selectedGradient,
+        lastSyncedTotal: ctx.userStats.totalScore,
+        lastSyncedDate: ctx.userStats.lastActiveDate,
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
     } finally {
@@ -322,6 +279,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
         setParticipants([]);
         lastSyncedTotalRef.current = null;
         lastSyncedDateRef.current = '';
+        clearChallengeProfileCache();
       }
     });
     return unsubscribe;
@@ -353,6 +311,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
           setProfileDocExists(true);
           lastSyncedTotalRef.current = data.totalScore ?? 0;
           lastSyncedDateRef.current = data.lastActiveDate ?? '';
+          saveChallengeProfileCache({
+            uid,
+            displayName: resolvedName,
+            avatarColor: resolvedColor,
+            lastSyncedTotal: data.totalScore ?? 0,
+            lastSyncedDate: data.lastActiveDate ?? '',
+          });
 
           // Push immediately if >= 30 tasbihat accumulated OR if Android background tasbihat just synced
           let hasNativePendingSync = false;
@@ -396,6 +361,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
           setProfileDocExists(true);
           lastSyncedTotalRef.current = currentStats.totalScore;
           lastSyncedDateRef.current = currentStats.lastActiveDate;
+          saveChallengeProfileCache({
+            uid,
+            displayName: defaultName,
+            avatarColor: defaultColor,
+            lastSyncedTotal: currentStats.totalScore,
+            lastSyncedDate: currentStats.lastActiveDate,
+          });
         }
       } catch (err) {
         if (!cancelled) {
@@ -551,6 +523,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       });
       lastSyncedTotalRef.current = userStats.totalScore;
       lastSyncedDateRef.current = userStats.lastActiveDate;
+      saveChallengeProfileCache({
+        uid,
+        displayName: trimmed,
+        avatarColor: selectedGradient,
+        lastSyncedTotal: userStats.totalScore,
+        lastSyncedDate: userStats.lastActiveDate,
+      });
       setProfileSavedToast(true);
       window.setTimeout(() => setProfileSavedToast(false), 1800);
     } catch (err) {
@@ -739,7 +718,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                 }}
               >
                 {copiedNotice ? <Check className="w-4 h-4 shrink-0" /> : <Users className="w-4 h-4 shrink-0" />}
-                <span className="truncate">{copiedNotice ? t.challengeInviteCopied : t.challengeInviteBtn}</span>
+                <span className="whitespace-normal break-words leading-snug">{copiedNotice ? t.challengeInviteCopied : t.challengeInviteBtn}</span>
               </button>
 
               <button
@@ -864,7 +843,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                 <span>{inviteUrlSavedNotice ? t.challengeInviteUrlSaved : t.challengeInviteSaveBtn}</span>
               </button>
             </div>
-            <div className="text-[11px] truncate opacity-80" dir="ltr" style={{ color: 'var(--text-secondary)' }}>
+            <div className="text-[11px] break-all leading-snug opacity-80" dir="ltr" style={{ color: 'var(--text-secondary)' }}>
               {buildSafeChallengeUrl(inviteUrlDraft)}
             </div>
           </form>
@@ -1059,7 +1038,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                     size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg"
                   />
                   <div className="min-w-0 w-full space-y-0.5">
-                    <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                    <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                       {leaderboard[1].displayName}
                     </div>
                     <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">
@@ -1083,7 +1062,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                     size="w-12 h-12 sm:w-14 sm:h-14 text-lg sm:text-xl"
                   />
                   <div className="min-w-0 w-full space-y-0.5">
-                    <div className="text-xs sm:text-sm font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                    <div className="text-xs sm:text-sm font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                       {leaderboard[0].displayName}
                     </div>
                     <div className="text-xs tabular-nums font-bold" style={{ color: 'var(--accent-gold)' }} dir="ltr">
@@ -1105,7 +1084,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                     size="w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg"
                   />
                   <div className="min-w-0 w-full space-y-0.5">
-                    <div className="text-xs font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                    <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                       {leaderboard[2].displayName}
                     </div>
                     <div className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--accent)' }} dir="ltr">

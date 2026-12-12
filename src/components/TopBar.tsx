@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Award,
@@ -39,6 +39,7 @@ interface TopBarProps {
   onToggleFloatingTasbih: () => void;
   location?: LocationSelection;
   onSelectLocation?: (loc: LocationSelection) => void;
+  introReady?: boolean;
 }
 
 const isAndroidNative =
@@ -69,6 +70,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleFloatingTasbih,
   location,
   onSelectLocation,
+  introReady = true,
 }) => {
   const [isStatsChallengeMenuOpen, setIsStatsChallengeMenuOpen] = useState(false);
   const [isLangCountryModalOpen, setIsLangCountryModalOpen] = useState(false);
@@ -76,8 +78,43 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [countryQuery, setCountryQuery] = useState('');
   const [isDetecting, setIsDetecting] = useState(false);
   const [countryError, setCountryError] = useState<string | null>(null);
+  const [showTasbihIntroRipple, setShowTasbihIntroRipple] = useState(false);
+  const hasStartedTasbihIntroRef = useRef(false);
+
+  useEffect(() => {
+    if (!introReady) return;
+    if (floatingTasbihEnabled) {
+      hasStartedTasbihIntroRef.current = true;
+      setShowTasbihIntroRipple(false);
+      return;
+    }
+    if (hasStartedTasbihIntroRef.current) return;
+    hasStartedTasbihIntroRef.current = true;
+    setShowTasbihIntroRipple(true);
+    const timer = window.setTimeout(() => {
+      setShowTasbihIntroRipple(false);
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [introReady, floatingTasbihEnabled]);
+
+  const tasbihRippleActive = showTasbihIntroRipple && !floatingTasbihEnabled;
 
   const isRtl = isRtlLanguage(language);
+  const currentLocationLabel = getLocationDisplayName(
+    location,
+    language,
+    t.locationAutoDetectedLabel
+  );
+
+  useEffect(() => {
+    const openCountryTab = () => {
+      setModalTab('country');
+      setIsLangCountryModalOpen(true);
+    };
+    window.addEventListener('hisn-open-country-picker', openCountryTab);
+    return () => window.removeEventListener('hisn-open-country-picker', openCountryTab);
+  }, []);
+
   useBodyScrollLock(isStatsChallengeMenuOpen || isLangCountryModalOpen);
   useBackCloseHandler(isLangCountryModalOpen, () => setIsLangCountryModalOpen(false));
   useBackCloseHandler(isStatsChallengeMenuOpen, () => setIsStatsChallengeMenuOpen(false));
@@ -107,6 +144,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       lat: country.lat,
       lng: country.lng,
       tz: country.tz,
+      calculationMethod: country.calculationMethod,
     });
     setCountryError(null);
     setIsLangCountryModalOpen(false);
@@ -116,15 +154,13 @@ export const TopBar: React.FC<TopBarProps> = ({
     setIsDetecting(true);
     setCountryError(null);
     try {
-      const detected = await detectAutoLocation();
-      if (detected) {
-        onSelectLocation?.(detected);
-        setIsLangCountryModalOpen(false);
-      } else {
-        setCountryError(t.locationErrorMsg);
-      }
+      const detected = await detectAutoLocation((instantLoc) => {
+        onSelectLocation?.(instantLoc);
+      });
+      onSelectLocation?.(detected);
+      setIsLangCountryModalOpen(false);
     } catch {
-      setCountryError(t.locationErrorMsg);
+      setIsLangCountryModalOpen(false);
     } finally {
       setIsDetecting(false);
     }
@@ -250,48 +286,72 @@ export const TopBar: React.FC<TopBarProps> = ({
                 borderColor: isLangCountryModalOpen ? 'var(--accent)' : 'var(--border-luminous)',
                 color: isLangCountryModalOpen ? 'var(--accent)' : 'var(--text-primary)',
               }}
-              aria-label={`${t.languageLabel} & ${t.locationModalTitle}`}
-              title={`${t.languageLabel} & ${t.locationModalTitle}`}
+              aria-label={t.langCountryModalTitle}
+              title={t.langCountryModalTitle}
             >
               <Globe className="w-[18px] h-[18px] shrink-0" style={{ color: 'var(--accent)' }} />
             </button>
 
-            {/* Upgraded Live Interactive Tasbih Toggle Button */}
+            {/* Upgraded Live Interactive Tasbih Toggle Button (Ripples for 10s on entry, stops immediately on tap or after 10s) */}
             <button
               type="button"
               onClick={() => {
+                setShowTasbihIntroRipple(false);
                 if (isAndroidNative) {
                   (window as any).HisnNative?.launchTasbih?.();
                   return;
                 }
                 onToggleFloatingTasbih();
               }}
-              aria-pressed={!isAndroidNative && floatingTasbihEnabled}
-              className="group relative min-w-[50px] min-h-[44px] px-2 py-1 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 cursor-pointer border"
+              aria-pressed={floatingTasbihEnabled}
+              className="group relative min-w-[50px] min-h-[44px] px-2 py-1 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 cursor-pointer border overflow-visible"
               style={{
-                backgroundColor:
-                  (!isAndroidNative && floatingTasbihEnabled)
-                    ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                backgroundColor: floatingTasbihEnabled
+                  ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                  : tasbihRippleActive
+                    ? 'rgba(var(--accent-rgb), 0.10)'
                     : 'var(--bg-surface)',
-                borderColor:
-                  (!isAndroidNative && floatingTasbihEnabled) ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                color:
-                  (!isAndroidNative && floatingTasbihEnabled) ? 'var(--accent-gold)' : 'var(--text-primary)',
-                boxShadow:
-                  (!isAndroidNative && floatingTasbihEnabled)
-                    ? '0 0 16px rgba(var(--accent-gold-rgb), 0.4)'
+                borderColor: floatingTasbihEnabled
+                  ? 'var(--accent-gold)'
+                  : tasbihRippleActive
+                    ? 'rgba(var(--accent-rgb), 0.45)'
+                    : 'var(--border-luminous)',
+                color: floatingTasbihEnabled ? 'var(--accent-gold)' : 'var(--text-primary)',
+                boxShadow: floatingTasbihEnabled
+                  ? '0 0 14px rgba(var(--accent-gold-rgb), 0.28), inset 0 0 8px rgba(var(--accent-rgb), 0.10)'
+                  : tasbihRippleActive
+                    ? '0 0 14px rgba(var(--accent-rgb), 0.24)'
                     : 'none',
               }}
               aria-label={t.floatingTasbihTitle}
               title={t.floatingTasbihTitle}
             >
-              <div className="relative flex items-center justify-center">
-                {(!isAndroidNative && floatingTasbihEnabled) && (
+              {tasbihRippleActive && (
+                <>
                   <span
-                    className="absolute -inset-1 rounded-full animate-ping opacity-30 pointer-events-none"
-                    style={{ backgroundColor: 'var(--accent-gold)' }}
+                    className="shape-ripple rounded-xl"
+                    style={{
+                      border: '1.5px solid rgba(var(--accent-rgb), 0.72)',
+                      boxShadow: '0 0 10px rgba(var(--accent-rgb), 0.45)',
+                    }}
                     aria-hidden="true"
                   />
+                  <span
+                    className="shape-ripple-delayed rounded-xl"
+                    style={{
+                      border: '1.5px solid rgba(var(--accent-gold-rgb), 0.55)',
+                      boxShadow: '0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
+                    }}
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+              <div className={`relative flex items-center justify-center ${tasbihRippleActive ? 'breathing-active' : ''}`}>
+                {tasbihRippleActive && (
+                  <>
+                    <span className="ripple-ring" aria-hidden="true" />
+                    <span className="ripple-ring-delayed" aria-hidden="true" />
+                  </>
                 )}
                 <svg viewBox="0 0 32 32" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
                   <circle cx="16" cy="14" r="8.5" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.3 2.3" />
@@ -393,7 +453,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 }}
               >
                 <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span
                       className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
                       style={{
@@ -404,8 +464,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                     >
                       <Globe className="w-4 h-4" />
                     </span>
-                    <h2 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
-                      {t.languageLabel} & {t.locationModalTitle}
+                    <h2
+                      className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {t.langCountryModalTitle}
                     </h2>
                   </div>
                   <button
@@ -421,6 +484,35 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+
+                {/* Current Selected Country Pill */}
+                <button
+                  type="button"
+                  onClick={() => setModalTab('country')}
+                  className="touch-pan-y select-none w-full px-3.5 py-2 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-start cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  <span
+                    className="text-[11px] font-medium whitespace-normal break-words leading-snug"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t.currentCountryForTimesLabel}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold whitespace-normal break-words leading-snug"
+                    style={{
+                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                      borderColor: 'rgba(var(--accent-gold-rgb), 0.36)',
+                      color: 'var(--accent-gold)',
+                    }}
+                  >
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>{currentLocationLabel}</span>
+                  </span>
+                </button>
 
                 {/* 2 Interactive Tabs */}
                 <div
@@ -439,7 +531,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setModalTab(tab.id)}
-                        className="touch-pan-y select-none relative py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
+                        className="touch-pan-y select-none relative py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center whitespace-normal break-words leading-snug"
                         style={{
                           color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
@@ -583,7 +675,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                           >
                             <span className="flex items-center gap-2.5 text-start min-w-0">
                               <MapPin className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                              <span className="truncate font-semibold">{localized}</span>
+                              <span className="whitespace-normal break-words leading-snug font-semibold">{localized}</span>
                             </span>
                             <span className="flex items-center gap-2 shrink-0">
                               <span
@@ -649,7 +741,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   >
                     <Trophy className="w-4 h-4" />
                   </span>
-                  <h2 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                  <h2 className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.statsAndChallengeBtn}
                   </h2>
                 </div>

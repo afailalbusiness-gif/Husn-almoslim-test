@@ -490,7 +490,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                             aria-hidden="true"
                           />
                         )}
-                        <span className="relative z-10 flex-1 text-start truncate">{lang.nativeName}</span>
+                        <span className="relative z-10 flex-1 text-start whitespace-normal break-words leading-snug">{lang.nativeName}</span>
                         <span className="relative z-10 w-6 text-center text-[10px] font-mono opacity-75 shrink-0" dir="ltr">
                           {lang.code.toUpperCase()}
                         </span>

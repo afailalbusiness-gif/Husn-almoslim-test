@@ -3,12 +3,10 @@ import { createPortal } from 'react-dom';
 import {
   ArrowDownToLine,
   Award,
-  Bell,
   BellRing,
   BookOpen,
   CalendarClock,
   Check,
-  CheckCircle2,
   ChevronDown,
   Clock,
   Crown,
@@ -19,13 +17,12 @@ import {
   RefreshCw,
   ShieldCheck,
   Shuffle,
-  Smartphone,
   Sun,
   Trash2,
+  Vibrate,
   Waves,
   X,
 } from 'lucide-react';
-import { LocalNotifications } from '@capacitor/local-notifications';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
   AbsoluteDhikrCategory,
@@ -39,10 +36,6 @@ import type {
   SunnahAlertsConfig,
 } from '../types/hisn';
 import type { Translations } from '../data/i18n';
-import {
-  isNativePlatform,
-  requestNativeExactAlarm,
-} from '../services/nativeNotifications';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
 
@@ -69,8 +62,20 @@ interface RemindMeViewProps {
   onTestFastingAlert: () => void;
 }
 
+const VIBRATION_STORAGE_KEY = 'hisn_vibration_enabled_v1';
+
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+
+function loadVibrationEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(VIBRATION_STORAGE_KEY);
+    if (raw === 'false') return false;
+  } catch {
+    // Default enabled
+  }
+  return true;
+}
 
 const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
   'baqiyat',
@@ -485,16 +490,12 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   popupStyle,
   popupAnimation,
   onUpdatePopupSettings,
-  permissionState,
-  onRequestPermission,
   onAddReminder,
   onToggleReminder,
   onDeleteReminder,
   onTestPopup,
   sunnahAlerts,
   onToggleSunnahAlert,
-  floatingTasbihEnabled,
-  onToggleFloatingTasbih,
   fastingConfig,
   onUpdateFastingConfig,
   onTestFastingAlert,
@@ -506,31 +507,27 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [dailyTime, setDailyTime] = useState('05:00');
   const [targetCountChoice, setTargetCountChoice] = useState<number>(0);
 
-  const isNative = isNativePlatform();
-  const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
-  const [nativeFeedback, setNativeFeedback] = useState<string | null>(null);
-  const [alertsActivatedInCard, setAlertsActivatedInCard] = useState<boolean>(
-    () => permissionState === 'granted'
-  );
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
+  const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
 
-  const isNotificationsEnabled = permissionState === 'granted' || alertsActivatedInCard;
-
-  useEffect(() => {
-    if (permissionState === 'granted') {
-      setAlertsActivatedInCard(true);
+  const handleToggleVibration = () => {
+    const next = !vibrationEnabled;
+    setVibrationEnabled(next);
+    try {
+      localStorage.setItem(VIBRATION_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
     }
-  }, [permissionState]);
-
-  const handleLaunchFloatingTasbih = () => {
     if (isAndroidNative) {
-      (window as any).HisnNative?.launchTasbih?.();
-      return;
+      (window as any).HisnNative?.setVibrationEnabled?.(next);
+    } else if (next && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(40);
+      } catch {
+        // Ignore blocked vibration on desktop
+      }
     }
-    onToggleFloatingTasbih();
-    setNativeFeedback(t.nativeActionSuccessToast);
-    window.setTimeout(() => setNativeFeedback(null), 3000);
   };
 
   const handlePreviewStyledPopup = () => {
@@ -545,36 +542,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       return;
     }
     onTestPopup('baqiyat');
-    setNativeFeedback(t.nativeActionSuccessToast);
-    window.setTimeout(() => setNativeFeedback(null), 3000);
-  };
-
-  const handleConfigureExactAlarm = async () => {
-    // 1. Immediate Android exact alarm bridge + Capacitor LocalNotifications + Browser Notification permission
-    requestNativeExactAlarm();
-    if (isNative) {
-      try {
-        await LocalNotifications.requestPermissions();
-      } catch {
-        // Handled safely
-      }
-    } else if (typeof window !== 'undefined' && 'Notification' in window) {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // Fallback when blocked in sandboxed context
-      }
-    }
-    try {
-      await onRequestPermission();
-    } catch {
-      // Ignore permission rejection
-    }
-
-    // 2. Immediate visual confirmation inside card + active button color change
-    setAlertsActivatedInCard(true);
-    setNativeFeedback(t.notificationsActivatedSuccess);
-    window.setTimeout(() => setNativeFeedback(null), 4000);
   };
 
   useBodyScrollLock(isAdding);
@@ -670,207 +637,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </div>
       </section>
 
-      {/* Exact Alarms Master Control Card (Hidden when notifications enabled) */}
-      {!isNotificationsEnabled && (
-        <section
-          className="glass-panel relative overflow-hidden rounded-3xl p-5 sm:p-7 border transition-all duration-300"
-          style={{
-            borderColor: 'rgba(var(--accent-rgb), 0.34)',
-            boxShadow: '0 14px 40px -14px rgba(var(--accent-rgb), 0.22)',
-          }}
-        >
-          <div
-            className="absolute -top-20 -end-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-20"
-            style={{ background: 'var(--accent)' }}
-            aria-hidden="true"
-          />
-
-          <div className="relative z-10 space-y-5">
-            {/* Card Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 relative"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                    borderColor: 'var(--border-luminous)',
-                    color: 'var(--accent)',
-                  }}
-                >
-                  <Smartphone className="w-6 h-6" />
-                </div>
-
-                <div className="space-y-1 min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativeControlsTitle}
-                  </h2>
-                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    {t.nativeControlsSubtitle}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Interactive Feedback Toast */}
-            <AnimatePresence>
-              {nativeFeedback && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs font-medium shadow-sm"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                    borderColor: 'var(--accent)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                  <span>{nativeFeedback}</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Configure Exact Alarms Button */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => void handleConfigureExactAlarm()}
-                className="group relative w-full flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
-                style={{
-                  backgroundColor: alertsActivatedInCard
-                    ? 'rgba(16, 185, 129, 0.12)'
-                    : 'var(--bg-surface)',
-                  borderColor: alertsActivatedInCard
-                    ? 'rgba(16, 185, 129, 0.55)'
-                    : 'var(--border-subtle)',
-                  boxShadow: alertsActivatedInCard
-                    ? '0 0 22px -6px rgba(16, 185, 129, 0.35)'
-                    : 'none',
-                }}
-              >
-                <div className="space-y-3">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
-                    style={{
-                      backgroundColor: alertsActivatedInCard
-                        ? 'rgba(16, 185, 129, 0.18)'
-                        : 'rgba(var(--accent-gold-rgb), 0.12)',
-                      borderColor: alertsActivatedInCard
-                        ? 'rgba(16, 185, 129, 0.48)'
-                        : 'rgba(var(--accent-gold-rgb), 0.32)',
-                      color: alertsActivatedInCard ? '#10B981' : 'var(--accent-gold)',
-                    }}
-                  >
-                    {alertsActivatedInCard ? (
-                      <CheckCircle2 className="w-5 h-5" />
-                    ) : (
-                      <Clock className="w-5 h-5" />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                      {t.nativeExactAlarmBtn}
-                    </h3>
-                    <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      {t.nativeExactAlarmDesc}
-                    </p>
-                  </div>
-
-                  {alertsActivatedInCard && (
-                    <div
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold leading-snug"
-                      style={{
-                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                        borderColor: 'rgba(16, 185, 129, 0.42)',
-                        color: '#34D399',
-                      }}
-                    >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{t.notificationsActivatedSuccess}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-bold"
-                  style={{
-                    borderColor: 'var(--border-subtle)',
-                    color: alertsActivatedInCard ? '#34D399' : 'var(--accent-gold)',
-                  }}
-                >
-                  <span>{alertsActivatedInCard ? t.alertsActivatedBadge : t.enableAlertsButton}</span>
-                  {alertsActivatedInCard ? (
-                    <Check className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
-                  )}
-                </div>
-              </button>
-            </div>
-
-            {/* Unified Compact Notification & Exact Alarm Permission Status Bar */}
-            {(isNative || (!isInIframe && permissionState !== 'unsupported')) && (
-              <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl border"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor:
-                    alertsActivatedInCard || (permissionState as string) === 'granted'
-                      ? 'rgba(16, 185, 129, 0.45)'
-                      : 'rgba(var(--accent-gold-rgb), 0.35)',
-                }}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Bell
-                    className="w-4 h-4 shrink-0"
-                    style={{
-                      color:
-                        alertsActivatedInCard || (permissionState as string) === 'granted'
-                          ? '#10B981'
-                          : 'var(--accent-gold)',
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                      {isNative ? t.nativeAlertsGuideTitle : t.browserAlertsTitle}
-                    </div>
-                    <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-secondary)' }}>
-                      {alertsActivatedInCard
-                        ? t.notificationsActivatedSuccess
-                        : isNative
-                          ? (permissionState as string) === 'granted'
-                            ? t.nativeAlertsGuideReady
-                            : t.nativeAlertsGuideDesc
-                          : (permissionState as string) === 'granted'
-                            ? t.browserAlertsGranted
-                            : (permissionState as string) === 'denied'
-                              ? t.browserAlertsDenied
-                              : t.browserAlertsPrompt}
-                    </p>
-                  </div>
-                </div>
-
-                {!alertsActivatedInCard && (permissionState as string) !== 'granted' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleConfigureExactAlarm()}
-                    className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
-                    style={{
-                      background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                      borderColor: 'transparent',
-                      color: 'var(--accent-contrast)',
-                    }}
-                  >
-                    {isNative ? t.nativeEnableAlertsButton : t.enableAlertsButton}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
       {/* Collapsible Accordion: Pop-up Customization Studio (Collapsed by Default) */}
       <section className="glass-panel rounded-3xl overflow-hidden">
         <div
@@ -901,7 +667,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               <h2 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                 {t.popupStudioTitle}
               </h2>
-              <p className="text-xs font-medium mt-0.5 truncate" style={{ color: 'var(--accent)' }}>
+              <p className="text-[11px] sm:text-xs font-medium mt-0.5 whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                 {t.popupStyles[popupStyle]} · {t.popupAnimations[popupAnimation]}
               </p>
             </div>
@@ -1036,6 +802,54 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+      </section>
+
+      {/* Vibration On Alert Toggle Switch Card */}
+      <section
+        className="glass-card rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3 border"
+        style={{ borderColor: vibrationEnabled ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
+      >
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+            style={{
+              backgroundColor: vibrationEnabled ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
+              borderColor: vibrationEnabled ? 'var(--border-luminous)' : 'var(--border-subtle)',
+              color: vibrationEnabled ? 'var(--accent)' : 'var(--text-muted)',
+            }}
+          >
+            <Vibrate className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.vibrationAlertTitle}
+            </h2>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.vibrationAlertDesc}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={vibrationEnabled}
+          aria-label={t.vibrationAlertTitle}
+          onClick={handleToggleVibration}
+          className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+            vibrationEnabled ? 'justify-end' : 'justify-start'
+          }`}
+          style={{
+            backgroundColor: vibrationEnabled ? 'var(--accent)' : 'var(--border-subtle)',
+            boxShadow: vibrationEnabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+          }}
+        >
+          <motion.span
+            layout
+            transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+            className="block w-5 h-5 rounded-full bg-white shadow"
+          />
+        </button>
       </section>
 
       {/* Collapsible Compact Daily Notification Tasbih Log Accordion (Collapsed by Default) */}
@@ -1567,7 +1381,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                         >
                           <BellRing className="w-4 h-4" />
                         </span>
-                        <h3 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                        <h3 className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                           {t.addReminderButton}
                         </h3>
                       </div>
@@ -1946,8 +1760,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                     <span
                       className="inline-block w-2 h-2 rounded-full shrink-0"
                       style={{
-                        backgroundColor: '#F59E0B',
-                        boxShadow: '0 0 8px rgba(245, 158, 11, 0.8)',
+                        backgroundColor: 'var(--accent-gold)',
+                        boxShadow: '0 0 8px rgba(var(--accent-gold-rgb), 0.8)',
                       }}
                       aria-hidden="true"
                     />

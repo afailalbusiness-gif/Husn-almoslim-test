@@ -1,4 +1,4 @@
-import React, { memo, useEffect } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import type { LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
@@ -9,16 +9,127 @@ interface SplashScreenProps {
   onComplete: () => void;
 }
 
+const VERSE_TEXT = '{ أَلَا بِذِكْرِ اِ۬للَّهِ تَطْمَئِنُّ اُ۬لْقُلُوبُۖ }';
+const VERSE_REF = '[سُورَةُ الرَّعْدِ: ٢٩]';
+
+const segmentArabicGraphemes = (text: string): string[] => {
+  const IntlAny = Intl as unknown as {
+    Segmenter?: new (
+      locale: string,
+      options: { granularity: 'grapheme' }
+    ) => { segment: (input: string) => Iterable<{ segment: string }> };
+  };
+  if (typeof Intl !== 'undefined' && typeof IntlAny.Segmenter === 'function') {
+    const segmenter = new IntlAny.Segmenter('ar', { granularity: 'grapheme' });
+    return Array.from(segmenter.segment(text), (item) => item.segment);
+  }
+  const clusters: string[] = [];
+  const markRe = /^[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u200C\u200D]$/;
+  for (const ch of Array.from(text)) {
+    if (clusters.length > 0 && markRe.test(ch)) {
+      clusters[clusters.length - 1] += ch;
+    } else {
+      clusters.push(ch);
+    }
+  }
+  return clusters;
+};
+
+const ARABIC_DUAL_JOINING =
+  /^[\u0626\u0628\u062A-\u062E\u0633-\u063A\u0641-\u0647\u0649\u064A\u066E\u066F\u0678-\u0687\u069A-\u06BF\u06C1-\u06C2\u06CC\u06CE]/;
+const ARABIC_LETTER = /^[\u0621-\u064A\u0671-\u06D3]/;
+
+const buildJoinedPrefix = (clusters: string[], count: number): string => {
+  if (count <= 0) return '';
+  if (count >= clusters.length) return clusters.join('');
+  const slice = clusters.slice(0, count);
+  const lastCluster = slice[slice.length - 1] ?? '';
+  const nextCluster = clusters[count] ?? '';
+  const shouldJoin =
+    ARABIC_DUAL_JOINING.test(lastCluster) && ARABIC_LETTER.test(nextCluster);
+  return shouldJoin ? `${slice.join('')}\u200D` : slice.join('');
+};
+
+const VERSE_CLUSTERS = segmentArabicGraphemes(VERSE_TEXT);
+const REF_CLUSTERS = segmentArabicGraphemes(VERSE_REF);
+
 export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, onComplete }) => {
+  const [verseCount, setVerseCount] = useState(0);
+  const [refCount, setRefCount] = useState(0);
+
   useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      setVerseCount(VERSE_CLUSTERS.length);
+      setRefCount(REF_CLUSTERS.length);
+    } else {
+      const VERSE_START_MS = 100;
+      const VERSE_STEP_MS = 56;
+      const REF_START_MS = 1950;
+      const REF_STEP_MS = 50;
+      const startTs = performance.now();
+      let rafId = 0;
+
+      const tick = (nowTs: number) => {
+        const elapsed = nowTs - startTs;
+        const nextVerseCount =
+          elapsed < VERSE_START_MS
+            ? 0
+            : Math.min(
+                VERSE_CLUSTERS.length,
+                Math.floor((elapsed - VERSE_START_MS) / VERSE_STEP_MS) + 1
+              );
+
+        const nextRefCount =
+          elapsed < REF_START_MS
+            ? 0
+            : Math.min(
+                REF_CLUSTERS.length,
+                Math.floor((elapsed - REF_START_MS) / REF_STEP_MS) + 1
+              );
+
+        setVerseCount((prev) => (prev === nextVerseCount ? prev : nextVerseCount));
+        setRefCount((prev) => (prev === nextRefCount ? prev : nextRefCount));
+
+        if (
+          nextVerseCount < VERSE_CLUSTERS.length ||
+          nextRefCount < REF_CLUSTERS.length
+        ) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+
+      rafId = window.requestAnimationFrame(tick);
+      const timer = window.setTimeout(() => {
+        onComplete();
+      }, 5000);
+
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(timer);
+      };
+    }
+
     const timer = window.setTimeout(() => {
       onComplete();
-    }, 4000);
+    }, 5000);
 
     return () => {
       window.clearTimeout(timer);
     };
   }, [onComplete]);
+
+  const typedVerse =
+    verseCount >= VERSE_CLUSTERS.length
+      ? VERSE_TEXT
+      : buildJoinedPrefix(VERSE_CLUSTERS, verseCount);
+  const typedRef =
+    refCount >= REF_CLUSTERS.length
+      ? VERSE_REF
+      : buildJoinedPrefix(REF_CLUSTERS, refCount);
 
   // Exact vector path geometry matching the official emerald & 3D gold icon
   const upperShieldPath =
@@ -67,12 +178,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       {/* Top spacer for balanced vertical centering */}
       <div className="h-4 shrink-0" aria-hidden="true" />
 
-      {/* Obsidian + Emerald ambient central glow */}
+      {/* Obsidian + Emerald ambient central breathing halo */}
       <div
-        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 sm:w-[26rem] sm:h-[26rem] rounded-full blur-3xl opacity-65"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 sm:w-[26rem] sm:h-[26rem] rounded-full blur-3xl splash-halo-breathe"
         style={{
           background:
-            'radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(6, 95, 70, 0.24) 42%, rgba(245, 158, 11, 0.12) 64%, transparent 78%)',
+            'radial-gradient(circle, rgba(16, 185, 129, 0.34) 0%, rgba(6, 95, 70, 0.26) 42%, rgba(245, 158, 11, 0.16) 64%, transparent 78%)',
         }}
         aria-hidden="true"
       />
@@ -80,14 +191,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       {/* Center Exact Emerald & Gold Emblem + Vocalized Title + Shimmering Gold Verse */}
       <div className="relative z-10 flex flex-col items-center max-w-md w-full">
         <div
-          className="relative w-48 h-48 sm:w-56 sm:h-56 mb-6 flex items-center justify-center rounded-[24%] overflow-hidden shadow-2xl"
+          className="relative w-48 h-48 sm:w-56 sm:h-56 mb-6 flex items-center justify-center rounded-[24%] overflow-hidden shadow-2xl splash-emblem-pulse"
           style={{
             background: 'linear-gradient(155deg, #065F46 0%, #044735 50%, #022C22 100%)',
-            boxShadow:
-              '0 28px 64px -12px rgba(0, 0, 0, 0.78), 0 0 48px -6px rgba(16, 185, 129, 0.32), 0 0 28px -8px rgba(245, 158, 11, 0.28)',
           }}
         >
-          {/* 3-Second Live Vector Drawing & Gold Sculpting Choreography */}
+          {/* Complete Emerald & Sculpted Gold Emblem Visible from 0ms */}
           <svg
             viewBox="0 0 200 200"
             className="w-full h-full block"
@@ -104,8 +213,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
 
               {/* Soft Top Specular Highlight on Emerald Tile */}
               <radialGradient id="emeraldCrownGlow" cx="50%" cy="28%" r="62%">
-                <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
-                <stop offset="65%" stopColor="#065F46" stopOpacity="0.06" />
+                <stop offset="0%" stopColor="#10B981" stopOpacity="0.26" />
+                <stop offset="65%" stopColor="#065F46" stopOpacity="0.08" />
                 <stop offset="100%" stopColor="#022C22" stopOpacity="0" />
               </radialGradient>
 
@@ -187,219 +296,147 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
             </g>
 
-            {/* Step 1 (0.00s - 0.85s): Outer Frame & Progressive Islamic Geometric Lattice Trace */}
+            {/* Outer Gold Rim & Islamic Geometric Lattice */}
             <rect
               x="4"
               y="4"
               width="192"
               height="192"
               rx="44"
-              stroke="rgba(251, 191, 36, 0.35)"
+              stroke="rgba(251, 191, 36, 0.42)"
               strokeWidth="1.35"
               strokeLinecap="round"
-              className="splash-stroke-draw"
-              style={{ '--stroke-len': '740', '--draw-dur': '0.68s', '--draw-delay': '0s' } as React.CSSProperties}
             />
-            <g stroke="rgba(16, 185, 129, 0.42)" strokeWidth="1">
-              <rect
-                x="34"
-                y="34"
-                width="132"
-                height="132"
-                rx="8"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '530', '--draw-dur': '0.72s', '--draw-delay': '0.18s' } as React.CSSProperties}
-              />
-              <rect
-                x="34"
-                y="34"
-                width="132"
-                height="132"
-                rx="8"
-                transform="rotate(45 100 100)"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '530', '--draw-dur': '0.72s', '--draw-delay': '0.3s' } as React.CSSProperties}
-              />
+            <g stroke="rgba(16, 185, 129, 0.44)" strokeWidth="1">
+              <rect x="34" y="34" width="132" height="132" rx="8" />
+              <rect x="34" y="34" width="132" height="132" rx="8" transform="rotate(45 100 100)" />
             </g>
 
-            {/* Step 2 (0.55s - 1.55s): Open Split 3D Gold Shield (Upper Crest + Mid-Side Openings + Lower U-Cradle Base) */}
+            {/* Open Split 3D Gold Shield — Animated Vector Drawing */}
             <g filter="url(#goldEmbossShadow)">
-              {/* Sculpted Metallic Gold Fills (Reveal smoothly 1.85s -> 2.75s) */}
               <path
                 d={upperShieldPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '440px', '--draw-dur': '2.2s', '--draw-delay': '0.05s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.65s', '--fill-delay': '1.85s', '--fill-opacity': '1' } as React.CSSProperties}
+                stroke="url(#goldStrokeGrad)"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d={lowerShieldBandPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '480px', '--draw-dur': '2.2s', '--draw-delay': '0.15s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
                 fillRule="evenodd"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.65s', '--fill-delay': '1.95s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-
-              {/* Progressive Outline Stroke Drawing */}
-              <path
-                d={upperShieldPath}
                 stroke="url(#goldStrokeGrad)"
-                strokeWidth="1.65"
+                strokeWidth="1.45"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '340', '--draw-dur': '0.82s', '--draw-delay': '0.55s' } as React.CSSProperties}
-              />
-              <path
-                d={lowerShieldBandPath}
-                stroke="url(#goldStrokeGrad)"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '520', '--draw-dur': '0.88s', '--draw-delay': '0.72s' } as React.CSSProperties}
               />
 
               {/* Crisp 3D Inner Bevel Rim Highlights on Shield */}
               <path
                 d="M 100 32.5 Q 127 51 153.5 54 L 153.5 87.5 M 100 32.5 Q 73 51 46.5 54 L 46.5 87.5"
+                className="splash-stroke-path"
+                style={{ '--path-len': '220px', '--draw-dur': '1.8s', '--draw-delay': '0.35s', '--target-opacity': '0.85' } as React.CSSProperties}
                 stroke="#FEF9C3"
-                strokeOpacity="0.82"
+                strokeOpacity="0.85"
                 strokeWidth="0.95"
                 strokeLinecap="round"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.45s', '--fill-delay': '2.35s', '--fill-opacity': '1' } as React.CSSProperties}
               />
               <path
                 d="M 51 122.5 C 56.5 148 75.5 163 100 171.2 C 124.5 163 143.5 148 149 122.5"
+                className="splash-stroke-path"
+                style={{ '--path-len': '220px', '--draw-dur': '1.8s', '--draw-delay': '0.45s', '--target-opacity': '0.72' } as React.CSSProperties}
                 stroke="#92400E"
                 strokeOpacity="0.72"
                 strokeWidth="1.15"
                 strokeLinecap="round"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.45s', '--fill-delay': '2.35s', '--fill-opacity': '1' } as React.CSSProperties}
               />
             </g>
 
-            {/* Step 3 (1.20s - 2.15s): Sculpted Crescent Moon inside Shield Chamber */}
+            {/* Sculpted Crescent Moon inside Shield Chamber — Animated Vector Drawing */}
             <g filter="url(#goldEmbossShadow)">
               <path
                 d={crescentPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '180px', '--draw-dur': '2.0s', '--draw-delay': '0.2s' } as React.CSSProperties}
                 fill="url(#gold3dCrescent)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.6s', '--fill-delay': '2.1s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={crescentPath}
                 stroke="#FEF08A"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '185', '--draw-dur': '0.75s', '--draw-delay': '1.2s' } as React.CSSProperties}
-              />
-            </g>
-
-            {/* Step 4 (1.42s - 2.95s): Protruding Open Mushaf (3 Arched Gold Wings Extending Past Both Shield Sides) */}
-            <g filter="url(#goldEmbossShadow)">
-              {/* Bottom Protruding Cover & Spine Wing */}
-              <path
-                d={coverWingPath}
-                fill="url(#gold3dPageMid)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.6s', '--fill-delay': '2.22s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={coverWingPath}
-                stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.35"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '420', '--draw-dur': '0.78s', '--draw-delay': '1.42s' } as React.CSSProperties}
               />
+            </g>
 
-              {/* Middle Protruding Page Wings */}
+            {/* Protruding Open Mushaf — Animated Vector Drawing */}
+            <g filter="url(#goldEmbossShadow)">
               <path
-                d={leftMidLeafPath}
+                d={coverWingPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '380px', '--draw-dur': '2.1s', '--draw-delay': '0.25s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.58s', '--fill-delay': '2.3s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={rightMidLeafPath}
-                fill="url(#gold3dPageMid)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.58s', '--fill-delay': '2.3s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={leftMidLeafPath}
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '195', '--draw-dur': '0.65s', '--draw-delay': '1.6s' } as React.CSSProperties}
+              />
+              <path
+                d={leftMidLeafPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '260px', '--draw-dur': '2.0s', '--draw-delay': '0.35s' } as React.CSSProperties}
+                fill="url(#gold3dPageMid)"
+                stroke="url(#goldStrokeGrad)"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d={rightMidLeafPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '260px', '--draw-dur': '2.0s', '--draw-delay': '0.35s' } as React.CSSProperties}
+                fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '195', '--draw-dur': '0.65s', '--draw-delay': '1.6s' } as React.CSSProperties}
-              />
-
-              {/* Top Arched Open Mushaf Leaves */}
-              <path
-                d={leftTopLeafPath}
-                fill="url(#gold3dPageTop)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.55s', '--fill-delay': '2.4s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={rightTopLeafPath}
-                fill="url(#gold3dPageTop)"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.55s', '--fill-delay': '2.4s', '--fill-opacity': '1' } as React.CSSProperties}
-              />
-              <path
-                d={leftTopLeafPath}
-                stroke="#FEF3C7"
                 strokeWidth="1.25"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '160', '--draw-dur': '0.62s', '--draw-delay': '1.78s' } as React.CSSProperties}
+              />
+              <path
+                d={leftTopLeafPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '240px', '--draw-dur': '1.9s', '--draw-delay': '0.45s' } as React.CSSProperties}
+                fill="url(#gold3dPageTop)"
+                stroke="#FEF3C7"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d={rightTopLeafPath}
+                className="splash-vector-path"
+                style={{ '--path-len': '240px', '--draw-dur': '1.9s', '--draw-delay': '0.45s' } as React.CSSProperties}
+                fill="url(#gold3dPageTop)"
                 stroke="#FEF3C7"
-                strokeWidth="1.25"
+                strokeWidth="1.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="splash-stroke-draw"
-                style={{ '--stroke-len': '160', '--draw-dur': '0.62s', '--draw-delay': '1.78s' } as React.CSSProperties}
               />
-
-              {/* Specular Gold Highlight Edge along Upper Book Arch */}
               <path
                 d="M 52 89.2 C 67.5 92.2 83.5 99.5 97 116.8 M 148 89.2 C 132.5 92.2 116.5 99.5 103 116.8"
+                className="splash-stroke-path"
+                style={{ '--path-len': '140px', '--draw-dur': '1.6s', '--draw-delay': '0.55s', '--target-opacity': '0.92' } as React.CSSProperties}
                 stroke="#FEF9C3"
-                strokeOpacity="0.9"
+                strokeOpacity="0.92"
                 strokeWidth="0.95"
                 strokeLinecap="round"
-                className="splash-fill-reveal"
-                style={{ '--fill-dur': '0.45s', '--fill-delay': '2.5s', '--fill-opacity': '1' } as React.CSSProperties}
               />
             </g>
           </svg>
 
-          {/* Metallic gold shimmer sweep gliding across emblem near completion of 3s drawing */}
-          <div
-            className="splash-icon-sweep"
-            aria-hidden="true"
-          />
+          {/* Metallic gold shimmer sweep gliding across bright emblem */}
+          <div className="splash-icon-sweep" aria-hidden="true" />
         </div>
 
         {/* Official Vocalized App Title — Immediate 0ms */}
@@ -410,17 +447,44 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
           {t.appName}
         </h1>
 
-        {/* Shimmering Metallic Gold Quranic Verse — Immediate 0ms */}
-        <div dir="rtl" lang="ar" className="mb-3 space-y-1.5">
-          <p className="font-amiri text-[clamp(1.08rem,4.3vw,1.45rem)] font-bold leading-relaxed splash-gold-verse">
-            {'{ أَلَا بِذِكْرِ اِ۬للَّهِ تَطْمَئِنُّ اُ۬لْقُلُوبُۖ }'}
-          </p>
-          <p
-            className="font-amiri text-xs sm:text-sm font-semibold opacity-90"
-            style={{ color: '#FBBF24' }}
-          >
-            [سُورَةُ الرَّعْدِ: ٢٩]
-          </p>
+        {/* Transparent Background — Grapheme-by-Grapheme Connected Arabic Reveal */}
+        <div dir="rtl" lang="ar" className="mb-3 space-y-1.5 flex flex-col items-center bg-transparent">
+          <div className="relative inline-block bg-transparent">
+            <p
+              aria-hidden="true"
+              className="font-amiri text-[clamp(1.12rem,4.4vw,1.48rem)] font-bold leading-relaxed opacity-0 select-none pointer-events-none bg-transparent"
+            >
+              {VERSE_TEXT}
+            </p>
+            <p
+              className="absolute inset-0 text-start font-amiri text-[clamp(1.12rem,4.4vw,1.48rem)] font-bold leading-relaxed bg-transparent"
+              style={{
+                color: '#FBBF24',
+                textShadow:
+                  '0 0 18px rgba(251, 191, 36, 0.42), 0 2px 10px rgba(217, 119, 6, 0.45)',
+              }}
+            >
+              {typedVerse}
+            </p>
+          </div>
+
+          <div className="relative inline-block bg-transparent whitespace-nowrap">
+            <p
+              aria-hidden="true"
+              className="font-amiri text-xs sm:text-sm font-semibold opacity-0 select-none pointer-events-none bg-transparent whitespace-nowrap"
+            >
+              {VERSE_REF}
+            </p>
+            <p
+              className="absolute inset-0 text-start font-amiri text-xs sm:text-sm font-semibold opacity-95 bg-transparent whitespace-nowrap"
+              style={{
+                color: '#FBBF24',
+                textShadow: '0 0 12px rgba(251, 191, 36, 0.3)',
+              }}
+            >
+              {typedRef}
+            </p>
+          </div>
         </div>
 
         {language !== 'ar' && t.splashVerseMeaning && (
@@ -433,7 +497,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
         )}
       </div>
 
-      {/* Bottom Sleek Gold Progress Bar (0% -> 100% over 4s without React re-renders) */}
+      {/* Bottom Sleek Gold Progress Bar (0% -> 100% over 5.5s without React re-renders) */}
       <div className="relative z-10 w-full max-w-xs pb-2">
         <div
           className="w-full h-1.5 rounded-full overflow-hidden border"

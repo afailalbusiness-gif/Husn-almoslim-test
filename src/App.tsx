@@ -48,6 +48,7 @@ import {
 } from './components/PermissionsModal';
 import {
   attachNativeActionListener,
+  consumeNativePendingCompletedSessions,
   consumeNativePendingTasbih,
   fireImmediateNativePopup,
   hasHisnNativeBridge,
@@ -57,8 +58,13 @@ import {
   requestNativeNotificationPermission,
   scheduleNativeReminders,
   setNativePopupConfig,
+  setNativeThemeConfig,
   updateNativeTasbihProgress,
 } from './services/nativeNotifications';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from './firebase';
+import { syncChallengeScoresInBackground } from './services/challengeSync';
+import { hexToRgbAndContrast, resolveNativeThemePalette } from './utils/themePalette';
 import {
   EMPTY_SUNNAH_RECORD,
   getLocalDateKey,
@@ -74,6 +80,7 @@ import { getUpcomingSunnahScheduleEvents, type GeoCoords } from './utils/solarTi
 import {
   DEFAULT_LOCATION,
   detectAutoLocation,
+  detectLocationByTimezoneSync,
   loadSavedLocation,
   saveLocationSelection,
 } from './utils/locationStorage';
@@ -107,26 +114,6 @@ function getTodayDateKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function hexToRgbAndContrast(hex: string): { rgb: string; contrast: string } {
-  const cleaned = hex.replace('#', '');
-  const full =
-    cleaned.length === 3
-      ? cleaned
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : cleaned;
-  const num = parseInt(full, 16);
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return {
-    rgb: `${r}, ${g}, ${b}`,
-    contrast: luminance > 0.62 ? '#0a1410' : '#ffffff',
-  };
-}
-
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -139,15 +126,21 @@ function loadSettings(): AppSettings {
           ? parsed.popupStyle
           : 'dynamic-island';
 
+      const theme = parsed.theme || 'obsidian-titanium';
+      const customAccent =
+        theme !== 'obsidian-titanium' && parsed.customAccent === '#F59E0B'
+          ? null
+          : (parsed.customAccent ?? null);
+
       return {
         theme: 'obsidian-titanium',
-        customAccent: '#F59E0B',
         language: 'ar',
         fontSizeStep: 1,
         autoAdvance: true,
         popupAnimation: 'slide-top',
         chapterLayout: 'grid-4',
         ...parsed,
+        customAccent,
         popupStyle: sanitizedStyle,
       };
     }
@@ -156,7 +149,7 @@ function loadSettings(): AppSettings {
   }
   return {
     theme: 'obsidian-titanium',
-    customAccent: '#F59E0B',
+    customAccent: null,
     language: 'ar',
     fontSizeStep: 1,
     autoAdvance: true,
@@ -336,15 +329,20 @@ export default function App() {
   const [floatingTasbih, setFloatingTasbih] = useState<FloatingTasbihState>(
     loadFloatingTasbihState
   );
+  const [nativeFloatingTasbihVisible, setNativeFloatingTasbihVisible] = useState(false);
+
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const tasbihLogRef = useRef(tasbihLog);
+  tasbihLogRef.current = tasbihLog;
+  const allDailyLogsRef = useRef(allDailyLogs);
+  allDailyLogsRef.current = allDailyLogs;
+  const firebaseUserRef = useRef<User | null>(null);
+
   const floatingTasbihRef = useRef(floatingTasbih);
   useEffect(() => {
     floatingTasbihRef.current = floatingTasbih;
   }, [floatingTasbih]);
-
-  const popupStyleRef = useRef(settings.popupStyle);
-  useEffect(() => {
-    popupStyleRef.current = settings.popupStyle;
-  }, [settings.popupStyle]);
 
   useEffect(() => attachGlobalTactileRipples(), []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
@@ -382,7 +380,7 @@ export default function App() {
   const [sunnahAlerts, setSunnahAlerts] = useState<SunnahAlertsConfig>(loadSunnahAlertsConfig);
   const [fastingConfig, setFastingConfig] = useState<FastingReminderConfig>(loadFastingConfig);
   const [location, setLocation] = useState<LocationSelection>(
-    () => loadSavedLocation() ?? DEFAULT_LOCATION
+    () => loadSavedLocation() ?? detectLocationByTimezoneSync() ?? DEFAULT_LOCATION
   );
 
   const coords: GeoCoords = useMemo(
@@ -391,8 +389,9 @@ export default function App() {
       lng: location.lng,
       tz: location.tz,
       countryCode: location.countryCode,
+      calculationMethod: location.calculationMethod,
     }),
-    [location.lat, location.lng, location.tz, location.countryCode]
+    [location.lat, location.lng, location.tz, location.countryCode, location.calculationMethod]
   );
 
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -593,18 +592,21 @@ export default function App() {
     };
   }, [handleStepBack]);
 
-  // If the user has not chosen a country yet, silently detect location once on startup (deferred)
+  // If the user has not chosen a country yet, refine timezone match with fast offline GPS once on startup
   useEffect(() => {
     const existing = loadSavedLocation();
     if (existing) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      void detectAutoLocation().then((detected) => {
-        if (!active || !detected) return;
+      void detectAutoLocation((instantLoc) => {
+        if (!active) return;
+        setLocation(instantLoc);
+      }).then((detected) => {
+        if (!active) return;
         setLocation(detected);
         saveLocationSelection(detected);
       });
-    }, 1800);
+    }, 1200);
     return () => {
       active = false;
       window.clearTimeout(timer);
@@ -648,9 +650,7 @@ export default function App() {
             .getEntriesByType('resource')
             .map((entry) => entry.name)
             .filter(
-              (url) =>
-                (url.startsWith(window.location.origin) && url.includes('/assets/')) ||
-                url.includes('fonts.googleapis.com')
+              (url) => url.startsWith(window.location.origin) && url.includes('/assets/')
             );
           const urls = Array.from(
             new Set([
@@ -693,65 +693,94 @@ export default function App() {
     };
   }, []);
 
-  // Record tasbih taps from Service Worker notification actions
-  const recordTasbihTap = useCallback((isRoundCompleted: boolean) => {
-    const today = getTodayDateKey();
-    setTasbihLog((prev) => {
-      const base =
-        prev.dateKey === today
-          ? prev
+  // Central unified tasbih recorder used by ChapterReader, Web FloatingTasbihOrb, FloatingBanner,
+  // Service Worker actions, Capacitor LocalNotifications, and Android Native Overlays.
+  const recordTasbih = useCallback(
+    (rawDelta: number, rawSessionsDelta = 0, forceChallengeSync = false) => {
+      const delta = Math.max(0, Math.floor(Number(rawDelta) || 0));
+      const sessionsDelta = Math.max(0, Math.floor(Number(rawSessionsDelta) || 0));
+      if (delta <= 0 && sessionsDelta <= 0) return;
+
+      const today = getTodayDateKey();
+      const prevLog = tasbihLogRef.current;
+      const prevAllLogs = allDailyLogsRef.current;
+
+      const baseLog: DailyTasbihLog =
+        prevLog.dateKey === today
+          ? prevLog
           : { dateKey: today, totalCount: 0, completedSessions: 0 };
-      return {
-        dateKey: today,
-        totalCount: base.totalCount + 1,
-        completedSessions: base.completedSessions + (isRoundCompleted ? 1 : 0),
-      };
-    });
-  }, []);
 
-  // Record bulk tasbih delta synced from Android overlay services (pending_sync_count)
-  const recordNativeTasbihDelta = useCallback((rawDelta: number) => {
-    const delta = Math.floor(Number(rawDelta) || 0);
-    if (delta <= 0) return;
-
-    const today = getTodayDateKey();
-
-    setTasbihLog((prev) => {
-      const base =
-        prev.dateKey === today
-          ? prev
-          : { dateKey: today, totalCount: 0, completedSessions: 0 };
+      const currentTodayMax = Math.max(
+        baseLog.totalCount,
+        Math.max(0, Number(prevAllLogs[today]) || 0)
+      );
+      const nextTotal = currentTodayMax + delta;
       const nextLog: DailyTasbihLog = {
         dateKey: today,
-        totalCount: base.totalCount + delta,
-        completedSessions: base.completedSessions,
+        totalCount: nextTotal,
+        completedSessions: baseLog.completedSessions + sessionsDelta,
       };
+      const nextAllLogs: Record<string, number> = {
+        ...prevAllLogs,
+        [today]: nextTotal,
+      };
+
+      tasbihLogRef.current = nextLog;
+      allDailyLogsRef.current = nextAllLogs;
+
       try {
         localStorage.setItem(TASBIH_LOG_KEY, JSON.stringify(nextLog));
+        localStorage.setItem('hisn_all_daily_logs_v1', JSON.stringify(nextAllLogs));
+        if (forceChallengeSync) {
+          localStorage.setItem('hisn_pending_challenge_sync_v1', '1');
+        }
       } catch {
         // Ignore storage error
       }
-      return nextLog;
-    });
 
-    setAllDailyLogs((prev) => {
-      const next = {
-        ...prev,
-        [today]: Math.max(0, Number(prev[today]) || 0) + delta,
-      };
-      try {
-        localStorage.setItem('hisn_all_daily_logs_v1', JSON.stringify(next));
-        localStorage.setItem('hisn_pending_challenge_sync_v1', '1');
-      } catch {
-        // Ignore storage error
+      setTasbihLog(nextLog);
+      setAllDailyLogs(nextAllLogs);
+
+      window.dispatchEvent(new CustomEvent('hisn-tasbih-synced', { detail: delta }));
+
+      if (firebaseUserRef.current) {
+        void syncChallengeScoresInBackground(firebaseUserRef.current, nextAllLogs, nextLog, {
+          force: forceChallengeSync,
+          defaultDisplayName: t.challengeYouDefaultName,
+        });
       }
-      return next;
+    },
+    [t.challengeYouDefaultName]
+  );
+
+  // Record single tasbih tap (from Banner, Orb, Notification action, or Adhkar counter)
+  const recordTasbihTap = useCallback(
+    (isRoundCompleted: boolean) => {
+      recordTasbih(1, isRoundCompleted ? 1 : 0, false);
+    },
+    [recordTasbih]
+  );
+
+  // Subscribe to Firebase Auth globally so Challenge scores stay synced even outside ChallengeView
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      firebaseUserRef.current = user;
+      if (user) {
+        void syncChallengeScoresInBackground(
+          user,
+          allDailyLogsRef.current,
+          tasbihLogRef.current,
+          {
+            force: true,
+            defaultDisplayName: t.challengeYouDefaultName,
+          }
+        );
+      }
     });
+    return unsubscribe;
+  }, [t.challengeYouDefaultName]);
 
-    window.dispatchEvent(new CustomEvent('hisn-tasbih-synced', { detail: delta }));
-  }, []);
-
-  // Synchronize pending Android background/floating tasbihat on mount, resume, focus, and native events
+  // Synchronize pending Android background/floating tasbihat on mount, resume, focus, live broadcast, and network reconnect
   useEffect(() => {
     const syncPendingFromAndroid = (fallbackDelta = 0) => {
       const hasAtomicBridge =
@@ -760,14 +789,15 @@ export default function App() {
 
       if (hasAtomicBridge) {
         const consumed = consumeNativePendingTasbih();
-        if (consumed > 0) {
-          recordNativeTasbihDelta(consumed);
+        const consumedSessions = consumeNativePendingCompletedSessions();
+        if (consumed > 0 || consumedSessions > 0) {
+          recordTasbih(consumed, consumedSessions, true);
         }
         return;
       }
 
       if (fallbackDelta > 0) {
-        recordNativeTasbihDelta(fallbackDelta);
+        recordTasbih(fallbackDelta, 0, true);
       }
     };
 
@@ -779,9 +809,23 @@ export default function App() {
       syncPendingFromAndroid(detailDelta);
     };
 
+    const onNativeTasbihVisibility = (event: Event) => {
+      const customEvent = event as CustomEvent<boolean>;
+      if (typeof customEvent?.detail === 'boolean') {
+        setNativeFloatingTasbihVisible(customEvent.detail);
+      }
+    };
+
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         syncPendingFromAndroid(0);
+      } else if (document.visibilityState === 'hidden' && firebaseUserRef.current) {
+        void syncChallengeScoresInBackground(
+          firebaseUserRef.current,
+          allDailyLogsRef.current,
+          tasbihLogRef.current,
+          { force: true, defaultDisplayName: t.challengeYouDefaultName }
+        );
       }
     };
 
@@ -789,9 +833,34 @@ export default function App() {
       syncPendingFromAndroid(0);
     };
 
+    const onOnlineReconnect = () => {
+      if (firebaseUserRef.current) {
+        void syncChallengeScoresInBackground(
+          firebaseUserRef.current,
+          allDailyLogsRef.current,
+          tasbihLogRef.current,
+          { force: true, defaultDisplayName: t.challengeYouDefaultName }
+        );
+      }
+    };
+
+    const onPageHide = () => {
+      if (firebaseUserRef.current) {
+        void syncChallengeScoresInBackground(
+          firebaseUserRef.current,
+          allDailyLogsRef.current,
+          tasbihLogRef.current,
+          { force: true, defaultDisplayName: t.challengeYouDefaultName }
+        );
+      }
+    };
+
     window.addEventListener('hisn-native-tasbih', onNativeTasbihEvent);
+    window.addEventListener('hisn-floating-tasbih-state', onNativeTasbihVisibility);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('online', onOnlineReconnect);
+    window.addEventListener('pagehide', onPageHide);
 
     let appStateHandle: { remove: () => Promise<void> } | null = null;
     let active = true;
@@ -800,6 +869,13 @@ export default function App() {
         CapacitorApp.addListener('appStateChange', ({ isActive }) => {
           if (isActive) {
             syncPendingFromAndroid(0);
+          } else if (firebaseUserRef.current) {
+            void syncChallengeScoresInBackground(
+              firebaseUserRef.current,
+              allDailyLogsRef.current,
+              tasbihLogRef.current,
+              { force: true, defaultDisplayName: t.challengeYouDefaultName }
+            );
           }
         })
       )
@@ -816,15 +892,20 @@ export default function App() {
     return () => {
       active = false;
       window.removeEventListener('hisn-native-tasbih', onNativeTasbihEvent);
+      window.removeEventListener('hisn-floating-tasbih-state', onNativeTasbihVisibility);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('online', onOnlineReconnect);
+      window.removeEventListener('pagehide', onPageHide);
       if (appStateHandle) {
         void appStateHandle.remove();
       }
     };
-  }, [recordNativeTasbihDelta]);
+  }, [recordTasbih, t.challengeYouDefaultName]);
 
   useEffect(() => {
+    const processedSwTapKeys = new Set<string>();
+
     const handleSwPayload = (payload: {
       type?: string;
       alertId?: string;
@@ -832,6 +913,14 @@ export default function App() {
       isCompleted?: boolean;
     }) => {
       if (payload?.type !== 'SW_TASBIH_TAP') return;
+      const tapKey = `${payload.alertId || 'default'}:${Number(payload.nextCount) || 0}`;
+      if (processedSwTapKeys.has(tapKey)) return;
+      processedSwTapKeys.add(tapKey);
+      if (processedSwTapKeys.size > 100) {
+        const oldest = processedSwTapKeys.values().next().value;
+        if (oldest) processedSwTapKeys.delete(oldest);
+      }
+
       recordTasbihTap(Boolean(payload.isCompleted));
       if (isAndroidNative || hasHisnNativeBridge()) return;
       setBannerAlert((prev) => {
@@ -859,7 +948,7 @@ export default function App() {
     };
   }, [recordTasbihTap]);
 
-  // Initialize Capacitor Android Native Notifications channel, permissions, action types, and listeners
+  // Initialize Capacitor Android Native Notifications permissions, and attach Capacitor listeners only when HisnNative bridge is absent
   useEffect(() => {
     if (!isNativePlatform()) return;
 
@@ -869,6 +958,12 @@ export default function App() {
       if (active) setPermissionState(perm);
     });
 
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      return () => {
+        active = false;
+      };
+    }
+
     const detach = attachNativeActionListener({
       onTasbihAction: (payload, notificationId) => {
         const nextCount = Math.min(payload.targetCount, (payload.currentCount || 0) + 1);
@@ -877,10 +972,6 @@ export default function App() {
           payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined;
 
         recordTasbihTap(isCompleted);
-
-        if (isAndroidNative || hasHisnNativeBridge()) {
-          return;
-        }
 
         setBannerAlert((prev) => {
           if (prev && prev.id === payload.alertId) {
@@ -915,19 +1006,6 @@ export default function App() {
       onNotificationTap: (payload) => {
         const resolvedMeaning =
           payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined;
-        if (isAndroidNative || hasHisnNativeBridge()) {
-          const bodyText = resolvedMeaning
-            ? `${payload.dhikrText}\n${resolvedMeaning}`
-            : payload.dhikrText;
-          (window as any).HisnNative?.showStyledPopup?.(
-            popupStyleRef.current,
-            payload.categoryLabel,
-            bodyText,
-            payload.targetCount,
-            settings.language
-          );
-          return;
-        }
 
         setBannerAlert({
           id: payload.alertId,
@@ -943,19 +1021,6 @@ export default function App() {
       onNotificationReceived: (payload) => {
         const resolvedMeaning =
           payload.meaning || getDhikrMeaning(payload.dhikrText, settings.language) || undefined;
-        if (isAndroidNative || hasHisnNativeBridge()) {
-          const bodyText = resolvedMeaning
-            ? `${payload.dhikrText}\n${resolvedMeaning}`
-            : payload.dhikrText;
-          (window as any).HisnNative?.showStyledPopup?.(
-            popupStyleRef.current,
-            payload.categoryLabel,
-            bodyText,
-            payload.targetCount,
-            settings.language
-          );
-          return;
-        }
 
         setBannerAlert((prev) =>
           prev && prev.id === payload.alertId
@@ -987,9 +1052,9 @@ export default function App() {
     t.timesLabel,
   ]);
 
-  // Keep native Android tasbih action button synchronized with active language
+  // Keep native Android tasbih action button synchronized with active language (non-HisnNative Capacitor only)
   useEffect(() => {
-    if (!isNativePlatform()) return;
+    if (!isNativePlatform() || isAndroidNative || hasHisnNativeBridge()) return;
     void registerNativeTasbihAction(t.tapNowLabel);
   }, [t.tapNowLabel]);
 
@@ -1030,6 +1095,9 @@ export default function App() {
       root.style.removeProperty('--border-luminous');
     }
 
+    const palette = resolveNativeThemePalette(settings.theme, settings.customAccent);
+    setNativeThemeConfig(palette);
+
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {
@@ -1050,7 +1118,11 @@ export default function App() {
     try {
       localStorage.setItem(TASBIH_LOG_KEY, JSON.stringify(tasbihLog));
       setAllDailyLogs((prev) => {
-        const next = { ...prev, [tasbihLog.dateKey]: tasbihLog.totalCount };
+        const existing = Number(prev[tasbihLog.dateKey]) || 0;
+        const resolved = Math.max(existing, tasbihLog.totalCount);
+        if (prev[tasbihLog.dateKey] === resolved) return prev;
+        const next = { ...prev, [tasbihLog.dateKey]: resolved };
+        allDailyLogsRef.current = next;
         localStorage.setItem('hisn_all_daily_logs_v1', JSON.stringify(next));
         return next;
       });
@@ -1453,20 +1525,34 @@ export default function App() {
   );
 
   const handleUpdateSettings = (partial: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...partial }));
+    setSettings((prev) => {
+      const isSwitchingTheme =
+        partial.theme !== undefined &&
+        partial.theme !== prev.theme &&
+        !('customAccent' in partial);
+      return {
+        ...prev,
+        ...partial,
+        ...(isSwitchingTheme ? { customAccent: null } : {}),
+      };
+    });
   };
 
   const handleTapDhikr = (chapterId: number, dhikrId: number, targetCount: number) => {
     const today = getTodayDateKey();
-    setProgress((prev) => {
-      const baseCounts = prev.dateKey === today ? prev.counts : {};
-      const key = `${chapterId}:${dhikrId}`;
-      const nextVal = Math.min(targetCount, (baseCounts[key] || 0) + 1);
-      return {
-        dateKey: today,
-        counts: { ...baseCounts, [key]: nextVal },
-      };
-    });
+    const baseCounts = progressRef.current.dateKey === today ? progressRef.current.counts : {};
+    const key = `${chapterId}:${dhikrId}`;
+    const prevVal = baseCounts[key] || 0;
+    if (prevVal >= targetCount) return;
+
+    const nextVal = Math.min(targetCount, prevVal + 1);
+    const nextProgress: DailyProgressMap = {
+      dateKey: today,
+      counts: { ...baseCounts, [key]: nextVal },
+    };
+    progressRef.current = nextProgress;
+    setProgress(nextProgress);
+    recordTasbih(1, nextVal >= targetCount ? 1 : 0, false);
   };
 
   const handleResetChapter = (chapterId: number) => {
@@ -1558,7 +1644,11 @@ export default function App() {
     const nextCount = Math.min(bannerAlert.targetCount, bannerAlert.currentCount + 1);
     const isCompleted = nextCount >= bannerAlert.targetCount;
 
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    if (
+      typeof navigator !== 'undefined' &&
+      'vibrate' in navigator &&
+      localStorage.getItem('hisn_vibration_enabled_v1') !== 'false'
+    ) {
       navigator.vibrate(isCompleted ? [24, 40, 28] : 14);
     }
 
@@ -1657,13 +1747,15 @@ export default function App() {
     const keyToday = getLocalDateKey();
     setSunnahHistory((prev) => {
       const current = prev[keyToday] ?? EMPTY_SUNNAH_RECORD;
-      return {
+      const next: SunnahHistoryMap = {
         ...prev,
         [keyToday]: {
           ...current,
           [key]: !current[key],
         },
       };
+      saveSunnahHistory(next);
+      return next;
     });
   }, []);
 
@@ -1760,10 +1852,13 @@ export default function App() {
         barsVisible={barsVisible}
         favoritesCount={favoriteChapterIds.length + favoriteDhikrKeys.length}
         activeRemindersCount={reminders.filter((r) => r.enabled).length}
-        floatingTasbihEnabled={isAndroidNative ? false : floatingTasbih.enabled}
+        floatingTasbihEnabled={
+          isAndroidNative ? nativeFloatingTasbihVisible : floatingTasbih.enabled
+        }
         onToggleFloatingTasbih={handleToggleFloatingTasbih}
         location={location}
         onSelectLocation={handleSelectLocation}
+        introReady={!showSplash}
       />
 
       {/* Subtle Offline Toast Pill (Web / PWA) */}
@@ -1867,7 +1962,9 @@ export default function App() {
                 onTestPopup={handleTestPopup}
                 sunnahAlerts={sunnahAlerts}
                 onToggleSunnahAlert={handleToggleSunnahAlert}
-                floatingTasbihEnabled={isAndroidNative ? false : floatingTasbih.enabled}
+                floatingTasbihEnabled={
+                  isAndroidNative ? nativeFloatingTasbihVisible : floatingTasbih.enabled
+                }
                 onToggleFloatingTasbih={handleToggleFloatingTasbih}
                 fastingConfig={fastingConfig}
                 onUpdateFastingConfig={handleUpdateFastingConfig}
@@ -1879,6 +1976,9 @@ export default function App() {
                   t={t}
                   language={settings.language}
                   location={location}
+                  onOpenLocationPicker={() => {
+                    window.dispatchEvent(new CustomEvent('hisn-open-country-picker'));
+                  }}
                   morningCompletedCount={morningEveningStats.completed}
                   morningTotalCount={morningEveningStats.total}
                   eveningCompletedCount={morningEveningStats.completed}

@@ -1,18 +1,11 @@
 import {
-  CalculationMethod,
-  Coordinates,
-  Madhab,
-  PrayerTimes,
-  SunnahTimes,
-  type CalculationParameters,
-} from 'adhan';
+  getDayPrayerTimes,
+  resolveEffectiveGeo,
+  resolveValidTz,
+  type GeoCoords,
+} from '../services/prayerTimes';
 
-export interface GeoCoords {
-  lat: number;
-  lng: number;
-  tz?: string;
-  countryCode?: string;
-}
+export type { GeoCoords };
 
 export interface SolarCycleState {
   isDaylight: boolean;
@@ -32,10 +25,11 @@ export type DailyPrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export interface PrayerCountdownState {
   nextPrayerKey: DailyPrayerKey;
   nextAdhanTime: Date;
+  nextAdhanFormatted: string;
   nextIqamahTime: Date;
   nextIqamahFormatted: string;
   isBetweenAdhanAndIqamah: boolean;
-  countdownText: string; // HH:MM:SS
+  countdownText: string; // HH:MM:SS until Adhan entry
   timesFormatted: {
     fajr: string;
     sunrise: string;
@@ -46,9 +40,6 @@ export interface PrayerCountdownState {
   };
 }
 
-const DEFAULT_LAT = 24.7136;
-const DEFAULT_LNG = 46.6753;
-
 const IQAMAH_OFFSET_MINUTES: Record<DailyPrayerKey, number> = {
   fajr: 20,
   dhuhr: 15,
@@ -56,82 +47,6 @@ const IQAMAH_OFFSET_MINUTES: Record<DailyPrayerKey, number> = {
   maghrib: 10,
   isha: 15,
 };
-
-function resolveValidTz(tz?: string): string | undefined {
-  if (!tz) return undefined;
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date());
-    return tz;
-  } catch {
-    return undefined;
-  }
-}
-
-function resolveCalculationParams(countryCode?: string): CalculationParameters {
-  const code = countryCode?.toUpperCase();
-  if (!code) return CalculationMethod.UmmAlQura();
-
-  if (code === 'SA' || code === 'YE' || code === 'BH' || code === 'OM') {
-    return CalculationMethod.UmmAlQura();
-  }
-  if (code === 'AE') return CalculationMethod.Dubai();
-  if (code === 'KW') return CalculationMethod.Kuwait();
-  if (code === 'QA') return CalculationMethod.Qatar();
-  if (
-    code === 'EG' ||
-    code === 'SD' ||
-    code === 'LY' ||
-    code === 'DZ' ||
-    code === 'TN' ||
-    code === 'MA' ||
-    code === 'MR' ||
-    code === 'PS' ||
-    code === 'JO' ||
-    code === 'SY' ||
-    code === 'LB' ||
-    code === 'IQ' ||
-    code === 'SO' ||
-    code === 'DJ' ||
-    code === 'KM' ||
-    code === 'NG'
-  ) {
-    return CalculationMethod.Egyptian();
-  }
-  if (code === 'TR' || code === 'AZ') return CalculationMethod.Turkey();
-  if (code === 'ID' || code === 'MY' || code === 'SG' || code === 'BN') {
-    return CalculationMethod.Singapore();
-  }
-  if (code === 'PK' || code === 'IN' || code === 'BD' || code === 'AF') {
-    const params = CalculationMethod.Karachi();
-    params.madhab = Madhab.Hanafi;
-    return params;
-  }
-  if (code === 'US' || code === 'CA') return CalculationMethod.NorthAmerica();
-  if (code === 'IR') return CalculationMethod.Tehran();
-
-  return CalculationMethod.MuslimWorldLeague();
-}
-
-function getCalendarYmdInTz(date: Date, tz?: string): { year: number; month: number; day: number } {
-  const validTz = resolveValidTz(tz);
-  if (!validTz) {
-    return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
-  }
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: validTz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(date);
-    const year = Number(parts.find((p) => p.type === 'year')?.value ?? date.getFullYear());
-    const month = Number(parts.find((p) => p.type === 'month')?.value ?? date.getMonth() + 1);
-    const day = Number(parts.find((p) => p.type === 'day')?.value ?? date.getDate());
-    return { year, month, day };
-  } catch {
-    return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
-  }
-}
 
 function getLocalClockInTz(date: Date, tz?: string): { hour24: number; minute: number; isFriday: boolean } {
   const validTz = resolveValidTz(tz);
@@ -214,25 +129,12 @@ function formatCountdownMs(ms: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function computePrayerTimesForDayOffset(
-  baseDate: Date,
-  dayOffset: number,
-  coords?: GeoCoords | null
-): PrayerTimes {
-  const lat = coords?.lat ?? DEFAULT_LAT;
-  const lng = coords?.lng ?? DEFAULT_LNG;
-  const ymd = getCalendarYmdInTz(baseDate, coords?.tz);
-  const targetCalendarDate = new Date(ymd.year, ymd.month - 1, ymd.day + dayOffset);
-  const adhanCoords = new Coordinates(lat, lng);
-  const params = resolveCalculationParams(coords?.countryCode);
-  return new PrayerTimes(adhanCoords, targetCalendarDate, params);
-}
-
 export function getSolarCycleState(
   now: Date,
   coords?: GeoCoords | null
 ): SolarCycleState {
-  const todayPrayers = computePrayerTimesForDayOffset(now, 0, coords);
+  const geo = resolveEffectiveGeo(coords);
+  const todayPrayers = getDayPrayerTimes(now, 0, coords);
   const sunrise = todayPrayers.sunrise;
   const sunset = todayPrayers.maghrib;
 
@@ -241,7 +143,7 @@ export function getSolarCycleState(
   const sunsetMs = sunset.getTime();
 
   const isDaylight = nowMs >= sunriseMs && nowMs < sunsetMs;
-  const { hour24 } = getLocalClockInTz(now, coords?.tz);
+  const { hour24 } = getLocalClockInTz(now, geo.tz);
   // Morning Adhkar period: 03:00 until 15:00 local country time
   const isMorningPeriod = hour24 >= 3 && hour24 < 15;
 
@@ -258,10 +160,10 @@ export function getSolarCycleState(
     let nightEndMs: number;
     if (nowMs >= sunsetMs) {
       nightStartMs = sunsetMs;
-      const tomorrowPrayers = computePrayerTimesForDayOffset(now, 1, coords);
+      const tomorrowPrayers = getDayPrayerTimes(now, 1, coords);
       nightEndMs = tomorrowPrayers.sunrise.getTime();
     } else {
-      const yesterdayPrayers = computePrayerTimesForDayOffset(now, -1, coords);
+      const yesterdayPrayers = getDayPrayerTimes(now, -1, coords);
       nightStartMs = yesterdayPrayers.maghrib.getTime();
       nightEndMs = sunriseMs;
     }
@@ -285,8 +187,8 @@ export function getSolarCycleState(
     remainingHours,
     remainingMinutes,
     remainingSeconds,
-    sunriseFormatted: formatHmInTz(sunrise, coords?.tz),
-    sunsetFormatted: formatHmInTz(sunset, coords?.tz),
+    sunriseFormatted: formatHmInTz(sunrise, geo.tz),
+    sunsetFormatted: formatHmInTz(sunset, geo.tz),
   };
 }
 
@@ -294,8 +196,9 @@ export function getPrayerCountdownState(
   now: Date,
   coords?: GeoCoords | null
 ): PrayerCountdownState {
-  const todayPrayers = computePrayerTimesForDayOffset(now, 0, coords);
-  const tomorrowPrayers = computePrayerTimesForDayOffset(now, 1, coords);
+  const geo = resolveEffectiveGeo(coords);
+  const todayPrayers = getDayPrayerTimes(now, 0, coords);
+  const tomorrowPrayers = getDayPrayerTimes(now, 1, coords);
   const nowMs = now.getTime();
 
   const candidates: { key: DailyPrayerKey; adhan: Date }[] = [
@@ -307,37 +210,34 @@ export function getPrayerCountdownState(
     { key: 'fajr', adhan: tomorrowPrayers.fajr },
   ];
 
+  // Countdown strictly targets the next prayer's Adhan (entry time)
   let chosen = candidates[candidates.length - 1];
-  let chosenIqamah = new Date(
-    chosen.adhan.getTime() + IQAMAH_OFFSET_MINUTES[chosen.key] * 60_000
-  );
-
   for (const c of candidates) {
-    const iqamahAt = new Date(c.adhan.getTime() + IQAMAH_OFFSET_MINUTES[c.key] * 60_000);
-    if (iqamahAt.getTime() > nowMs) {
+    if (c.adhan.getTime() > nowMs) {
       chosen = c;
-      chosenIqamah = iqamahAt;
       break;
     }
   }
 
-  const isBetweenAdhanAndIqamah =
-    nowMs >= chosen.adhan.getTime() && nowMs < chosenIqamah.getTime();
+  const chosenIqamah = new Date(
+    chosen.adhan.getTime() + IQAMAH_OFFSET_MINUTES[chosen.key] * 60_000
+  );
 
   return {
     nextPrayerKey: chosen.key,
     nextAdhanTime: chosen.adhan,
+    nextAdhanFormatted: formatHmInTz(chosen.adhan, geo.tz),
     nextIqamahTime: chosenIqamah,
-    nextIqamahFormatted: formatHmInTz(chosenIqamah, coords?.tz),
-    isBetweenAdhanAndIqamah,
-    countdownText: formatCountdownMs(chosenIqamah.getTime() - nowMs),
+    nextIqamahFormatted: formatHmInTz(chosenIqamah, geo.tz),
+    isBetweenAdhanAndIqamah: false,
+    countdownText: formatCountdownMs(chosen.adhan.getTime() - nowMs),
     timesFormatted: {
-      fajr: formatHmInTz(todayPrayers.fajr, coords?.tz),
-      sunrise: formatHmInTz(todayPrayers.sunrise, coords?.tz),
-      dhuhr: formatHmInTz(todayPrayers.dhuhr, coords?.tz),
-      asr: formatHmInTz(todayPrayers.asr, coords?.tz),
-      maghrib: formatHmInTz(todayPrayers.maghrib, coords?.tz),
-      isha: formatHmInTz(todayPrayers.isha, coords?.tz),
+      fajr: formatHmInTz(todayPrayers.fajr, geo.tz),
+      sunrise: formatHmInTz(todayPrayers.sunrise, geo.tz),
+      dhuhr: formatHmInTz(todayPrayers.dhuhr, geo.tz),
+      asr: formatHmInTz(todayPrayers.asr, geo.tz),
+      maghrib: formatHmInTz(todayPrayers.maghrib, geo.tz),
+      isha: formatHmInTz(todayPrayers.isha, geo.tz),
     },
   };
 }
@@ -366,7 +266,8 @@ export function getGoldenWindowState(
   _solar: SolarCycleState,
   coords?: GeoCoords | null
 ): GoldenWindowState {
-  const todayPrayers = computePrayerTimesForDayOffset(now, 0, coords);
+  const geo = resolveEffectiveGeo(coords);
+  const todayPrayers = getDayPrayerTimes(now, 0, coords);
   const nowMs = now.getTime();
 
   const fajrMs = todayPrayers.fajr.getTime();
@@ -381,23 +282,19 @@ export function getGoldenWindowState(
 
   let nightStartMs: number;
   let nightEndMs: number;
-  let lastThirdStartMs: number;
 
   if (nowMs >= maghribMs) {
-    const sunnahTonight = new SunnahTimes(todayPrayers);
     nightStartMs = maghribMs;
-    const tomorrowPrayers = computePrayerTimesForDayOffset(now, 1, coords);
+    const tomorrowPrayers = getDayPrayerTimes(now, 1, coords);
     nightEndMs = tomorrowPrayers.fajr.getTime();
-    lastThirdStartMs = sunnahTonight.lastThirdOfTheNight.getTime();
   } else {
-    const yesterdayPrayers = computePrayerTimesForDayOffset(now, -1, coords);
-    const sunnahLastNight = new SunnahTimes(yesterdayPrayers);
+    const yesterdayPrayers = getDayPrayerTimes(now, -1, coords);
     nightStartMs = yesterdayPrayers.maghrib.getTime();
     nightEndMs = fajrMs;
-    lastThirdStartMs = sunnahLastNight.lastThirdOfTheNight.getTime();
   }
 
-  const { isFriday } = getLocalClockInTz(now, coords?.tz);
+  const lastThirdStartMs = nightStartMs + Math.round(((nightEndMs - nightStartMs) * 2) / 3);
+  const { isFriday } = getLocalClockInTz(now, geo.tz);
   const isLastThirdActive = nowMs >= lastThirdStartMs && nowMs < nightEndMs && nowMs >= nightStartMs;
 
   let type: GoldenWindowType;
@@ -432,9 +329,9 @@ export function getGoldenWindowState(
     dhuhrStage,
     isFriday,
     isLastThirdActive,
-    duhaStartFormatted: formatHmInTz(new Date(duhaStartMs), coords?.tz),
-    duhaEndFormatted: formatHmInTz(new Date(duhaEndMs), coords?.tz),
-    lastThirdTimeFormatted12h: format12hPartsInTz(new Date(lastThirdStartMs), coords?.tz),
+    duhaStartFormatted: formatHmInTz(new Date(duhaStartMs), geo.tz),
+    duhaEndFormatted: formatHmInTz(new Date(duhaEndMs), geo.tz),
+    lastThirdTimeFormatted12h: format12hPartsInTz(new Date(lastThirdStartMs), geo.tz),
     countdownText: formatCountdownMs(countdownMs),
   };
 }
@@ -833,15 +730,19 @@ export function getUpcomingSunnahScheduleEvents(
     });
   };
 
+  const geo = resolveEffectiveGeo(coords);
+
   for (let offset = 0; offset < daysAhead; offset++) {
-    const dayPrayers = computePrayerTimesForDayOffset(now, offset, coords);
-    const sunnahDay = new SunnahTimes(dayPrayers);
+    const dayPrayers = getDayPrayerTimes(now, offset, coords);
+    const nextDayPrayers = getDayPrayerTimes(now, offset + 1, coords);
 
     const fajrMs = dayPrayers.fajr.getTime();
     const sunriseMs = dayPrayers.sunrise.getTime();
     const dhuhrMs = dayPrayers.dhuhr.getTime();
     const maghribMs = dayPrayers.maghrib.getTime();
     const ishaMs = dayPrayers.isha.getTime();
+    const nightLastThirdMs =
+      maghribMs + Math.round(((nextDayPrayers.fajr.getTime() - maghribMs) * 2) / 3);
 
     if (toggles.rawatib12) {
       pushIfUpcoming('rawatib-fajr', fajrMs + 5 * 60 * 1000);
@@ -857,12 +758,12 @@ export function getUpcomingSunnahScheduleEvents(
     }
 
     const dayCheck = new Date(now.getTime() + offset * 86400000);
-    if (toggles.fridayHour && getLocalClockInTz(dayCheck, coords?.tz).isFriday) {
+    if (toggles.fridayHour && getLocalClockInTz(dayCheck, geo.tz).isFriday) {
       pushIfUpcoming('friday-hour', maghribMs - 60 * 60 * 1000);
     }
 
     if (toggles.lastThirdNight) {
-      pushIfUpcoming('last-third', sunnahDay.lastThirdOfTheNight.getTime());
+      pushIfUpcoming('last-third', nightLastThirdMs);
     }
   }
 

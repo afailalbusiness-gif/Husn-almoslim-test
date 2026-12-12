@@ -106,10 +106,13 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
             exit={anim.exit}
             transition={anim.transition}
             role="alert"
-            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[460px] mx-auto overflow-hidden rounded-full bg-[#0F172A]/95 text-slate-50 p-3.5 px-4 sm:px-5 border-2 border-[#F59E0B] backdrop-blur-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
+            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[460px] mx-auto overflow-hidden rounded-3xl sm:rounded-full glass-strong p-3.5 px-4 sm:px-5 border-2 backdrop-blur-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
             style={{
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'var(--accent)',
               boxShadow:
-                '0 18px 42px -12px rgba(0, 0, 0, 0.78), 0 0 26px -4px rgba(245, 158, 11, 0.35)',
+                '0 18px 42px -12px rgba(0, 0, 0, 0.58), 0 0 26px -4px rgba(var(--accent-rgb), 0.38)',
             }}
           >
             <div className="flex items-center justify-between gap-3">
@@ -132,7 +135,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-                  <span className="truncate" style={{ color: 'var(--accent)' }}>
+                  <span className="whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                     {alert.categoryLabel}
                   </span>
                   <span aria-hidden="true" className="opacity-50">
@@ -144,7 +147,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 </div>
 
                 {alert.completed ? (
-                  <p className="text-sm font-bold truncate" style={{ color: 'var(--accent-gold)' }}>
+                  <p className="text-sm font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent-gold)' }}>
                     {t.tasbihCompletedMessage}
                   </p>
                 ) : (
@@ -152,14 +155,16 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     <p
                       dir="rtl"
                       lang="ar"
-                      className="font-amiri banner-dhikr-scaled line-clamp-2 text-slate-50"
+                      className="font-amiri banner-dhikr-scaled line-clamp-2"
+                      style={{ color: 'var(--text-primary)' }}
                     >
                       {alert.dhikrText}
                     </p>
                     {language !== 'ar' && alert.meaning && (
                       <p
                         dir={meaningDir}
-                        className="text-[11px] leading-snug text-slate-300 line-clamp-2"
+                        className="text-[11px] leading-snug line-clamp-2"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
                         {alert.meaning}
                       </p>
@@ -167,7 +172,10 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   </div>
                 )}
 
-                <div className="h-1 w-full rounded-full overflow-hidden bg-white/15">
+                <div
+                  className="h-1 w-full rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'var(--border-subtle)' }}
+                >
                   <div
                     className="h-full rounded-full transition-all duration-200"
                     style={{
@@ -199,7 +207,11 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 <button
                   type="button"
                   onClick={onDismiss}
-                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-secondary)',
+                  }}
                   aria-label={t.bannerDismiss}
                 >
                   <X className="w-4 h-4" />
@@ -247,7 +259,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold truncate" style={{ color: 'var(--accent)' }}>
+                    <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                       {alert.categoryLabel}
                     </div>
                     <div
@@ -377,7 +389,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold truncate" style={{ color: 'var(--accent)' }}>
+                  <span className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                     {alert.categoryLabel}
                   </span>
                   <button
@@ -620,7 +632,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
                     <Gem className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <span className="text-xs font-bold truncate" style={{ color: 'var(--accent)' }}>
+                    <span className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                       {alert.categoryLabel}
                     </span>
                   </div>

@@ -112,6 +112,26 @@ export type PopupAnimationOption = 'slide-top' | 'glow-fade' | 'elastic-bounce' 
 
 export type ChapterLayoutMode = 'grid-4' | 'grid-2' | 'list';
 
+export type PrayerCalculationMethodId =
+  | 'umm_al_qura'
+  | 'egyptian'
+  | 'dubai'
+  | 'kuwait'
+  | 'qatar'
+  | 'jordan'
+  | 'morocco'
+  | 'algeria'
+  | 'tunisia'
+  | 'turkey'
+  | 'france'
+  | 'russia'
+  | 'singapore'
+  | 'karachi'
+  | 'isna'
+  | 'tehran'
+  | 'portugal'
+  | 'mwl';
+
 export interface LocationSelection {
   mode: 'auto' | 'country';
   countryCode?: string;
@@ -120,6 +140,7 @@ export interface LocationSelection {
   lat: number;
   lng: number;
   tz?: string;
+  calculationMethod?: PrayerCalculationMethodId;
 }
 
 export interface AppSettings {

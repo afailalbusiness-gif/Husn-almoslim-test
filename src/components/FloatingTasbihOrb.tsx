@@ -323,9 +323,9 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               }}
               className="absolute -top-1.5 -left-1.5 z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
               style={{
-                borderColor: 'rgba(245, 158, 11, 0.55)',
-                color: '#F59E0B',
-                backgroundColor: '#0B0F13',
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--accent)',
+                backgroundColor: 'var(--bg-surface-strong)',
               }}
               aria-label={t.floatingTasbihExpandPanel}
               title={t.floatingTasbihExpandPanel}
@@ -345,10 +345,10 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               } shadow-2xl`}
               style={{
                 background:
-                  'radial-gradient(circle at 30% 28%, rgba(245, 158, 11, 0.2), #0D131A 74%)',
+                  'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.24), var(--bg-surface-strong) 74%)',
                 boxShadow: orb.isDragging
-                  ? '0 18px 36px -4px rgba(245, 158, 11, 0.55)'
-                  : '0 12px 30px -6px rgba(0, 0, 0, 0.65), 0 0 22px -6px rgba(245, 158, 11, 0.4)',
+                  ? '0 18px 36px -4px rgba(var(--accent-rgb), 0.55)'
+                  : '0 12px 30px -6px rgba(0, 0, 0, 0.45), 0 0 22px -6px rgba(var(--accent-rgb), 0.42)',
               }}
               aria-label={`${t.floatingTasbihTitle}: ${state.count}`}
             >
@@ -358,7 +358,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   cy="32"
                   r={radius}
                   fill="none"
-                  stroke="rgba(245, 158, 11, 0.22)"
+                  stroke="rgba(var(--accent-rgb), 0.22)"
                   strokeWidth="5"
                 />
                 <circle
@@ -366,7 +366,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   cy="32"
                   r={radius}
                   fill="none"
-                  stroke={reachedTarget ? '#FBBF24' : '#F59E0B'}
+                  stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
                   strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray={circ}
@@ -378,14 +378,14 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-1">
                 <span
                   className="text-base font-extrabold tabular-nums leading-none"
-                  style={{ color: reachedTarget ? '#FBBF24' : '#FAFAFA' }}
+                  style={{ color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-primary)' }}
                   dir="ltr"
                 >
                   {state.count}
                 </span>
                 <span
                   className="text-[10px] font-bold tabular-nums mt-0.5 leading-none"
-                  style={{ color: '#F59E0B' }}
+                  style={{ color: 'var(--accent)' }}
                   dir="ltr"
                 >
                   {hasTarget ? `/ ${state.target}` : '∞'}
@@ -431,7 +431,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   <SlidersHorizontal className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.floatingTasbihTitle}
                   </div>
                   <div className="text-[11px] tabular-nums" style={{ color: 'var(--accent-gold)' }} dir="ltr">
@@ -622,7 +622,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   <span key={burstKey} className="tap-burst-ring" aria-hidden="true" />
                 )}
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t.tapNowLabel}</span>
+                <span className="whitespace-normal break-words leading-snug">{t.tapNowLabel}</span>
                 <span className="tabular-nums" dir="ltr">
                   ({state.count})
                 </span>

@@ -81,7 +81,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 </span>
 
                 {/* 3. Label */}
-                <span className="whitespace-nowrap truncate max-w-full px-1 leading-tight">
+                <span className="whitespace-normal break-words leading-snug text-center max-w-full px-1 text-[10px] sm:text-xs">
                   {item.label}
                 </span>
               </button>

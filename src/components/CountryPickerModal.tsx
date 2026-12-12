@@ -67,6 +67,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
       lat: country.lat,
       lng: country.lng,
       tz: country.tz,
+      calculationMethod: country.calculationMethod,
     });
     setErrorMsg(null);
     onClose();
@@ -76,15 +77,13 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
     setIsDetecting(true);
     setErrorMsg(null);
     try {
-      const detected = await detectAutoLocation();
-      if (detected) {
-        onSelectLocation(detected);
-        onClose();
-      } else {
-        setErrorMsg(t.locationErrorMsg);
-      }
+      const detected = await detectAutoLocation((instantLoc) => {
+        onSelectLocation(instantLoc);
+      });
+      onSelectLocation(detected);
+      onClose();
     } catch {
-      setErrorMsg(t.locationErrorMsg);
+      onClose();
     } finally {
       setIsDetecting(false);
     }
@@ -141,7 +140,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
                   </span>
                   <div className="min-w-0">
                     <h2
-                      className="text-sm sm:text-base font-bold leading-snug truncate"
+                      className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {t.locationModalTitle}
@@ -274,12 +273,12 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
                           {country.code}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs sm:text-sm font-semibold truncate">
+                          <div className="text-xs sm:text-sm font-semibold whitespace-normal break-words leading-snug">
                             {localized}
                           </div>
                           {language !== 'en' && (
                             <div
-                              className="text-[10px] truncate opacity-70"
+                              className="text-[10px] whitespace-normal break-words leading-snug opacity-70"
                               style={{ color: 'var(--text-muted)' }}
                               dir="ltr"
                             >

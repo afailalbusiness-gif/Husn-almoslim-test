@@ -1,6 +1,29 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --bg-canvas: #0b0f13;
+    --bg-canvas-2: #121821;
+    --bg-surface: rgba(18, 24, 32, 0.78);
+    --bg-surface-strong: rgba(20, 27, 36, 0.94);
+    --bg-surface-hover: rgba(28, 36, 48, 0.88);
+    --border-luminous: rgba(245, 158, 11, 0.34);
+    --border-subtle: rgba(228, 228, 231, 0.12);
+    --text-primary: #fafafa;
+    --text-secondary: #d4d4d8;
+    --text-muted: #8b8b96;
+    --accent: #f59e0b;
+    --accent-rgb: 245, 158, 11;
+    --accent-contrast: #170f02;
+    --accent-gold: #fbbf24;
+    --accent-gold-rgb: 251, 191, 36;
+    --shadow-deep: 0 24px 64px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --mesh-1: rgba(245, 158, 11, 0.14);
+    --mesh-2: rgba(148, 163, 184, 0.09);
+    --dhikr-font-scale: 1;
+    color-scheme: dark;
+  }
+
   [data-theme="royal-emerald"] {
     --bg-canvas: #05130f;
     --bg-canvas-2: #081e18;
@@ -156,7 +179,6 @@
     color-scheme: dark;
   }
 
-  :root,
   [data-theme="obsidian-titanium"] {
     --bg-canvas: #0b0f13;
     --bg-canvas-2: #121821;
@@ -181,7 +203,7 @@
   }
 
   html {
-    font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+    font-family: "Cairo", system-ui, -apple-system, sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     scroll-behavior: smooth;
@@ -213,7 +235,7 @@
 }
 
 .font-ui {
-  font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  font-family: "Cairo", system-ui, -apple-system, sans-serif;
 }
 
 /* Globally scaled fluid dhikr and title typography using clamp() and --dhikr-font-scale */
@@ -398,8 +420,8 @@
   position: absolute;
   inset: -4px;
   border-radius: 9999px;
-  border: 2px solid #f59e0b;
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.55);
   pointer-events: none;
   will-change: transform, opacity;
   animation: tasbihOuterRipple 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -409,8 +431,8 @@
   position: absolute;
   inset: -4px;
   border-radius: 9999px;
-  border: 1.5px solid #fbbf24;
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+  border: 1.5px solid var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb), 0.45);
   pointer-events: none;
   will-change: transform, opacity;
   animation: tasbihOuterRipple 850ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
@@ -563,6 +585,58 @@
   }
 }
 
+@keyframes splashVectorDraw {
+  0% {
+    stroke-dashoffset: var(--path-len, 420);
+    fill-opacity: 0;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+    fill-opacity: 0;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    fill-opacity: 0.2;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill-opacity: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes splashStrokeOnlyDraw {
+  0% {
+    stroke-dashoffset: var(--path-len, 200);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: var(--target-opacity, 1);
+  }
+}
+
+.splash-vector-path {
+  stroke-dasharray: var(--path-len, 420);
+  stroke-dashoffset: var(--path-len, 420);
+  fill-opacity: 0;
+  opacity: 0;
+  animation: splashVectorDraw var(--draw-dur, 2.1s) cubic-bezier(0.22, 1, 0.36, 1) var(--draw-delay, 0.1s) forwards;
+  will-change: stroke-dashoffset, fill-opacity, opacity;
+}
+
+.splash-stroke-path {
+  stroke-dasharray: var(--path-len, 200);
+  stroke-dashoffset: var(--path-len, 200);
+  opacity: 0;
+  animation: splashStrokeOnlyDraw var(--draw-dur, 1.8s) cubic-bezier(0.22, 1, 0.36, 1) var(--draw-delay, 0.4s) forwards;
+  will-change: stroke-dashoffset, opacity;
+}
+
 .splash-stroke-draw {
   stroke-dasharray: var(--stroke-len, 320);
   stroke-dashoffset: var(--stroke-len, 320);
@@ -573,6 +647,44 @@
 .splash-fill-reveal {
   opacity: 0;
   animation: splashFillReveal var(--fill-dur, 0.45s) cubic-bezier(0.22, 1, 0.36, 1) var(--fill-delay, 0.3s) forwards;
+}
+
+@keyframes splashEmblemPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow:
+      0 28px 64px -12px rgba(0, 0, 0, 0.78),
+      0 0 42px -4px rgba(16, 185, 129, 0.36),
+      0 0 24px -6px rgba(245, 158, 11, 0.30);
+  }
+  50% {
+    transform: scale(1.03);
+    box-shadow:
+      0 32px 72px -10px rgba(0, 0, 0, 0.82),
+      0 0 64px 2px rgba(16, 185, 129, 0.54),
+      0 0 40px 0px rgba(251, 191, 36, 0.44);
+  }
+}
+
+@keyframes splashHaloBreathe {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.92;
+  }
+}
+
+.splash-emblem-pulse {
+  animation: splashEmblemPulse 2.6s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.splash-halo-breathe {
+  animation: splashHaloBreathe 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .splash-icon-sweep {
@@ -590,7 +702,7 @@
   transform: translateX(-150%) skewX(-22deg);
   opacity: 0;
   pointer-events: none;
-  animation: splashIconSweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) 2.55s forwards;
+  animation: splashIconSweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) 2.4s forwards;
   will-change: transform, opacity;
 }
 
@@ -616,7 +728,7 @@
 .splash-progress-fill {
   transform: scaleX(0);
   transform-origin: left center;
-  animation: splashProgressFill 4s cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: splashProgressFill 5s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
   will-change: transform;
 }
 
@@ -686,8 +798,12 @@ button:not(:disabled):active,
   .shape-ripple-delayed,
   .dhikr-lightning-card,
   .dhikr-lightning-beam::before,
+  .splash-vector-path,
+  .splash-stroke-path,
   .splash-stroke-draw,
   .splash-fill-reveal,
+  .splash-emblem-pulse,
+  .splash-halo-breathe,
   .splash-icon-sweep,
   .splash-gold-verse,
   .splash-progress-fill,
@@ -696,6 +812,15 @@ button:not(:disabled):active,
   }
   :where(button:not(:disabled), [role="button"]:not([aria-disabled="true"])):active {
     scale: 1 !important;
+  }
+  .splash-vector-path {
+    stroke-dashoffset: 0 !important;
+    fill-opacity: 1 !important;
+    opacity: 1 !important;
+  }
+  .splash-stroke-path {
+    stroke-dashoffset: 0 !important;
+    opacity: var(--target-opacity, 1) !important;
   }
   .splash-stroke-draw,
   .splash-fill-reveal {

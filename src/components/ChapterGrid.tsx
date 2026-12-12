@@ -499,7 +499,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
                   className="w-full min-h-[44px] text-start px-3 py-2 rounded-xl text-xs sm:text-sm font-medium leading-relaxed transition-colors cursor-pointer flex items-center justify-between gap-2 group hover:bg-white/10"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  <span className="truncate min-w-0 flex-1" dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
+                  <span className="whitespace-normal break-words leading-snug min-w-0 flex-1" dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
                     {sug.title}
                   </span>
                   <span

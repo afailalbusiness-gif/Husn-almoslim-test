@@ -17,6 +17,7 @@ import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { getUpcomingSunnahScheduleEvents } from '../utils/solarTime';
 import { getUpcomingFastingEvents } from './fastingService';
 import type { FastingReminderConfig } from '../types/hisn';
+import type { NativeThemePalette } from '../utils/themePalette';
 
 export const NATIVE_POPUP_CHANNEL_ID = 'hisn_popup_channel';
 export const NATIVE_ACTION_TYPE_ID = 'HISN_TASBIH_ACTIONS';
@@ -138,12 +139,45 @@ export function setNativePopupConfig(
 }
 
 /**
+ * Pushes the active theme & custom accent color palette to Android native floating overlays
+ */
+export function setNativeThemeConfig(palette: NativeThemePalette): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.setThemeConfig) {
+    try {
+      (window as any).HisnNative.setThemeConfig(JSON.stringify(palette));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
  */
 export function consumeNativePendingTasbih(): number {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.consumePendingTasbih) {
     try {
       const count = Number((window as any).HisnNative.consumePendingTasbih());
+      return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Atomically reads and resets pending completed tasbih rounds from Android SharedPreferences
+ */
+export function consumeNativePendingCompletedSessions(): number {
+  if (
+    typeof window !== 'undefined' &&
+    typeof (window as any).HisnNative?.consumePendingCompletedSessions === 'function'
+  ) {
+    try {
+      const count = Number((window as any).HisnNative.consumePendingCompletedSessions());
       return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
     } catch {
       return 0;
@@ -254,7 +288,7 @@ export async function checkNativeNotificationPermission(): Promise<NotificationP
 }
 
 export async function registerNativeTasbihAction(tapTitle = 'سبّح الآن'): Promise<void> {
-  if (!isNativePlatform()) return;
+  if (!isNativePlatform() || hasHisnNativeBridge()) return;
   try {
     await LocalNotifications.registerActionTypes({
       types: [
@@ -301,6 +335,11 @@ export async function initNativeNotifications(
     }
   } catch {
     // Continue creating channel & action types
+  }
+
+  if (hasHisnNativeBridge()) {
+    await cancelAllScheduledNativeReminders();
+    return perm;
   }
 
   try {
@@ -562,7 +601,7 @@ export async function scheduleNativeReminders(
     });
   }
 
-  if (!isCapacitor || notifications.length === 0) return;
+  if (!isCapacitor || isBridge || notifications.length === 0) return;
 
   try {
     await LocalNotifications.schedule({ notifications });
@@ -584,7 +623,7 @@ export async function fireImmediateNativePopup(
   payload: NativeNotificationPayload,
   title: string
 ): Promise<boolean> {
-  if (!isNativePlatform()) return false;
+  if (!isNativePlatform() || hasHisnNativeBridge()) return false;
 
   const immediateId = Math.floor(1000 + (Date.now() % 8000));
   const bodyText = payload.meaning
@@ -632,7 +671,7 @@ export async function updateNativeTasbihProgress(
   targetLabel: string,
   timesLabel: string
 ): Promise<void> {
-  if (!isNativePlatform()) return;
+  if (!isNativePlatform() || hasHisnNativeBridge()) return;
 
   try {
     await LocalNotifications.cancel({ notifications: [{ id: notificationId }] });

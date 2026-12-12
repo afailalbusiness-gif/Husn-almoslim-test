@@ -39,6 +39,7 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
+import { openNativeAppSettings } from '../services/nativeNotifications';
 
 interface RemindMeViewProps {
   t: Translations;
@@ -926,6 +927,22 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           />
         </button>
       </section>
+
+      {isAndroidNative && (
+        <button
+          type="button"
+          onClick={() => openNativeAppSettings()}
+          className="w-full py-2.5 px-4 rounded-2xl glass-card border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          style={{
+            borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+            color: 'var(--accent-gold)',
+            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.08)',
+          }}
+        >
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span>إعدادات الأذونات والخلفية (مهم لهواتف شاومي/MIUI والظهور فوق القفل)</span>
+        </button>
+      )}
 
       {/* Collapsible Compact Daily Notification Tasbih Log Accordion (Collapsed by Default) */}
       <section className="glass-card rounded-2xl overflow-hidden">

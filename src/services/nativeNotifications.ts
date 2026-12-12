@@ -217,6 +217,21 @@ export function isNativeShowOnLockscreen(): boolean {
 }
 
 /**
+ * Opens Android app settings (useful for enabling background popups & lockscreen display on MIUI/Xiaomi/Huawei)
+ */
+export function openNativeAppSettings(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.openAppSettings) {
+    try {
+      (window as any).HisnNative.openAppSettings();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
  */
 export function consumeNativePendingTasbih(): number {

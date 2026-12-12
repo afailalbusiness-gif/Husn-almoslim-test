@@ -176,6 +176,21 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public void openAppSettings() {
+                runOnUiThread(() -> {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+
+            @JavascriptInterface
             public void launchTasbih() {
                 toggleTasbih();
             }

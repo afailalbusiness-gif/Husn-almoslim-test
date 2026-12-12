@@ -26,18 +26,36 @@ jobs:
           cp -f android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
           node -e '
             const fs = require("fs");
+
+            // 1. إصلاح ملف FloatingCapsuleService.java
+            const fc = "android/app/src/main/java/com/hisn/muslim/app/FloatingCapsuleService.java";
+            if (fs.existsSync(fc)) {
+              let c = fs.readFileSync(fc, "utf8");
+              if (!c.includes("android.os.PowerManager")) {
+                c = c.replace(/(package\s+[\w.]+;)/, "$1\nimport android.os.PowerManager;");
+              }
+              fs.writeFileSync(fc, c);
+            }
+
+            // 2. إصلاح ملف FloatingTasbihService.java
             const ft = "android/app/src/main/java/com/hisn/muslim/app/FloatingTasbihService.java";
             let t = fs.readFileSync(ft, "utf8");
+            if (!t.includes("android.service.quicksettings.TileService")) {
+              t = t.replace(/(package\s+[\w.]+;)/, "$1\nimport android.service.quicksettings.TileService;");
+            }
             t = t.replace(/private final Interpolator rippleInterpolator/g, "private final android.view.animation.Interpolator rippleInterpolator");
             t = t.replace(/,\s*headerIconBox/g, "").replace(/LinearLayout\s+headerIconBox\s*;/g, "");
             t = t.replace("public class FloatingTasbihService extends Service {", "public class FloatingTasbihService extends Service {\n    private android.widget.FrameLayout headerIconBox;");
             fs.writeFileSync(ft, t);
 
+            // 3. إنشاء أيقونة وخدمة المسبحة السريعة
             const ns = ["http://schemas", "android", "com/apk/res/android"].join(".");
             const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2.2A1.7,1.7 0 1,0 12,5.6A1.7,1.7 0 1,0 12,2.2ZM7.4,3.8A1.7,1.7 0 1,0 7.4,7.2A1.7,1.7 0 1,0 7.4,3.8ZM16.6,3.8A1.7,1.7 0 1,0 16.6,7.2A1.7,1.7 0 1,0 16.6,3.8ZM4.4,7.8A1.7,1.7 0 1,0 4.4,11.2A1.7,1.7 0 1,0 4.4,7.8ZM19.6,7.8A1.7,1.7 0 1,0 19.6,11.2A1.7,1.7 0 1,0 19.6,7.8ZM4.8,12.8A1.7,1.7 0 1,0 4.8,16.2A1.7,1.7 0 1,0 4.8,12.8ZM19.2,12.8A1.7,1.7 0 1,0 19.2,16.2A1.7,1.7 0 1,0 19.2,12.8ZM8.2,16.6A1.7,1.7 0 1,0 8.2,20A1.7,1.7 0 1,0 8.2,16.6ZM15.8,16.6A1.7,1.7 0 1,0 15.8,20A1.7,1.7 0 1,0 15.8,16.6ZM11.2,18h1.6v4.8h-1.6z"/></vector>`;
             fs.writeFileSync("android/app/src/main/res/drawable/ic_tasbih_tile.xml", svg);
             const tile = `package com.hisn.muslim.app;\nimport android.app.PendingIntent; import android.content.Intent; import android.graphics.drawable.Icon; import android.net.Uri; import android.os.Build; import android.provider.Settings; import android.service.quicksettings.*;\npublic class TasbihTileService extends TileService { public void onStartListening() { Tile t = getQsTile(); if (t != null) { t.setLabel("مسبحة"); t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile)); t.setState(Tile.STATE_ACTIVE); t.updateTile(); } } public void onClick() { if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE)); else startActivityAndCollapse(i); return; } Intent s = new Intent(this, FloatingTasbihService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s); } }`;
             fs.writeFileSync("android/app/src/main/java/com/hisn/muslim/app/TasbihTileService.java", tile);
+
+            // 4. تحديث AndroidManifest.xml
             let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
             const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;
             const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;

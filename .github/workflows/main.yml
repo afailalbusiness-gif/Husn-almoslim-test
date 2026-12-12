@@ -29,7 +29,8 @@ jobs:
             const ft = "android/app/src/main/java/com/hisn/muslim/app/FloatingTasbihService.java";
             let t = fs.readFileSync(ft, "utf8");
             t = t.replace(/private final Interpolator rippleInterpolator/g, "private final android.view.animation.Interpolator rippleInterpolator");
-            t = t.replace(/LinearLayout headerIconBox;/g, "FrameLayout headerIconBox;");
+            t = t.replace(/,\s*headerIconBox/g, "").replace(/LinearLayout\s+headerIconBox\s*;/g, "");
+            t = t.replace("public class FloatingTasbihService extends Service {", "public class FloatingTasbihService extends Service {\n    private android.widget.FrameLayout headerIconBox;");
             fs.writeFileSync(ft, t);
 
             const ns = ["http://schemas", "android", "com/apk/res/android"].join(".");

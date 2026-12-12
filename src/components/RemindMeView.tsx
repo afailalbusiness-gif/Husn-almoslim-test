@@ -11,6 +11,7 @@ import {
   Clock,
   Crown,
   Eye,
+  Lock,
   Maximize2,
   MoonStar,
   Palette,
@@ -63,6 +64,7 @@ interface RemindMeViewProps {
 }
 
 const VIBRATION_STORAGE_KEY = 'hisn_vibration_enabled_v1';
+const LOCKSCREEN_STORAGE_KEY = 'hisn_show_on_lockscreen_v1';
 
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
@@ -70,6 +72,16 @@ const isAndroidNative =
 function loadVibrationEnabled(): boolean {
   try {
     const raw = localStorage.getItem(VIBRATION_STORAGE_KEY);
+    if (raw === 'false') return false;
+  } catch {
+    // Default enabled
+  }
+  return true;
+}
+
+function loadShowOnLockscreen(): boolean {
+  try {
+    const raw = localStorage.getItem(LOCKSCREEN_STORAGE_KEY);
     if (raw === 'false') return false;
   } catch {
     // Default enabled
@@ -510,6 +522,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
+  const [showOnLockscreen, setShowOnLockscreen] = useState<boolean>(loadShowOnLockscreen);
 
   const handleToggleVibration = () => {
     const next = !vibrationEnabled;
@@ -527,6 +540,19 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       } catch {
         // Ignore blocked vibration on desktop
       }
+    }
+  };
+
+  const handleToggleShowOnLockscreen = () => {
+    const next = !showOnLockscreen;
+    setShowOnLockscreen(next);
+    try {
+      localStorage.setItem(LOCKSCREEN_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+    if (isAndroidNative) {
+      (window as any).HisnNative?.setShowOnLockscreen?.(next);
     }
   };
 
@@ -842,6 +868,55 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           style={{
             backgroundColor: vibrationEnabled ? 'var(--accent)' : 'var(--border-subtle)',
             boxShadow: vibrationEnabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+          }}
+        >
+          <motion.span
+            layout
+            transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+            className="block w-5 h-5 rounded-full bg-white shadow"
+          />
+        </button>
+      </section>
+
+      {/* Lockscreen & Wake Screen Overlay Toggle Option */}
+      <section className="glass-card rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+            style={{
+              backgroundColor: showOnLockscreen
+                ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                : 'rgba(var(--accent-rgb), 0.1)',
+              borderColor: showOnLockscreen
+                ? 'rgba(var(--accent-gold-rgb), 0.35)'
+                : 'var(--border-subtle)',
+              color: showOnLockscreen ? 'var(--accent-gold)' : 'var(--text-secondary)',
+            }}
+          >
+            <Lock className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.lockscreenAlertTitle}
+            </h2>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.lockscreenAlertDesc}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showOnLockscreen}
+          aria-label={t.lockscreenAlertTitle}
+          onClick={handleToggleShowOnLockscreen}
+          className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+            showOnLockscreen ? 'justify-end' : 'justify-start'
+          }`}
+          style={{
+            backgroundColor: showOnLockscreen ? 'var(--accent)' : 'var(--border-subtle)',
+            boxShadow: showOnLockscreen ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
           }}
         >
           <motion.span

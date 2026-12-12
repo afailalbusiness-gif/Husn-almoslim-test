@@ -177,6 +177,11 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void launchTasbih() {
+                toggleTasbih();
+            }
+
+            @JavascriptInterface
+            public void toggleTasbih() {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
                     runOnUiThread(() -> Toast.makeText(
                             MainActivity.this,
@@ -188,6 +193,14 @@ public class MainActivity extends BridgeActivity {
                 }
                 Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
                 i.setAction("TOGGLE");
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            }
+
+            @JavascriptInterface
+            public void stopTasbih() {
+                Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
+                i.setAction("TOGGLE_OFF");
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                 else startService(i);
             }
@@ -228,6 +241,18 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                 }
+            }
+
+            @JavascriptInterface
+            public void setShowOnLockscreen(boolean enabled) {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                prefs.edit().putBoolean("hisn_show_on_lockscreen_v1", enabled).commit();
+            }
+
+            @JavascriptInterface
+            public boolean isShowOnLockscreen() {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                return prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
             }
 
             @JavascriptInterface

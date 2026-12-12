@@ -164,7 +164,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       }}
       onClick={onComplete}
       onTouchStart={onComplete}
-      className="fixed inset-0 w-screen h-screen z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden m-0 p-0 will-change-transform transform-gpu"
+      className="fixed inset-[-4px] w-[calc(100vw+8px)] h-[calc(100vh+8px)] z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden m-0 p-0 will-change-transform transform-gpu splash-smooth-fade"
       style={{
         paddingTop: 'calc(2.25rem + env(safe-area-inset-top, 0px))',
         paddingBottom: 'calc(2.25rem + env(safe-area-inset-bottom, 0px))',

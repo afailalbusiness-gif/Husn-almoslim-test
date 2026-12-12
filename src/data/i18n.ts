@@ -183,6 +183,8 @@ export interface Translations {
   popupStudioSubtitle: string;
   vibrationAlertTitle: string;
   vibrationAlertDesc: string;
+  lockscreenAlertTitle: string;
+  lockscreenAlertDesc: string;
   previewBtnLabel: string;
   popupStyleLabel: string;
   popupAnimationStyleLabel: string;
@@ -540,6 +542,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'خصص شكل النافذة المنبثقة وحركة دخولها عند تلقي تذكيرات الأذكار.',
     vibrationAlertTitle: 'الاهتزاز عند التنبيه',
     vibrationAlertDesc: 'تفعيل أو إيقاف الاهتزاز اللطيف عند ظهور النافذة المنبثقة وعند النقر على التسبيح.',
+    lockscreenAlertTitle: 'الظهور فوق شاشة القفل وإضاءة الشاشة تلقائياً',
+    lockscreenAlertDesc: 'تشغيل المسبحة ونوافذ الأذكار المنبثقة فوق شاشة القفل، وإضاءة الشاشة تلقائياً حتى عندما تكون سوداء أو في وضع السكون.',
     previewBtnLabel: 'معاينة',
     popupStyleLabel: 'تصميم النافذة المنبثقة',
     popupAnimationStyleLabel: 'حركة الدخول والخروج',
@@ -901,6 +905,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'Customize the visual style and entrance animation of dhikr reminder pop-ups.',
     vibrationAlertTitle: 'Vibrate on Alert',
     vibrationAlertDesc: 'Enable or disable gentle vibration when pop-ups appear and on tasbih taps.',
+    lockscreenAlertTitle: 'Show on Lock Screen & Wake Screen',
+    lockscreenAlertDesc: 'Display the floating tasbih and reminder pop-ups over the lock screen, automatically waking the screen when off.',
     previewBtnLabel: 'Preview',
     popupStyleLabel: 'Pop-up Visual Style',
     popupAnimationStyleLabel: 'Entrance Animation',
@@ -1262,6 +1268,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'Personnalisez le style visuel et l’animation d’apparition des rappels.',
     vibrationAlertTitle: 'Vibration lors de l’alerte',
     vibrationAlertDesc: 'Activer ou désactiver la vibration douce à l’apparition des pop-ups et lors du tasbih.',
+    lockscreenAlertTitle: 'Afficher sur l’écran de verrouillage et allumer l’écran',
+    lockscreenAlertDesc: 'Afficher le tasbih flottant et les popups sur l’écran verrouillé, et allumer automatiquement l’écran en veille.',
     previewBtnLabel: 'Aperçu',
     popupStyleLabel: 'Style visuel de la pop-up',
     popupAnimationStyleLabel: 'Animation d’apparition',
@@ -1623,6 +1631,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'Personaliza el estilo visual y animación de entrada de las alertas.',
     vibrationAlertTitle: 'Vibrar al alertar',
     vibrationAlertDesc: 'Activa o desactiva la vibración suave al aparecer la ventana emergente y al pulsar tasbih.',
+    lockscreenAlertTitle: 'Mostrar en pantalla de bloqueo y encender pantalla',
+    lockscreenAlertDesc: 'Mostrar el tasbih flotante y ventanas emergentes sobre la pantalla de bloqueo, encendiendo la pantalla apagada.',
     previewBtnLabel: 'Vista previa',
     popupStyleLabel: 'Estilo de ventana emergente',
     popupAnimationStyleLabel: 'Animación de entrada',
@@ -1984,6 +1994,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'Zikir bildirim pencerelerinin görünümünü ve giriş animasyonunu özelleştirin.',
     vibrationAlertTitle: 'Uyarıda Titreşim',
     vibrationAlertDesc: 'Açılır pencere göründüğünde ve tesbihe dokunulduğunda hafif titreşimi açın veya kapatın.',
+    lockscreenAlertTitle: 'Kilit Ekranında Göster ve Ekranı Uyandır',
+    lockscreenAlertDesc: 'Yüzen tesbihi ve zikir pencerelerini kilit ekranı üzerinde gösterin ve ekran kapalıyken otomatik uyandırın.',
     previewBtnLabel: 'Önizleme',
     popupStyleLabel: 'Açılır Pencere Tasarımı',
     popupAnimationStyleLabel: 'Giriş Animasyonu',
@@ -2345,6 +2357,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'ذکر پاپ اپ ونڈو کا ڈیزائن اور اینیمیشن منتخب کریں۔',
     vibrationAlertTitle: 'تنبیہ پر وائبریشن',
     vibrationAlertDesc: 'پاپ اپ ونڈو ظاہر ہونے اور تسبیح پر ٹیپ کرنے کے وقت ہلکی وائبریشن آن یا آف کریں۔',
+    lockscreenAlertTitle: 'لاک اسکرین پر دکھائیں اور اسکرین روشن کریں',
+    lockscreenAlertDesc: 'تسبیح اور دعائیہ پاپ اپس کو لاک اسکرین پر چلائیں اور اسکرین بند ہونے پر بھی خودکار روشن کریں۔',
     previewBtnLabel: 'پیش نظارہ',
     popupStyleLabel: 'پاپ اپ ڈیزائن',
     popupAnimationStyleLabel: 'داخلے کی حرکت',
@@ -2706,6 +2720,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupStudioSubtitle: 'Sesuaikan desain jendela pop-up dan animasi masuk pengingat dzikir.',
     vibrationAlertTitle: 'Getar Saat Pengingat',
     vibrationAlertDesc: 'Aktifkan atau nonaktifkan getaran lembut saat pop-up muncul dan saat mengetuk tasbih.',
+    lockscreenAlertTitle: 'Tampilkan di Layar Kunci & Bangunkan Layar',
+    lockscreenAlertDesc: 'Tampilkan tasbih melayang dan jendela pengingat di atas layar kunci, serta nyalakan layar saat mati.',
     previewBtnLabel: 'Pratinjau',
     popupStyleLabel: 'Desain Pop-up',
     popupAnimationStyleLabel: 'Animasi Masuk',

@@ -620,12 +620,57 @@
   }
 }
 
+@keyframes splashSmoothFade {
+  0% { opacity: 0; transform: scale(0.97); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.splash-smooth-fade {
+  animation: splashSmoothFade 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes splashVectorDraw {
+  0% {
+    stroke-dashoffset: var(--path-len, 420);
+    fill-opacity: 0;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+    fill-opacity: 0;
+  }
+  65% {
+    stroke-dashoffset: 0;
+    fill-opacity: 0.15;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill-opacity: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes splashStrokeOnlyDraw {
+  0% {
+    stroke-dashoffset: var(--path-len, 200);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: var(--target-opacity, 1);
+  }
+}
+
 .splash-vector-path {
   stroke-dasharray: var(--path-len, 420);
   stroke-dashoffset: var(--path-len, 420);
   fill-opacity: 0;
   opacity: 0;
-  animation: splashVectorDraw var(--draw-dur, 2.1s) cubic-bezier(0.22, 1, 0.36, 1) var(--draw-delay, 0.1s) forwards;
+  animation: splashVectorDraw var(--draw-dur, 2.2s) cubic-bezier(0.25, 1, 0.5, 1) var(--draw-delay, 0.1s) forwards;
   will-change: stroke-dashoffset, fill-opacity, opacity;
 }
 
@@ -633,7 +678,7 @@
   stroke-dasharray: var(--path-len, 200);
   stroke-dashoffset: var(--path-len, 200);
   opacity: 0;
-  animation: splashStrokeOnlyDraw var(--draw-dur, 1.8s) cubic-bezier(0.22, 1, 0.36, 1) var(--draw-delay, 0.4s) forwards;
+  animation: splashStrokeOnlyDraw var(--draw-dur, 1.8s) cubic-bezier(0.25, 1, 0.5, 1) var(--draw-delay, 0.4s) forwards;
   will-change: stroke-dashoffset, opacity;
 }
 

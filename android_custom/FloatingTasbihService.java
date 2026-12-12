@@ -20,6 +20,9 @@ import java.util.Iterator;
 import java.util.List;
 
 public class FloatingTasbihService extends Service {
+    private static final String NOTIF_CHANNEL_ID = "hisn_tasbih_controls_v2";
+    private static final int NOTIF_ID = 7711;
+
     private static final int[] TARGET_PRESETS = new int[]{0, 33, 100, 1000};
     private static final String[] PRESET_IDS = new String[]{
             "free", "subhanallah", "alhamdulillah", "allahuakbar",
@@ -87,34 +90,6 @@ public class FloatingTasbihService extends Service {
     public void onCreate() {
         super.onCreate();
         justCreated = true;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) {
-                NotificationChannel ch = new NotificationChannel("hisn_t", "المسبحة", NotificationManager.IMPORTANCE_MIN);
-                ch.setShowBadge(false);
-                nm.createNotificationChannel(ch);
-            }
-            PendingIntent pi = PendingIntent.getService(
-                    this,
-                    2,
-                    new Intent(this, FloatingTasbihService.class).setAction("TOGGLE"),
-                    PendingIntent.FLAG_IMMUTABLE
-            );
-            startForeground(
-                    7711,
-                    new Notification.Builder(this, "hisn_t")
-                            .setContentTitle("مسبحة حِصْنُ الْمُسْلِمِ")
-                            .setSmallIcon(R.drawable.ic_tasbih_tile)
-                            .setContentIntent(pi)
-                            .setOngoing(true)
-                            .build()
-            );
-        }
-
-        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        sw = getResources().getDisplayMetrics().widthPixels;
-        sh = getResources().getDisplayMetrics().heightPixels;
-        d = getResources().getDisplayMetrics().density;
 
         prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE);
         count = prefs.getInt("floating_count", 0);
@@ -123,14 +98,62 @@ public class FloatingTasbihService extends Service {
         if (!isValidPresetId(presetId)) presetId = "free";
         loadThemePalette();
 
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                NotificationChannel ch = new NotificationChannel(
+                        NOTIF_CHANNEL_ID,
+                        "المسبحة العائمة",
+                        NotificationManager.IMPORTANCE_LOW
+                );
+                ch.setDescription("التحكم السريع في المسبحة العائمة وعرض العدد المحفوظ في شريط الإشعارات");
+                ch.setShowBadge(false);
+                ch.enableLights(false);
+                ch.enableVibration(false);
+                ch.setSound(null, null);
+                nm.createNotificationChannel(ch);
+            }
+            startForeground(NOTIF_ID, buildForegroundNotification());
+        }
+
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        sw = getResources().getDisplayMetrics().widthPixels;
+        sh = getResources().getDisplayMetrics().heightPixels;
+        d = getResources().getDisplayMetrics().density;
+
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
+
+        boolean showOnLock = prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
+        if (showOnLock) {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    PowerManager.WakeLock wakeLock = pm.newWakeLock(
+                            PowerManager.FULL_WAKE_LOCK |
+                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                            PowerManager.ON_AFTER_RELEASE,
+                            "HisnMuslim:TasbihWakeLock"
+                    );
+                    wakeLock.acquire(10000L);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        int tasbihFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (showOnLock) {
+            tasbihFlags |= WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        }
+
         lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                tasbihFlags,
                 PixelFormat.TRANSLUCENT
         );
         lp.gravity = Gravity.TOP | Gravity.START;
@@ -166,17 +189,31 @@ public class FloatingTasbihService extends Service {
         orbWrap = new FrameLayout(this);
         orbWrap.setClipChildren(false);
         orbWrap.setClipToPadding(false);
+        if (Build.VERSION.SDK_INT >= 17) {
+            orbWrap.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        }
 
         orb = new OrbView(this, d);
         orbWrap.addView(orb, new FrameLayout.LayoutParams(orbBoxPx, orbBoxPx));
 
-        // Web: absolute -top-1.5 -left-1.5 z-20 w-7 h-7 (28dp badge offset -6dp from orb top-left)
+        // Circular Settings Button (28dp badge):
+        // Positioned on the LEFT side of the orb, embedded 50% (14dp) into the orb icon to save space
         badge = new BadgeView(this, d);
         badge.setElevation(dp(4));
         int badgeSize = dp(28);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(badgeSize, badgeSize);
-        int badgeOffset = Math.max(0, orbPadPx - dp(6));
-        bp.setMargins(badgeOffset, badgeOffset, 0, 0);
+        bp.gravity = Gravity.TOP | Gravity.LEFT;
+        // 50% of 28dp badge is 14dp. Orb circle starts at orbPadPx (22dp).
+        // Placing center of badge at the left tangent of the orb circle:
+        // Left margin = orbPadPx - (badgeSize / 2) = orbPadPx - dp(14).
+        int badgeLeft = Math.max(0, orbPadPx - dp(14));
+        int badgeTop = orbPadPx + dp(6); // Smoothly sits on the upper-left curve of the orb
+        bp.leftMargin = badgeLeft;
+        bp.topMargin = badgeTop;
+        if (Build.VERSION.SDK_INT >= 17) {
+            bp.setMarginStart(badgeLeft);
+            bp.resolveLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        }
         orbWrap.addView(badge, bp);
 
         badge.setOnClickListener(v -> openExpandedPanel());
@@ -521,6 +558,8 @@ public class FloatingTasbihService extends Service {
             updateCounterViews();
             orb.updateProgressSweep(true);
             orb.triggerTapRipples();
+            updateNotification();
+            updateTileState();
         });
         LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(-2, -2);
         rbLp.setMarginEnd(dp(8));
@@ -711,6 +750,104 @@ public class FloatingTasbihService extends Service {
                 }
             }
         }
+        updateNotification();
+        updateTileState();
+    }
+
+    private String getPresetArabicTitle() {
+        int idx = indexOfPreset(presetId);
+        if (idx > 0 && idx < PRESET_ARABIC.length) {
+            return PRESET_ARABIC[idx];
+        }
+        return "";
+    }
+
+    private Notification buildForegroundNotification() {
+        String presetTitle = getPresetArabicTitle();
+        String title = TextUtils.isEmpty(presetTitle) ? "مسبحة حِصْنُ الْمُسْلِمِ" : "مسبحة: " + presetTitle;
+        String contentText = (visible ? "نشطة على الشاشة · العدد: " : "متوقفة مؤقتاً · العدد المحفوظ: ") + count;
+        if (target > 0) {
+            contentText += " / " + target;
+        }
+
+        Intent toggleIntent = new Intent(this, FloatingTasbihService.class).setAction("TOGGLE");
+        PendingIntent togglePi = PendingIntent.getService(
+                this,
+                201,
+                toggleIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        Notification.Builder b;
+        if (Build.VERSION.SDK_INT >= 26) {
+            b = new Notification.Builder(this, NOTIF_CHANNEL_ID);
+        } else {
+            b = new Notification.Builder(this);
+        }
+
+        b.setContentTitle(title)
+                .setContentText(contentText)
+                .setSmallIcon(R.drawable.ic_tasbih_tile)
+                .setContentIntent(togglePi)
+                .setOngoing(true);
+
+        if (Build.VERSION.SDK_INT >= 21) {
+            b.setVisibility(Notification.VISIBILITY_PUBLIC);
+            b.setPriority(Notification.PRIORITY_LOW);
+        }
+
+        // Action 1: Toggle Play / Pause (Start / Stop) directly from notification shade
+        Intent actionToggle = new Intent(this, FloatingTasbihService.class);
+        actionToggle.setAction(visible ? "TOGGLE_OFF" : "TOGGLE_ON");
+        PendingIntent actionTogglePi = PendingIntent.getService(
+                this,
+                202,
+                actionToggle,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        String toggleBtnText = visible ? "⏸ إيقاف مؤقت" : "▶ تشغيل المسبحة";
+        b.addAction(0, toggleBtnText, actionTogglePi);
+
+        // Action 2: Quick Tap (+1) directly from notification shade
+        Intent actionTap = new Intent(this, FloatingTasbihService.class).setAction("TAP");
+        PendingIntent actionTapPi = PendingIntent.getService(
+                this,
+                203,
+                actionTap,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        b.addAction(0, "➕ تسبيح +1", actionTapPi);
+
+        // Action 3: Reset count directly from notification shade
+        Intent actionReset = new Intent(this, FloatingTasbihService.class).setAction("RESET");
+        PendingIntent actionResetPi = PendingIntent.getService(
+                this,
+                204,
+                actionReset,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        b.addAction(0, "↺ تصفير", actionResetPi);
+
+        return b.build();
+    }
+
+    private void updateNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIF_ID, buildForegroundNotification());
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void updateTileState() {
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                TileService.requestListeningState(this, new ComponentName(this, TasbihTileService.class));
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void setOverlayVisible(boolean isVisible) {
@@ -726,6 +863,9 @@ public class FloatingTasbihService extends Service {
         stateIntent.setPackage(getPackageName());
         stateIntent.putExtra("visible", visible);
         sendBroadcast(stateIntent);
+
+        updateNotification();
+        updateTileState();
     }
 
     private int parseHexSafe(String hex, int fallback) {
@@ -1664,16 +1804,44 @@ public class FloatingTasbihService extends Service {
         loadThemePalette();
         applyTheme();
         applyLocalizedTexts();
-        if (root != null) {
+
+        String act = i != null ? i.getAction() : null;
+        if ("TOGGLE".equals(act)) {
+            setOverlayVisible(!visible);
+        } else if ("TOGGLE_ON".equals(act)) {
+            setOverlayVisible(true);
+        } else if ("TOGGLE_OFF".equals(act)) {
+            setOverlayVisible(false);
+        } else if ("TAP".equals(act)) {
+            recordTap();
+        } else if ("RESET".equals(act)) {
+            count = 0;
+            if (prefs != null) {
+                prefs.edit().putInt("floating_count", 0).apply();
+            }
+            updateCounterViews();
+            if (orb != null) {
+                orb.updateProgressSweep(true);
+                orb.triggerTapRipples();
+            }
+            updateNotification();
+            updateTileState();
+        } else if ("STOP_SERVICE".equals(act)) {
+            setOverlayVisible(false);
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        } else {
             if (justCreated) {
                 justCreated = false;
                 setOverlayVisible(true);
-            } else if (i != null && "TOGGLE".equals(i.getAction())) {
-                setOverlayVisible(!visible);
             } else {
                 setOverlayVisible(true);
             }
         }
+
+        updateNotification();
+        updateTileState();
         return START_STICKY;
     }
 

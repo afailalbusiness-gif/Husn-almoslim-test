@@ -62,13 +62,47 @@ export function hasHisnNativeBridge(): boolean {
 }
 
 /**
- * Launches the floating independent tasbih orb over all Android applications
+ * Launches or toggles the floating independent tasbih orb over all Android applications
  * or prompts for "Display over other apps" system permission.
  */
 export function launchNativeTasbih(): boolean {
-  if (typeof window !== 'undefined' && (window as any).HisnNative?.launchTasbih) {
+  return toggleNativeTasbih();
+}
+
+/**
+ * Toggles the floating tasbih orb on/off from the app, notifications, or quick settings
+ * while preserving the user's tasbih count.
+ */
+export function toggleNativeTasbih(): boolean {
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (bridge?.toggleTasbih) {
+      try {
+        bridge.toggleTasbih();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (bridge?.launchTasbih) {
+      try {
+        bridge.launchTasbih();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Hides/pauses the floating tasbih overlay while preserving the count in SharedPreferences.
+ */
+export function stopNativeTasbih(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.stopTasbih) {
     try {
-      (window as any).HisnNative.launchTasbih();
+      (window as any).HisnNative.stopTasbih();
       return true;
     } catch {
       return false;
@@ -151,6 +185,35 @@ export function setNativeThemeConfig(palette: NativeThemePalette): boolean {
     }
   }
   return false;
+}
+
+/**
+ * Syncs the show on lock screen & wake screen setting to Android native overlays
+ */
+export function setNativeShowOnLockscreen(enabled: boolean): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.setShowOnLockscreen) {
+    try {
+      (window as any).HisnNative.setShowOnLockscreen(enabled);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Checks if show on lock screen is enabled on Android native
+ */
+export function isNativeShowOnLockscreen(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.isShowOnLockscreen) {
+    try {
+      return Boolean((window as any).HisnNative.isShowOnLockscreen());
+    } catch {
+      return true;
+    }
+  }
+  return true;
 }
 
 /**

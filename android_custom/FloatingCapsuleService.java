@@ -189,6 +189,22 @@ public class FloatingCapsuleService extends Service {
         loadThemePalette();
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        boolean showOnLock = prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
+        if (showOnLock) {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    PowerManager.WakeLock wakeLock = pm.newWakeLock(
+                            PowerManager.FULL_WAKE_LOCK |
+                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                            PowerManager.ON_AFTER_RELEASE,
+                            "HisnMuslim:CapsuleWakeLock"
+                    );
+                    wakeLock.acquire(10000L);
+                }
+            } catch (Exception ignored) {}
+        }
+
         vibrationEnabled = prefs.getBoolean("vibration_enabled", true);
         String savedTemplate = prefs.getString("popup_template", "dynamic-island");
         String savedAnim = prefs.getString("popup_animation", "slide-top");
@@ -366,13 +382,22 @@ public class FloatingCapsuleService extends Service {
     }
 
     private WindowManager.LayoutParams createBaseParams(int widthPx, int gravity, int xPx, int yPx) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        boolean showOnLock = prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
+
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        if (showOnLock) {
+            flags |= WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        }
+
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(
                 widthPx,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 getWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                flags,
                 PixelFormat.TRANSLUCENT
         );
         p.gravity = gravity;

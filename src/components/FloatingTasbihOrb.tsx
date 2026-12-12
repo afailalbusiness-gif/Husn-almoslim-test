@@ -313,7 +313,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               </React.Fragment>
             ))}
 
-            {/* Overlapping Circular Settings Button at Top-Left */}
+            {/* Overlapping Circular Settings Button on the Left side, embedded 50% (14px) into the orb to save space */}
             <button
               type="button"
               data-no-drag="true"
@@ -321,8 +321,10 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 e.stopPropagation();
                 setIsPanelOpen(true);
               }}
-              className="absolute -top-1.5 -left-1.5 z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
+              className="absolute z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
               style={{
+                left: '-14px',
+                top: '6px',
                 borderColor: 'var(--border-luminous)',
                 color: 'var(--accent)',
                 backgroundColor: 'var(--bg-surface-strong)',

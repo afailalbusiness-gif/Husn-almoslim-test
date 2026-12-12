@@ -411,13 +411,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
         </h1>
 
         {/* Shimmering Metallic Gold Quranic Verse — Immediate 0ms */}
-        <p
-          dir="rtl"
-          lang="ar"
-          className="font-amiri text-[clamp(1.1rem,4.4vw,1.5rem)] font-bold leading-relaxed mb-3 splash-gold-verse"
-        >
-          ﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾
-        </p>
+        <div dir="rtl" lang="ar" className="mb-3 space-y-1.5">
+          <p className="font-amiri text-[clamp(1.08rem,4.3vw,1.45rem)] font-bold leading-relaxed splash-gold-verse">
+            {'{ أَلَا بِذِكْرِ اِ۬للَّهِ تَطْمَئِنُّ اُ۬لْقُلُوبُۖ }'}
+          </p>
+          <p
+            className="font-amiri text-xs sm:text-sm font-semibold opacity-90"
+            style={{ color: '#FBBF24' }}
+          >
+            [سُورَةُ الرَّعْدِ: ٢٩]
+          </p>
+        </div>
 
         {language !== 'ar' && t.splashVerseMeaning && (
           <p

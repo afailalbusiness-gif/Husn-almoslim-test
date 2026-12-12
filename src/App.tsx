@@ -34,7 +34,6 @@ import { ChapterReader } from './components/ChapterReader';
 import { FavoritesView } from './components/FavoritesView';
 import { RemindMeView } from './components/RemindMeView';
 import { QuickSettingsPanel } from './components/QuickSettingsPanel';
-import { CountryPickerModal } from './components/CountryPickerModal';
 import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
 import {
   FloatingTasbihOrb,
@@ -43,7 +42,10 @@ import {
 import { AnalyticsView } from './components/AnalyticsView';
 import { ChallengeView } from './components/ChallengeView';
 import { SplashScreen } from './components/SplashScreen';
-import { OnboardingShowcase } from './components/OnboardingShowcase';
+import {
+  PermissionsModal,
+  readNativePermissionsStatus,
+} from './components/PermissionsModal';
 import {
   attachNativeActionListener,
   consumeNativePendingTasbih,
@@ -95,7 +97,7 @@ const TASBIH_LOG_KEY = 'hisn_daily_tasbih_v1';
 const FAV_CHAPTERS_KEY = 'hisn_fav_chapters_v1';
 const FAV_ADHKAR_KEY = 'hisn_fav_adhkar_v1';
 const REMINDERS_KEY = 'hisn_reminders_v1';
-const ONBOARDING_COMPLETED_KEY = 'hisn_onboarding_completed_v1';
+const PERMISSIONS_SETUP_DONE_KEY = 'hisn_permissions_setup_done_v1';
 
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
@@ -363,12 +365,14 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<ChapterFilter>('all');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<ActiveBannerAlert | null>(null);
   const [showSplash, setShowSplash] = useState(true);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+  const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(() => {
+    if (!isAndroidNative) return false;
     try {
-      return localStorage.getItem(ONBOARDING_COMPLETED_KEY) !== '1';
+      if (localStorage.getItem(PERMISSIONS_SETUP_DONE_KEY) === '1') return false;
+      const permStatus = readNativePermissionsStatus();
+      return !permStatus.overlay || !permStatus.notifications || !permStatus.exactAlarm;
     } catch {
       return false;
     }
@@ -402,23 +406,21 @@ export default function App() {
 
   const t = TRANSLATIONS[settings.language];
   const barsVisible = useAutoHideBars(
-    isSettingsOpen || isLocationPickerOpen || showSplash || showOnboarding,
+    isSettingsOpen || showSplash || showPermissionsModal,
     `${activeScreen}-${selectedChapterId ?? 'none'}`
   );
 
-  const handleCompleteOnboarding = useCallback(() => {
-    setShowOnboarding(false);
+  const handleCompletePermissionsSetup = useCallback(() => {
+    setShowPermissionsModal(false);
     try {
-      localStorage.setItem(ONBOARDING_COMPLETED_KEY, '1');
+      localStorage.setItem(PERMISSIONS_SETUP_DONE_KEY, '1');
     } catch {
       // Ignore storage error
     }
   }, []);
 
   // Register App-level overlays on the LIFO hardware-back close stack
-  useBackCloseHandler(!showSplash && showOnboarding, handleCompleteOnboarding);
   useBackCloseHandler(isSettingsOpen, () => setIsSettingsOpen(false));
-  useBackCloseHandler(isLocationPickerOpen, () => setIsLocationPickerOpen(false));
   useBackCloseHandler(Boolean(bannerAlert), () => setBannerAlert(null));
 
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
@@ -1713,11 +1715,11 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence mode="wait">
-        {!showSplash && showOnboarding && (
-          <OnboardingShowcase
-            t={t}
+        {!showSplash && showPermissionsModal && (
+          <PermissionsModal
+            isOpen={showPermissionsModal}
             language={settings.language}
-            onComplete={handleCompleteOnboarding}
+            onComplete={handleCompletePermissionsSetup}
           />
         )}
       </AnimatePresence>
@@ -1755,13 +1757,13 @@ export default function App() {
         onSelectScreen={handleSelectScreen}
         onOpenSettings={() => setIsSettingsOpen((v) => !v)}
         isSettingsOpen={isSettingsOpen}
-        onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
-        isLocationPickerOpen={isLocationPickerOpen}
         barsVisible={barsVisible}
         favoritesCount={favoriteChapterIds.length + favoriteDhikrKeys.length}
         activeRemindersCount={reminders.filter((r) => r.enabled).length}
         floatingTasbihEnabled={isAndroidNative ? false : floatingTasbih.enabled}
         onToggleFloatingTasbih={handleToggleFloatingTasbih}
+        location={location}
+        onSelectLocation={handleSelectLocation}
       />
 
       {/* Subtle Offline Toast Pill (Web / PWA) */}
@@ -1786,17 +1788,7 @@ export default function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
-        onReplayOnboarding={() => setShowOnboarding(true)}
         t={t}
-      />
-
-      <CountryPickerModal
-        isOpen={isLocationPickerOpen}
-        onClose={() => setIsLocationPickerOpen(false)}
-        t={t}
-        language={settings.language}
-        currentLocation={location}
-        onSelectLocation={handleSelectLocation}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-28">
@@ -1887,14 +1879,13 @@ export default function App() {
                   t={t}
                   language={settings.language}
                   location={location}
-                  onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
                   morningCompletedCount={morningEveningStats.completed}
                   morningTotalCount={morningEveningStats.total}
                   eveningCompletedCount={morningEveningStats.completed}
                   eveningTotalCount={morningEveningStats.total}
                   todaySunnah={todaySunnah}
                   onToggleSunnah={handleToggleSunnah}
-                  startupReady={!showSplash && !showOnboarding}
+                  startupReady={!showSplash && !showPermissionsModal}
                   skipStartupSweep={startupSweepDone}
                   onStartupSweepComplete={handleStartupSweepComplete}
                   onOpenMorningEvening={() => {

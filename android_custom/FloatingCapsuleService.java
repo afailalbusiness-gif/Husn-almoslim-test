@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -59,6 +60,7 @@ public class FloatingCapsuleService extends Service {
     private Runnable autoDismissRunnable;
 
     private boolean isClosing = false;
+    private boolean wasMissed = true;
     private int currentCount = 0;
     private int targetCount = 5;
     private String activeTemplate = "dynamic-island";
@@ -126,6 +128,7 @@ public class FloatingCapsuleService extends Service {
 
         currentCount = 0;
         isClosing = false;
+        wasMissed = true;
         isGemExpanded = false;
 
         autoDismissRunnable = this::closeWithAnimation;
@@ -572,13 +575,14 @@ public class FloatingCapsuleService extends Service {
         VectorCloseButtonView closeBtn = new VectorCloseButtonView(d, 34, true);
         capsule.addView(closeBtn, new LinearLayout.LayoutParams((int) (34 * d), (int) (34 * d)));
 
-        closeBtn.setOnClickListener(v -> closeWithAnimation());
+        closeBtn.setOnClickListener(v -> closeManually());
         tapBtn.setOnClickListener(v -> {
             if (currentCount >= targetCount) return;
             bellBadge.triggerTapPulse();
             recordTapIncrement();
             animateProgressBar(progBar, currentCount);
             if (currentCount >= targetCount) {
+                wasMissed = false;
                 bellBadge.setCompleted(true);
                 metaTv.setTextColor(Color.parseColor("#34D399"));
                 metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
@@ -687,8 +691,8 @@ public class FloatingCapsuleService extends Service {
 
         card.addView(botRow);
 
-        closeX.setOnClickListener(v -> closeWithAnimation());
-        closeTextBtn.setOnClickListener(v -> closeWithAnimation());
+        closeX.setOnClickListener(v -> closeManually());
+        closeTextBtn.setOnClickListener(v -> closeManually());
         tapBtn.setOnClickListener(v -> {
             if (currentCount >= targetCount) return;
             bellBox.triggerTapPulse();
@@ -696,6 +700,7 @@ public class FloatingCapsuleService extends Service {
             animateProgressBar(progBar, currentCount);
             subTv.setText(labelTarget + ": " + currentCount + " / " + targetCount);
             if (currentCount >= targetCount) {
+                wasMissed = false;
                 bellBox.setCompleted(true);
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
@@ -778,13 +783,14 @@ public class FloatingCapsuleService extends Service {
 
         dock.addView(bodyCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        closeX.setOnClickListener(v -> closeWithAnimation());
+        closeX.setOnClickListener(v -> closeManually());
         ringBtn.setOnClickListener(v -> {
             if (currentCount >= targetCount) return;
             ringBtn.triggerTapPulse();
             recordTapIncrement();
             animateProgressBar(progBar, currentCount);
             if (currentCount >= targetCount) {
+                wasMissed = false;
                 ringBtn.setState(currentCount, targetCount, true);
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
@@ -826,7 +832,7 @@ public class FloatingCapsuleService extends Service {
         chipP.gravity = Gravity.TOP | (isRtl ? Gravity.LEFT : Gravity.RIGHT);
         container.addView(dismissChip, chipP);
 
-        dismissChip.setOnClickListener(v -> closeWithAnimation());
+        dismissChip.setOnClickListener(v -> closeManually());
 
         int startX = isRtl
                 ? (screenWidth - boxSize - (int) (14 * d))
@@ -1008,14 +1014,15 @@ public class FloatingCapsuleService extends Service {
             overlayParams.y = savedOrbY;
             showCollapsedGemOrb(false);
         });
-        closeX.setOnClickListener(v -> closeWithAnimation());
-        closeTextBtn.setOnClickListener(v -> closeWithAnimation());
+        closeX.setOnClickListener(v -> closeManually());
+        closeTextBtn.setOnClickListener(v -> closeManually());
         tapBtn.setOnClickListener(v -> {
             if (currentCount >= targetCount) return;
             gemIcon.triggerTapBurst();
             recordTapIncrement();
             animateProgressBar(progBar, currentCount);
             if (currentCount >= targetCount) {
+                wasMissed = false;
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
                 dhikrTv.setTextColor(Color.parseColor("#FDE047"));
@@ -1039,6 +1046,7 @@ public class FloatingCapsuleService extends Service {
         overlayView.setTranslationY(12 * d);
         overlayView.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
                 .setDuration(220).setInterpolator(new DecelerateInterpolator()).start();
+        scheduleIdleDismiss(AUTO_DISMISS_IDLE_MS);
     }
 
     // -------------------------------------------------------------------------
@@ -1092,10 +1100,79 @@ public class FloatingCapsuleService extends Service {
         }
     }
 
+    private void closeManually() {
+        wasMissed = false;
+        closeWithAnimation();
+    }
+
+    private void postMissedNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+
+            String channelId = "hisn_missed_reminders";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel(
+                        channelId,
+                        "تذكيرات فائتة (حِصْنُ الْمُسْلِمِ)",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("التذكيرات التي لم يتم التفاعل معها");
+                nm.createNotificationChannel(channel);
+            }
+
+            Intent intent = new Intent(this, FloatingCapsuleService.class);
+            intent.setPackage(getPackageName());
+            intent.putExtra("template", activeTemplate);
+            intent.putExtra("animation", activeAnimation);
+            intent.putExtra("title", activeTitle);
+            intent.putExtra("body", activeBody);
+            intent.putExtra("target", targetCount);
+            intent.putExtra("lang", activeLang);
+
+            int requestCode = (int) (System.currentTimeMillis() & 0x7fffffff);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pi;
+            if (Build.VERSION.SDK_INT >= 26) {
+                pi = PendingIntent.getForegroundService(this, requestCode, intent, flags);
+            } else {
+                pi = PendingIntent.getService(this, requestCode, intent, flags);
+            }
+
+            Notification.Builder builder;
+            if (Build.VERSION.SDK_INT >= 26) {
+                builder = new Notification.Builder(this, channelId);
+            } else {
+                builder = new Notification.Builder(this);
+                builder.setPriority(Notification.PRIORITY_HIGH);
+            }
+            if (Build.VERSION.SDK_INT >= 21) {
+                builder.setCategory(Notification.CATEGORY_REMINDER);
+            }
+
+            builder.setContentTitle(activeTitle)
+                    .setContentText(activeBody)
+                    .setStyle(new Notification.BigTextStyle().bigText(activeBody))
+                    .setSmallIcon(R.drawable.ic_tasbih_tile)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+
+            nm.notify(9911, builder.build());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
     private void closeWithAnimation() {
         if (isClosing) return;
         isClosing = true;
         handler.removeCallbacks(autoDismissRunnable);
+        if (wasMissed) {
+            postMissedNotification();
+        }
         if (overlayView == null) {
             stopServiceCleanly();
             return;
@@ -1139,6 +1216,7 @@ public class FloatingCapsuleService extends Service {
     }
 
     private void recordTapIncrement() {
+        wasMissed = false;
         currentCount++;
         vibrate(currentCount >= targetCount ? 34 : 18);
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -1953,9 +2031,12 @@ public class FloatingCapsuleService extends Service {
     }
 
     private void startFgNotif() {
-        String chId = "hisn_popup_fg";
+        String chId = "hisn_popup_fg_silent";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(chId, "تذكيرات الأذكار", NotificationManager.IMPORTANCE_MIN);
+            NotificationChannel ch = new NotificationChannel(chId, "الخدمة العائمة", NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
             Notification n = new Notification.Builder(this, chId)

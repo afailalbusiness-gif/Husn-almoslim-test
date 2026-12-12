@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Columns2,
-  Compass,
   Download,
   Globe,
   LayoutGrid,
@@ -24,7 +23,6 @@ interface QuickSettingsPanelProps {
   onClose: () => void;
   settings: AppSettings;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
-  onReplayOnboarding?: () => void;
   t: Translations;
 }
 
@@ -109,7 +107,6 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
   onClose,
   settings,
   onUpdateSettings,
-  onReplayOnboarding,
   t,
 }) => {
   useBodyScrollLock(isOpen);
@@ -601,41 +598,6 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                     </button>
                   )}
                 </div>
-              )}
-
-              {/* Replay Interactive Onboarding Showcase */}
-              {onReplayOnboarding && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onReplayOnboarding();
-                  }}
-                  className="touch-pan-y select-none w-full min-h-[48px] rounded-2xl p-3.5 border flex items-center gap-3 text-start cursor-pointer transition-colors hover:opacity-95 active:scale-[0.99]"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.1)',
-                    borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
-                  }}
-                >
-                  <span
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
-                    style={{
-                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
-                      borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
-                      color: 'var(--accent-gold)',
-                    }}
-                  >
-                    <Compass className="w-4 h-4" />
-                  </span>
-                  <span className="min-w-0 flex-1 space-y-0.5">
-                    <span className="block text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
-                      {t.onboarding.replayBtnTitle}
-                    </span>
-                    <span className="block text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                      {t.onboarding.replayBtnDesc}
-                    </span>
-                  </span>
-                </button>
               )}
 
               {/* Privacy Policy & About App (Google Play Compliance & Zero-Telemetry Guarantee) */}

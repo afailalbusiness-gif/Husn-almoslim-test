@@ -515,6 +515,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
 
+  const isNotificationsEnabled = permissionState === 'granted' || alertsActivatedInCard;
+
   useEffect(() => {
     if (permissionState === 'granted') {
       setAlertsActivatedInCard(true);
@@ -668,270 +670,206 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </div>
       </section>
 
-      {/* Unified Floating Tasbih & Exact Alarms Master Control Card (2 Core Actions Only) */}
-      <section
-        className="glass-panel relative overflow-hidden rounded-3xl p-5 sm:p-7 border transition-all duration-300"
-        style={{
-          borderColor: 'rgba(var(--accent-rgb), 0.34)',
-          boxShadow: '0 14px 40px -14px rgba(var(--accent-rgb), 0.22)',
-        }}
-      >
-        <div
-          className="absolute -top-20 -end-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-20"
-          style={{ background: 'var(--accent)' }}
-          aria-hidden="true"
-        />
+      {/* Exact Alarms Master Control Card (Hidden when notifications enabled) */}
+      {!isNotificationsEnabled && (
+        <section
+          className="glass-panel relative overflow-hidden rounded-3xl p-5 sm:p-7 border transition-all duration-300"
+          style={{
+            borderColor: 'rgba(var(--accent-rgb), 0.34)',
+            boxShadow: '0 14px 40px -14px rgba(var(--accent-rgb), 0.22)',
+          }}
+        >
+          <div
+            className="absolute -top-20 -end-20 w-52 h-52 rounded-full blur-3xl pointer-events-none opacity-20"
+            style={{ background: 'var(--accent)' }}
+            aria-hidden="true"
+          />
 
-        <div className="relative z-10 space-y-5">
-          {/* Card Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-            <div className="flex items-start gap-3.5 min-w-0">
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 relative"
-                style={{
-                  backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                  borderColor: 'var(--border-luminous)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <Smartphone className="w-6 h-6" />
-              </div>
-
-              <div className="space-y-1 min-w-0">
-                <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                  {t.nativeControlsTitle}
-                </h2>
-                <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {t.nativeControlsSubtitle}
-                </p>
-              </div>
-            </div>
-
-            <div
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold self-start sm:self-center shrink-0"
-              style={{
-                backgroundColor: 'rgba(var(--accent-rgb), 0.08)',
-                borderColor: 'rgba(var(--accent-rgb), 0.28)',
-                color: 'var(--accent)',
-              }}
-            >
-              <span className="w-2 h-2 rounded-full animate-ping" style={{ backgroundColor: 'var(--accent)' }} />
-              <span>{t.nativeExactAlarmBadge}</span>
-            </div>
-          </div>
-
-          {/* Interactive Feedback Toast */}
-          <AnimatePresence>
-            {nativeFeedback && (
-              <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs font-medium shadow-sm"
-                style={{
-                  backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                  borderColor: 'var(--accent)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                <span>{nativeFeedback}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* 2 Clean One-Touch Main Action Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-            {/* Button 1: Launch Floating Tasbih */}
-            <button
-              type="button"
-              onClick={handleLaunchFloatingTasbih}
-              className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor:
-                  !isAndroidNative && floatingTasbihEnabled
-                    ? 'var(--accent)'
-                    : 'var(--border-subtle)',
-              }}
-            >
-              <div className="space-y-3">
+          <div className="relative z-10 space-y-5">
+            {/* Card Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+              <div className="flex items-start gap-3.5 min-w-0">
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 relative"
                   style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-                    borderColor: 'rgba(var(--accent-rgb), 0.3)',
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                    borderColor: 'var(--border-luminous)',
                     color: 'var(--accent)',
                   }}
                 >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
-                    <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.3 2.5" />
-                    <circle cx="12" cy="12" r="2.8" fill="var(--accent-gold)" />
-                  </svg>
+                  <Smartphone className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativeLaunchTasbihBtn}
-                  </h3>
-                  <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
-                    {t.nativeLaunchTasbihDesc}
+
+                <div className="space-y-1 min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {t.nativeControlsTitle}
+                  </h2>
+                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {t.nativeControlsSubtitle}
                   </p>
                 </div>
               </div>
+            </div>
 
-              <div
-                className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-semibold"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <span>
-                  {!isAndroidNative && floatingTasbihEnabled
-                    ? t.floatingTasbihHideBtn
-                    : t.floatingTasbihShowBtn}
-                </span>
-                <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
-              </div>
-            </button>
-
-            {/* Button 2: Configure Exact Alarms & Notifications */}
-            <button
-              type="button"
-              onClick={() => void handleConfigureExactAlarm()}
-              className="group relative flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
-              style={{
-                backgroundColor: alertsActivatedInCard
-                  ? 'rgba(16, 185, 129, 0.12)'
-                  : 'var(--bg-surface)',
-                borderColor: alertsActivatedInCard
-                  ? 'rgba(16, 185, 129, 0.55)'
-                  : 'var(--border-subtle)',
-                boxShadow: alertsActivatedInCard
-                  ? '0 0 22px -6px rgba(16, 185, 129, 0.35)'
-                  : 'none',
-              }}
-            >
-              <div className="space-y-3">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
+            {/* Interactive Feedback Toast */}
+            <AnimatePresence>
+              {nativeFeedback && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs font-medium shadow-sm"
                   style={{
-                    backgroundColor: alertsActivatedInCard
-                      ? 'rgba(16, 185, 129, 0.18)'
-                      : 'rgba(var(--accent-gold-rgb), 0.12)',
-                    borderColor: alertsActivatedInCard
-                      ? 'rgba(16, 185, 129, 0.48)'
-                      : 'rgba(var(--accent-gold-rgb), 0.32)',
-                    color: alertsActivatedInCard ? '#10B981' : 'var(--accent-gold)',
+                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--text-primary)',
                   }}
                 >
-                  {alertsActivatedInCard ? (
-                    <CheckCircle2 className="w-5 h-5" />
-                  ) : (
-                    <Clock className="w-5 h-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {t.nativeExactAlarmBtn}
-                  </h3>
-                  <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
-                    {t.nativeExactAlarmDesc}
-                  </p>
-                </div>
+                  <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>{nativeFeedback}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-                {alertsActivatedInCard && (
+            {/* Configure Exact Alarms Button */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => void handleConfigureExactAlarm()}
+                className="group relative w-full flex flex-col justify-between text-start p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98]"
+                style={{
+                  backgroundColor: alertsActivatedInCard
+                    ? 'rgba(16, 185, 129, 0.12)'
+                    : 'var(--bg-surface)',
+                  borderColor: alertsActivatedInCard
+                    ? 'rgba(16, 185, 129, 0.55)'
+                    : 'var(--border-subtle)',
+                  boxShadow: alertsActivatedInCard
+                    ? '0 0 22px -6px rgba(16, 185, 129, 0.35)'
+                    : 'none',
+                }}
+              >
+                <div className="space-y-3">
                   <div
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold leading-snug"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105"
                     style={{
-                      backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                      borderColor: 'rgba(16, 185, 129, 0.42)',
-                      color: '#34D399',
+                      backgroundColor: alertsActivatedInCard
+                        ? 'rgba(16, 185, 129, 0.18)'
+                        : 'rgba(var(--accent-gold-rgb), 0.12)',
+                      borderColor: alertsActivatedInCard
+                        ? 'rgba(16, 185, 129, 0.48)'
+                        : 'rgba(var(--accent-gold-rgb), 0.32)',
+                      color: alertsActivatedInCard ? '#10B981' : 'var(--accent-gold)',
                     }}
                   >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{t.notificationsActivatedSuccess}</span>
+                    {alertsActivatedInCard ? (
+                      <CheckCircle2 className="w-5 h-5" />
+                    ) : (
+                      <Clock className="w-5 h-5" />
+                    )}
                   </div>
-                )}
-              </div>
-
-              <div
-                className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-bold"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  color: alertsActivatedInCard ? '#34D399' : 'var(--accent-gold)',
-                }}
-              >
-                <span>{alertsActivatedInCard ? t.alertsActivatedBadge : t.enableAlertsButton}</span>
-                {alertsActivatedInCard ? (
-                  <Check className="w-4 h-4 shrink-0" />
-                ) : (
-                  <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
-                )}
-              </div>
-            </button>
-          </div>
-
-          {/* Unified Compact Notification & Exact Alarm Permission Status Bar */}
-          {(isNative || (!isInIframe && permissionState !== 'unsupported')) && (
-            <div
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl border"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor:
-                  alertsActivatedInCard || permissionState === 'granted'
-                    ? 'rgba(16, 185, 129, 0.45)'
-                    : 'rgba(var(--accent-gold-rgb), 0.35)',
-              }}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Bell
-                  className="w-4 h-4 shrink-0"
-                  style={{
-                    color:
-                      alertsActivatedInCard || permissionState === 'granted'
-                        ? '#10B981'
-                        : 'var(--accent-gold)',
-                  }}
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {isNative ? t.nativeAlertsGuideTitle : t.browserAlertsTitle}
+                  <div>
+                    <h3 className="text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                      {t.nativeExactAlarmBtn}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
+                      {t.nativeExactAlarmDesc}
+                    </p>
                   </div>
-                  <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-secondary)' }}>
-                    {alertsActivatedInCard
-                      ? t.notificationsActivatedSuccess
-                      : isNative
-                        ? permissionState === 'granted'
-                          ? t.nativeAlertsGuideReady
-                          : t.nativeAlertsGuideDesc
-                        : permissionState === 'granted'
-                          ? t.browserAlertsGranted
-                          : permissionState === 'denied'
-                            ? t.browserAlertsDenied
-                            : t.browserAlertsPrompt}
-                  </p>
+
+                  {alertsActivatedInCard && (
+                    <div
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold leading-snug"
+                      style={{
+                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                        borderColor: 'rgba(16, 185, 129, 0.42)',
+                        color: '#34D399',
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{t.notificationsActivatedSuccess}</span>
+                    </div>
+                  )}
                 </div>
-              </div>
 
-              {!alertsActivatedInCard && permissionState !== 'granted' && (
-                <button
-                  type="button"
-                  onClick={() => void handleConfigureExactAlarm()}
-                  className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
+                <div
+                  className="mt-3.5 pt-2.5 border-t w-full flex items-center justify-between text-xs font-bold"
                   style={{
-                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                    borderColor: 'transparent',
-                    color: 'var(--accent-contrast)',
+                    borderColor: 'var(--border-subtle)',
+                    color: alertsActivatedInCard ? '#34D399' : 'var(--accent-gold)',
                   }}
                 >
-                  {isNative ? t.nativeEnableAlertsButton : t.enableAlertsButton}
-                </button>
-              )}
+                  <span>{alertsActivatedInCard ? t.alertsActivatedBadge : t.enableAlertsButton}</span>
+                  {alertsActivatedInCard ? (
+                    <Check className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <span className="text-base transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1">→</span>
+                  )}
+                </div>
+              </button>
             </div>
-          )}
-        </div>
-      </section>
+
+            {/* Unified Compact Notification & Exact Alarm Permission Status Bar */}
+            {(isNative || (!isInIframe && permissionState !== 'unsupported')) && (
+              <div
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl border"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor:
+                    alertsActivatedInCard || (permissionState as string) === 'granted'
+                      ? 'rgba(16, 185, 129, 0.45)'
+                      : 'rgba(var(--accent-gold-rgb), 0.35)',
+                }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Bell
+                    className="w-4 h-4 shrink-0"
+                    style={{
+                      color:
+                        alertsActivatedInCard || (permissionState as string) === 'granted'
+                          ? '#10B981'
+                          : 'var(--accent-gold)',
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                      {isNative ? t.nativeAlertsGuideTitle : t.browserAlertsTitle}
+                    </div>
+                    <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-secondary)' }}>
+                      {alertsActivatedInCard
+                        ? t.notificationsActivatedSuccess
+                        : isNative
+                          ? (permissionState as string) === 'granted'
+                            ? t.nativeAlertsGuideReady
+                            : t.nativeAlertsGuideDesc
+                          : (permissionState as string) === 'granted'
+                            ? t.browserAlertsGranted
+                            : (permissionState as string) === 'denied'
+                              ? t.browserAlertsDenied
+                              : t.browserAlertsPrompt}
+                    </p>
+                  </div>
+                </div>
+
+                {!alertsActivatedInCard && (permissionState as string) !== 'granted' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleConfigureExactAlarm()}
+                    className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-[0.98]"
+                    style={{
+                      background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                      borderColor: 'transparent',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    {isNative ? t.nativeEnableAlertsButton : t.enableAlertsButton}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Collapsible Accordion: Pop-up Customization Studio (Collapsed by Default) */}
       <section className="glass-panel rounded-3xl overflow-hidden">

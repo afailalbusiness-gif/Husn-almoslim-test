@@ -2,6 +2,7 @@ package com.hisn.muslim.app;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -10,12 +11,54 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    private boolean hasOverlayPermission() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+    }
+
+    private boolean hasNotificationsPermission() {
+        boolean runtimeGranted = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        if (!runtimeGranted) return false;
+        if (Build.VERSION.SDK_INT >= 24) {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && !nm.areNotificationsEnabled()) return false;
+        }
+        return true;
+    }
+
+    private boolean hasExactAlarmPermission() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    private boolean isBatteryOptimizationIgnored() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void dispatchPermissionsChangedEvent() {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().post(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('hisn-permissions-changed'));",
+                            null
+                    );
+                }
+            });
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -25,6 +68,56 @@ public class MainActivity extends BridgeActivity {
         }
 
         getBridge().getWebView().addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public String checkPermissionsStatus() {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("overlay", hasOverlayPermission());
+                    obj.put("notifications", hasNotificationsPermission());
+                    obj.put("exactAlarm", hasExactAlarmPermission());
+                    obj.put("battery", isBatteryOptimizationIgnored());
+                    return obj.toString();
+                } catch (Exception e) {
+                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true}";
+                }
+            }
+
+            @JavascriptInterface
+            public void openOverlaySettings() {
+                runOnUiThread(() -> {
+                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                        try {
+                            startActivity(new Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + getPackageName())
+                            ));
+                        } catch (Exception e) {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+                        }
+                    }
+                });
+            }
+
+            @JavascriptInterface
+            public void openBatterySettings() {
+                runOnUiThread(() -> {
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        try {
+                            Intent intent = new Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:" + getPackageName())
+                            );
+                            startActivity(intent);
+                        } catch (Exception e) {
+                            try {
+                                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                });
+            }
+
             @JavascriptInterface
             public void launchTasbih() {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
@@ -110,6 +203,16 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                        return;
+                    }
+                    if (!hasNotificationsPermission() && Build.VERSION.SDK_INT >= 26) {
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                            startActivity(intent);
+                            return;
+                        } catch (Exception ignored) {
+                        }
                     }
                     if (Build.VERSION.SDK_INT >= 31) {
                         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
@@ -119,6 +222,7 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                     Toast.makeText(MainActivity.this, "المنبهات الدقيقة والإشعارات مفعّلة ✓", Toast.LENGTH_SHORT).show();
+                    dispatchPermissionsChangedEvent();
                 });
             }
 
@@ -162,8 +266,23 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 101) {
+            if (Build.VERSION.SDK_INT >= 31 && !hasExactAlarmPermission()) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) {
+                }
+            }
+            dispatchPermissionsChangedEvent();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        dispatchPermissionsChangedEvent();
         SharedPreferences prefs = getSharedPreferences("hisn_floating_prefs", MODE_PRIVATE);
         int pending = prefs.getInt("pending_sync_count", 0);
         if (pending > 0 && getBridge() != null && getBridge().getWebView() != null) {

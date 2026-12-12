@@ -712,23 +712,6 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               >
                 {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
               </h2>
-
-              {onOpenLocationPicker && (
-                <button
-                  type="button"
-                  onClick={onOpenLocationPicker}
-                  className="touch-pan-y select-none inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-medium max-w-[115px] shrink min-w-0 cursor-pointer transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  title={t.locationModalTitle}
-                >
-                  <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
-                  <span className="truncate">{locationLabel}</span>
-                </button>
-              )}
             </div>
 
             <button

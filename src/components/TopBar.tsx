@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Award,
@@ -6,15 +6,20 @@ import {
   Bell,
   BookOpen,
   Check,
+  Compass,
   Globe,
   Heart,
+  MapPin,
+  Search,
   SlidersHorizontal,
   Trophy,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { isRtlLanguage, type ActiveScreen, type LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type ActiveScreen, type LanguageCode, type LocationSelection } from '../types/hisn';
 import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
+import { WORLD_COUNTRIES, getLocalizedCountryName, type WorldCountry } from '../data/worldCountries';
+import { detectAutoLocation, getLocationDisplayName } from '../utils/locationStorage';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
 import { BottomNav } from './BottomNav';
@@ -27,17 +32,27 @@ interface TopBarProps {
   onSelectScreen: (screen: ActiveScreen) => void;
   onOpenSettings: () => void;
   isSettingsOpen: boolean;
-  onOpenLocationPicker: () => void;
-  isLocationPickerOpen: boolean;
   barsVisible: boolean;
   favoritesCount: number;
   activeRemindersCount: number;
   floatingTasbihEnabled: boolean;
   onToggleFloatingTasbih: () => void;
+  location?: LocationSelection;
+  onSelectLocation?: (loc: LocationSelection) => void;
 }
 
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
+
+const TASBIH_LABELS: Record<LanguageCode, string> = {
+  ar: 'مِسْبَحَة',
+  en: 'Tasbih',
+  fr: 'Tasbih',
+  es: 'Tasbih',
+  tr: 'Zikir',
+  ur: 'تسبیح',
+  id: 'Tasbih',
+};
 
 export const TopBar: React.FC<TopBarProps> = ({
   t,
@@ -47,70 +62,73 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectScreen,
   onOpenSettings,
   isSettingsOpen,
-  onOpenLocationPicker,
-  isLocationPickerOpen,
   barsVisible,
   favoritesCount,
   activeRemindersCount,
   floatingTasbihEnabled,
   onToggleFloatingTasbih,
+  location,
+  onSelectLocation,
 }) => {
   const [isStatsChallengeMenuOpen, setIsStatsChallengeMenuOpen] = useState(false);
-  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
-  const [langMenuCoords, setLangMenuCoords] = useState<{ top: number; left: number }>({
-    top: 64,
-    left: 16,
-  });
-  const langBtnRef = useRef<HTMLButtonElement | null>(null);
-  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isLangCountryModalOpen, setIsLangCountryModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<'language' | 'country'>('language');
+  const [countryQuery, setCountryQuery] = useState('');
+  const [isDetecting, setIsDetecting] = useState(false);
+  const [countryError, setCountryError] = useState<string | null>(null);
+
   const isRtl = isRtlLanguage(language);
-  useBodyScrollLock(isStatsChallengeMenuOpen);
-  useBackCloseHandler(isLangMenuOpen, () => setIsLangMenuOpen(false));
+  useBodyScrollLock(isStatsChallengeMenuOpen || isLangCountryModalOpen);
+  useBackCloseHandler(isLangCountryModalOpen, () => setIsLangCountryModalOpen(false));
   useBackCloseHandler(isStatsChallengeMenuOpen, () => setIsStatsChallengeMenuOpen(false));
 
-  useEffect(() => {
-    if (!isLangMenuOpen) return;
+  const filteredCountries = useMemo(() => {
+    const q = countryQuery.trim().toLowerCase();
+    const mapped = WORLD_COUNTRIES.map((c) => ({
+      country: c,
+      localized: getLocalizedCountryName(c, language),
+    }));
+    if (!q) return mapped;
+    return mapped.filter(
+      ({ country, localized }) =>
+        localized.toLowerCase().includes(q) ||
+        country.ar.toLowerCase().includes(q) ||
+        country.en.toLowerCase().includes(q) ||
+        country.code.toLowerCase().includes(q)
+    );
+  }, [countryQuery, language]);
 
-    const updateMenuPosition = () => {
-      if (typeof window === 'undefined') return;
-      const vw = document.documentElement.clientWidth || window.innerWidth;
-      const sideMargin = 16;
-      const menuWidth = Math.min(224, Math.max(180, vw - sideMargin * 2));
-      const rect = langBtnRef.current?.getBoundingClientRect();
+  const handleChooseCountry = (country: WorldCountry) => {
+    onSelectLocation?.({
+      mode: 'country',
+      countryCode: country.code,
+      nameAr: country.ar,
+      nameEn: country.en,
+      lat: country.lat,
+      lng: country.lng,
+      tz: country.tz,
+    });
+    setCountryError(null);
+    setIsLangCountryModalOpen(false);
+  };
 
-      if (!rect) {
-        setLangMenuCoords({
-          top: 64,
-          left: isRtl ? sideMargin : Math.max(sideMargin, vw - menuWidth - sideMargin),
-        });
-        return;
+  const handleAutoDetect = async () => {
+    setIsDetecting(true);
+    setCountryError(null);
+    try {
+      const detected = await detectAutoLocation();
+      if (detected) {
+        onSelectLocation?.(detected);
+        setIsLangCountryModalOpen(false);
+      } else {
+        setCountryError(t.locationErrorMsg);
       }
-
-      const idealLeft = isRtl ? rect.right - menuWidth : rect.left;
-      const maxLeft = Math.max(sideMargin, vw - menuWidth - sideMargin);
-      const clampedLeft = Math.max(sideMargin, Math.min(idealLeft, maxLeft));
-      const top = Math.max(56, Math.round(rect.bottom + 8));
-
-      setLangMenuCoords({ top, left: Math.round(clampedLeft) });
-    };
-
-    updateMenuPosition();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsLangMenuOpen(false);
-      }
-    };
-
-    window.addEventListener('resize', updateMenuPosition, { passive: true });
-    window.addEventListener('scroll', updateMenuPosition, { passive: true });
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('resize', updateMenuPosition);
-      window.removeEventListener('scroll', updateMenuPosition);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isLangMenuOpen, isRtl]);
+    } catch {
+      setCountryError(t.locationErrorMsg);
+    } finally {
+      setIsDetecting(false);
+    }
+  };
 
   const navItems: {
     id: ActiveScreen;
@@ -138,7 +156,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   ];
 
   const effectiveBarsVisible =
-    barsVisible || isLangMenuOpen || isStatsChallengeMenuOpen || isSettingsOpen || isLocationPickerOpen;
+    barsVisible || isLangCountryModalOpen || isStatsChallengeMenuOpen || isSettingsOpen;
 
   return (
     <>
@@ -216,131 +234,29 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 2-Letter Language Badge + World Country Picker + Floating Tasbih + Statistics & Challenge + Quick Settings */}
+          {/* Zone 3: Unified Language & Location Button + Upgraded Live Tasbih Toggle + Statistics & Challenge + Quick Settings */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <div className="relative">
-              <button
-                ref={langBtnRef}
-                type="button"
-                onClick={() => setIsLangMenuOpen((v) => !v)}
-                aria-expanded={isLangMenuOpen}
-                aria-haspopup="listbox"
-                className="min-w-[34px] min-h-[44px] sm:min-w-[44px] px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none tracking-wider"
-                style={{
-                  backgroundColor: isLangMenuOpen ? 'rgba(var(--accent-rgb), 0.18)' : 'var(--bg-surface)',
-                  borderColor: isLangMenuOpen ? 'var(--accent)' : 'var(--border-subtle)',
-                  color: isLangMenuOpen ? 'var(--accent)' : 'var(--text-primary)',
-                }}
-                aria-label={t.languageLabel}
-                title={t.languageLabel}
-              >
-                {language.toUpperCase()}
-              </button>
-            </div>
-
-            {isLangMenuOpen &&
-              typeof document !== 'undefined' &&
-              createPortal(
-                <>
-                  <div
-                    className="fixed inset-0 z-[55]"
-                    onClick={() => setIsLangMenuOpen(false)}
-                    aria-hidden="true"
-                  />
-                  <div
-                    ref={langMenuRef}
-                    role="listbox"
-                    dir={isRtl ? 'rtl' : 'ltr'}
-                    aria-label={t.languageLabel}
-                    className="fixed z-[60] w-56 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border p-1.5 shadow-2xl space-y-1 bg-[#0b0f13]/98 backdrop-blur-2xl border-white/15"
-                    style={{
-                      top: `${langMenuCoords.top}px`,
-                      left: `${langMenuCoords.left}px`,
-                      right: 'auto',
-                      backgroundColor: 'rgba(11, 15, 19, 0.98)',
-                      borderColor: 'rgba(255, 255, 255, 0.16)',
-                      boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--accent-rgb), 0.2)',
-                    }}
-                  >
-                    {SUPPORTED_LANGUAGES.map((lang) => {
-                      const active = lang.code === language;
-                      return (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          role="option"
-                          aria-selected={active}
-                          onClick={() => {
-                            onSelectLanguage(lang.code);
-                            setIsLangMenuOpen(false);
-                          }}
-                          className="touch-pan-y select-none relative w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
-                            color: active ? 'var(--accent)' : '#f1f5f9',
-                          }}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="topLangGlow"
-                              transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
-                              className="absolute inset-0 rounded-xl pointer-events-none"
-                              style={{
-                                backgroundColor: 'rgba(var(--accent-rgb), 0.2)',
-                                boxShadow: '0 0 16px rgba(var(--accent-rgb), 0.4)',
-                              }}
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="relative z-10 flex-1 text-start truncate font-medium">
-                            {lang.nativeName}
-                          </span>
-                          <span className="relative z-10 flex items-center gap-1.5 shrink-0">
-                            <span
-                              className="w-8 text-center text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded-md"
-                              dir="ltr"
-                              style={{
-                                backgroundColor: active
-                                  ? 'rgba(var(--accent-rgb), 0.25)'
-                                  : 'rgba(255, 255, 255, 0.1)',
-                                color: active ? 'var(--accent)' : '#94a3b8',
-                              }}
-                            >
-                              {lang.code.toUpperCase()}
-                            </span>
-                            <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
-                              {active && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>,
-                document.body
-              )}
-
-            {/* World Country / Location Selector Trigger */}
+            {/* Unified Language & Country Selector Button (Circular Globe Icon Only) */}
             <button
               type="button"
-              onClick={onOpenLocationPicker}
-              aria-expanded={isLocationPickerOpen}
-              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
-              style={{
-                backgroundColor: isLocationPickerOpen
-                  ? 'rgba(var(--accent-rgb), 0.16)'
-                  : 'var(--bg-surface)',
-                borderColor: isLocationPickerOpen ? 'var(--accent)' : 'var(--border-subtle)',
-                color: isLocationPickerOpen ? 'var(--accent)' : 'var(--text-primary)',
+              onClick={() => {
+                setModalTab('language');
+                setIsLangCountryModalOpen(true);
               }}
-              aria-label={t.locationButtonLabel}
-              title={t.locationButtonLabel}
+              aria-expanded={isLangCountryModalOpen}
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2"
+              style={{
+                backgroundColor: isLangCountryModalOpen ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                borderColor: isLangCountryModalOpen ? 'var(--accent)' : 'var(--border-luminous)',
+                color: isLangCountryModalOpen ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+              aria-label={`${t.languageLabel} & ${t.locationModalTitle}`}
+              title={`${t.languageLabel} & ${t.locationModalTitle}`}
             >
-              <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-              <span className="hidden xl:inline">{t.locationButtonLabel}</span>
+              <Globe className="w-[18px] h-[18px] shrink-0" style={{ color: 'var(--accent)' }} />
             </button>
 
-            {/* Floating Tasbih Orb Toggle */}
+            {/* Upgraded Live Interactive Tasbih Toggle Button */}
             <button
               type="button"
               onClick={() => {
@@ -351,36 +267,42 @@ export const TopBar: React.FC<TopBarProps> = ({
                 onToggleFloatingTasbih();
               }}
               aria-pressed={!isAndroidNative && floatingTasbihEnabled}
-              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className="group relative min-w-[50px] min-h-[44px] px-2 py-1 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 cursor-pointer border"
               style={{
                 backgroundColor:
-                  !isAndroidNative && floatingTasbihEnabled
-                    ? 'rgba(245, 158, 11, 0.18)'
+                  (!isAndroidNative && floatingTasbihEnabled)
+                    ? 'rgba(var(--accent-gold-rgb), 0.18)'
                     : 'var(--bg-surface)',
                 borderColor:
-                  !isAndroidNative && floatingTasbihEnabled ? '#F59E0B' : 'var(--border-subtle)',
+                  (!isAndroidNative && floatingTasbihEnabled) ? 'var(--accent-gold)' : 'var(--border-subtle)',
                 color:
-                  !isAndroidNative && floatingTasbihEnabled ? '#F59E0B' : 'var(--text-primary)',
+                  (!isAndroidNative && floatingTasbihEnabled) ? 'var(--accent-gold)' : 'var(--text-primary)',
                 boxShadow:
-                  !isAndroidNative && floatingTasbihEnabled
-                    ? '0 0 14px rgba(245, 158, 11, 0.35)'
+                  (!isAndroidNative && floatingTasbihEnabled)
+                    ? '0 0 16px rgba(var(--accent-gold-rgb), 0.4)'
                     : 'none',
               }}
               aria-label={t.floatingTasbihTitle}
               title={t.floatingTasbihTitle}
             >
-              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="7.5"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeDasharray="2.2 2.4"
-                />
-                <circle cx="12" cy="12" r="2.6" fill="var(--accent-gold)" />
-              </svg>
-              <span className="hidden xl:inline">{t.floatingTasbihTitle}</span>
+              <div className="relative flex items-center justify-center">
+                {(!isAndroidNative && floatingTasbihEnabled) && (
+                  <span
+                    className="absolute -inset-1 rounded-full animate-ping opacity-30 pointer-events-none"
+                    style={{ backgroundColor: 'var(--accent-gold)' }}
+                    aria-hidden="true"
+                  />
+                )}
+                <svg viewBox="0 0 32 32" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
+                  <circle cx="16" cy="14" r="8.5" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.3 2.3" />
+                  <circle cx="16" cy="22.5" r="2.8" fill="var(--accent-gold)" />
+                  <path d="M16 25.3v3.7m-1.5-1h3" stroke="var(--accent-gold)" strokeWidth="1.4" strokeLinecap="round" />
+                  <circle cx="16" cy="14" r="2.2" fill="var(--accent)" />
+                </svg>
+              </div>
+              <span className="text-[10px] font-bold tracking-tight leading-none" style={{ fontFamily: 'inherit' }}>
+                {TASBIH_LABELS[language] || 'Tasbih'}
+              </span>
             </button>
 
             {/* Statistics & Challenge Modal Trigger */}
@@ -434,13 +356,260 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </header>
 
-      {/* Persistent Fixed Bottom Navigation Bar with smooth auto-hide on downward scroll */}
+      {/* Persistent Fixed Bottom Navigation Bar */}
       <BottomNav
         items={navItems}
         activeScreen={activeScreen}
         onSelectScreen={onSelectScreen}
         visible={effectiveBarsVisible}
       />
+
+      {/* Unified Language & Country Modal */}
+      {isLangCountryModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4 overscroll-contain"
+            onClick={() => setIsLangCountryModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.languageLabel}
+          >
+            <div
+              dir={isRtl ? 'rtl' : 'ltr'}
+              className="w-[92vw] max-w-md max-h-[85dvh] flex flex-col overflow-hidden glass-strong rounded-3xl shadow-2xl border"
+              style={{
+                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'var(--border-luminous)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Sticky Modal Header + Tabs */}
+              <div
+                className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b space-y-3.5"
+                style={{
+                  backgroundColor: 'var(--bg-surface-strong)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                        borderColor: 'var(--border-luminous)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      <Globe className="w-4 h-4" />
+                    </span>
+                    <h2 className="text-base font-bold leading-relaxed truncate" style={{ color: 'var(--text-primary)' }}>
+                      {t.languageLabel} & {t.locationModalTitle}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsLangCountryModalOpen(false)}
+                    className="touch-pan-y select-none min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    aria-label={t.bannerDismiss}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* 2 Interactive Tabs */}
+                <div
+                  className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl border"
+                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                >
+                  {(
+                    [
+                      { id: 'language', label: t.languageLabel },
+                      { id: 'country', label: t.locationModalTitle },
+                    ] as const
+                  ).map((tab) => {
+                    const active = modalTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setModalTab(tab.id)}
+                        className="touch-pan-y select-none relative py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
+                        style={{
+                          color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="langCountryTabGlow"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                            className="absolute inset-0 rounded-xl pointer-events-none"
+                            style={{
+                              backgroundColor: 'var(--accent)',
+                              boxShadow: '0 0 16px rgba(var(--accent-rgb), 0.45)',
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Scrollable Tab Content */}
+              <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-8 space-y-3">
+                {modalTab === 'language' ? (
+                  <div className="space-y-2">
+                    {SUPPORTED_LANGUAGES.map((lang) => {
+                      const active = lang.code === language;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          onClick={() => {
+                            onSelectLanguage(lang.code);
+                            setIsLangCountryModalOpen(false);
+                          }}
+                          className="touch-pan-y select-none relative w-full min-h-[44px] px-4 py-3 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-all cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span className="font-bold">{lang.nativeName}</span>
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-lg"
+                              dir="ltr"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-rgb), 0.25)' : 'var(--bg-canvas)',
+                                color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {lang.code.toUpperCase()}
+                            </span>
+                            {active && <Check className="w-4 h-4" style={{ color: 'var(--accent)' }} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* Search Bar */}
+                    <div className="relative">
+                      <Search
+                        className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
+                        style={{ color: 'var(--text-muted)' }}
+                      />
+                      <input
+                        type="search"
+                        value={countryQuery}
+                        onChange={(e) => setCountryQuery(e.target.value)}
+                        placeholder={t.locationSearchPlaceholder}
+                        className="w-full h-11 ps-10 pe-9 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      {countryQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setCountryQuery('')}
+                          className="absolute top-1/2 -translate-y-1/2 end-2 w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                          aria-label={t.clearSearch}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* GPS Auto-Detect Button */}
+                    <button
+                      type="button"
+                      disabled={isDetecting}
+                      onClick={handleAutoDetect}
+                      className="touch-pan-y select-none w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                        borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                        color: 'var(--accent-gold)',
+                      }}
+                    >
+                      <Compass className={`w-4 h-4 ${isDetecting ? 'animate-spin' : ''}`} />
+                      <span>{isDetecting ? t.locationAutoDetecting : t.locationAutoDetectBtn}</span>
+                    </button>
+
+                    {countryError && (
+                      <div
+                        className="px-3.5 py-2.5 rounded-xl border text-xs font-medium"
+                        style={{
+                          backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                          borderColor: 'rgba(239, 68, 68, 0.35)',
+                          color: '#EF4444',
+                        }}
+                      >
+                        {countryError}
+                      </div>
+                    )}
+
+                    {/* Countries List */}
+                    <div className="space-y-1.5 pt-1">
+                      {filteredCountries.map(({ country, localized }) => {
+                        const active =
+                          location?.mode === 'country' && location.countryCode === country.code;
+                        return (
+                          <button
+                            key={country.code}
+                            type="button"
+                            onClick={() => handleChooseCountry(country)}
+                            className="touch-pan-y select-none w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                              color: active ? 'var(--accent)' : 'var(--text-primary)',
+                            }}
+                          >
+                            <span className="flex items-center gap-2.5 text-start min-w-0">
+                              <MapPin className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                              <span className="truncate font-semibold">{localized}</span>
+                            </span>
+                            <span className="flex items-center gap-2 shrink-0">
+                              <span
+                                className="font-mono text-[10px] px-1.5 py-0.5 rounded-md border"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-rgb), 0.25)' : 'var(--bg-canvas)',
+                                  borderColor: 'var(--border-subtle)',
+                                  color: active ? 'var(--accent)' : 'var(--text-muted)',
+                                }}
+                                dir="ltr"
+                              >
+                                {country.code}
+                              </span>
+                              {active && <Check className="w-4 h-4" style={{ color: 'var(--accent)' }} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Centered Modal for Statistics & Challenge */}
       {isStatsChallengeMenuOpen &&

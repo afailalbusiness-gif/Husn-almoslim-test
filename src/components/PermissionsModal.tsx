@@ -20,6 +20,7 @@ export interface NativePermissionsStatus {
   exactAlarm: boolean;
   battery: boolean;
   fullScreenIntent: boolean;
+  accessibility: boolean;
   isMiui: boolean;
 }
 
@@ -176,6 +177,7 @@ export function readNativePermissionsStatus(): NativePermissionsStatus {
     exactAlarm: true,
     battery: true,
     fullScreenIntent: true,
+    accessibility: false,
     isMiui: false,
   };
   if (typeof window === 'undefined') return fallback;
@@ -192,6 +194,7 @@ export function readNativePermissionsStatus(): NativePermissionsStatus {
       exactAlarm: Boolean(parsed?.exactAlarm),
       battery: Boolean(parsed?.battery),
       fullScreenIntent: parsed?.fullScreenIntent === undefined ? true : Boolean(parsed.fullScreenIntent),
+      accessibility: Boolean(parsed?.accessibility),
       isMiui: Boolean(parsed?.isMiui),
     };
   } catch {

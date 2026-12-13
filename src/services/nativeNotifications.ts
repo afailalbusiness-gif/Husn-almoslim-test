@@ -250,6 +250,24 @@ export function openNativeLockscreenSettings(): boolean {
 }
 
 /**
+ * Opens Android Accessibility settings to enable TYPE_ACCESSIBILITY_OVERLAY so the floating tasbih stays visible over system apps
+ */
+export function openNativeAccessibilitySettings(): boolean {
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (bridge?.openAccessibilitySettings) {
+      try {
+        bridge.openAccessibilitySettings();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return openNativeAppSettings();
+}
+
+/**
  * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
  */
 export function consumeNativePendingTasbih(): number {

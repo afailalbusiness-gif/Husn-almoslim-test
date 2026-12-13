@@ -70,6 +70,33 @@ public class MainActivity extends BridgeActivity {
         return nm == null || nm.canUseFullScreenIntent();
     }
 
+    private boolean isAccessibilityServiceEnabled() {
+        if (HisnAccessibilityService.isRunning()) return true;
+        try {
+            int accessibilityEnabled = 0;
+            final String service = getPackageName() + "/" + HisnAccessibilityService.class.getName();
+            try {
+                accessibilityEnabled = Settings.Secure.getInt(
+                        getContentResolver(),
+                        Settings.Secure.ACCESSIBILITY_ENABLED
+                );
+            } catch (Settings.SettingNotFoundException ignored) {
+            }
+            if (accessibilityEnabled == 1) {
+                String settingValue = Settings.Secure.getString(
+                        getContentResolver(),
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                );
+                if (settingValue != null) {
+                    return settingValue.contains(service)
+                            || settingValue.contains(getPackageName() + "/.HisnAccessibilityService");
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     private boolean isXiaomiMiuiDevice() {
         String manu = Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase() : "";
         String brand = Build.BRAND != null ? Build.BRAND.toLowerCase() : "";
@@ -176,12 +203,15 @@ public class MainActivity extends BridgeActivity {
                 } else if (ACTION_TASBIH_VISIBILITY.equals(action)) {
                     boolean visible = intent.getBooleanExtra("visible", false);
                     dispatchFloatingTasbihStateEvent(visible);
+                } else if (HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED.equals(action)) {
+                    dispatchPermissionsChangedEvent();
                 }
             }
         };
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_TASBIH_SYNC);
         filter.addAction(ACTION_TASBIH_VISIBILITY);
+        filter.addAction(HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(overlaySyncReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -192,10 +222,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-        }
 
         registerOverlaySyncReceiver();
 
@@ -209,10 +235,11 @@ public class MainActivity extends BridgeActivity {
                     obj.put("exactAlarm", hasExactAlarmPermission());
                     obj.put("battery", isBatteryOptimizationIgnored());
                     obj.put("fullScreenIntent", hasFullScreenIntentPermission());
+                    obj.put("accessibility", isAccessibilityServiceEnabled());
                     obj.put("isMiui", isXiaomiMiuiDevice());
                     return obj.toString();
                 } catch (Exception e) {
-                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true,\"fullScreenIntent\":true,\"isMiui\":false}";
+                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true,\"fullScreenIntent\":true,\"accessibility\":false,\"isMiui\":false}";
                 }
             }
 
@@ -263,7 +290,7 @@ public class MainActivity extends BridgeActivity {
                     if (Build.VERSION.SDK_INT >= 34 && !hasFullScreenIntentPermission()) {
                         try {
                             Intent intent = new Intent(
-                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                     Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                     Uri.parse("package:" + getPackageName())
                             );
                             startActivity(intent);
@@ -272,6 +299,27 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                     openMiuiOrAppDetailsSettings();
+                });
+            }
+
+            @JavascriptInterface
+            public void openAccessibilitySettings() {
+                runOnUiThread(() -> {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(intent);
+                        Toast.makeText(
+                                MainActivity.this,
+                                "اختر (مسبحة حِصْنُ الْمُسْلِمِ) من التطبيقات المثبتة/المُنزّلة وفعّلها",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
+                        } catch (Exception ignored) {
+                        }
+                    }
                 });
             }
 
@@ -320,9 +368,6 @@ public class MainActivity extends BridgeActivity {
                     editor.putString("popup_lang", lang.trim());
                 }
                 editor.commit();
-                Intent refreshIntent = new Intent(ACTION_THEME_UPDATED);
-                refreshIntent.setPackage(getPackageName());
-                sendBroadcast(refreshIntent);
             }
 
             @JavascriptInterface
@@ -416,24 +461,38 @@ public class MainActivity extends BridgeActivity {
                     String goldHex = obj.optString("goldHex", "#FBBF24");
                     String accentContrastHex = obj.optString("accentContrastHex", "#141008");
 
+                    boolean changed;
                     synchronized (SYNC_LOCK) {
                         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                        prefs.edit()
-                                .putBoolean("theme_is_light", isLight)
-                                .putString("theme_canvas", canvasHex)
-                                .putString("theme_surface", surfaceHex)
-                                .putString("theme_surface_strong", surfaceStrongHex)
-                                .putString("theme_text_primary", textPrimaryHex)
-                                .putString("theme_text_secondary", textSecondaryHex)
-                                .putString("theme_accent", accentHex)
-                                .putString("theme_gold", goldHex)
-                                .putString("theme_accent_contrast", accentContrastHex)
-                                .commit();
+                        changed = prefs.getBoolean("theme_is_light", false) != isLight
+                                || !canvasHex.equals(prefs.getString("theme_canvas", ""))
+                                || !surfaceHex.equals(prefs.getString("theme_surface", ""))
+                                || !surfaceStrongHex.equals(prefs.getString("theme_surface_strong", ""))
+                                || !textPrimaryHex.equals(prefs.getString("theme_text_primary", ""))
+                                || !textSecondaryHex.equals(prefs.getString("theme_text_secondary", ""))
+                                || !accentHex.equals(prefs.getString("theme_accent", ""))
+                                || !goldHex.equals(prefs.getString("theme_gold", ""))
+                                || !accentContrastHex.equals(prefs.getString("theme_accent_contrast", ""));
+                        if (changed) {
+                            prefs.edit()
+                                    .putBoolean("theme_is_light", isLight)
+                                    .putString("theme_canvas", canvasHex)
+                                    .putString("theme_surface", surfaceHex)
+                                    .putString("theme_surface_strong", surfaceStrongHex)
+                                    .putString("theme_text_primary", textPrimaryHex)
+                                    .putString("theme_text_secondary", textSecondaryHex)
+                                    .putString("theme_accent", accentHex)
+                                    .putString("theme_gold", goldHex)
+                                    .putString("theme_accent_contrast", accentContrastHex)
+                                    .commit();
+                        }
                     }
 
-                    Intent themeIntent = new Intent(ACTION_THEME_UPDATED);
-                    themeIntent.setPackage(getPackageName());
-                    sendBroadcast(themeIntent);
+                    if (changed) {
+                        Intent themeIntent = new Intent(ACTION_THEME_UPDATED);
+                        themeIntent.setPackage(getPackageName());
+                        sendBroadcast(themeIntent);
+                    }
                 } catch (Exception ignored) {
                 }
             }

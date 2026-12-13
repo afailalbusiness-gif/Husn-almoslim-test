@@ -52,7 +52,7 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
-import { openNativeLockscreenSettings } from '../services/nativeNotifications';
+import { openNativeLockscreenSettings, openNativeAccessibilitySettings } from '../services/nativeNotifications';
 import {
   readNativePermissionsStatus,
   type NativePermissionsStatus,
@@ -1193,7 +1193,40 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       </section>
 
       {isAndroidNative && (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          {/* Direct Accessibility Service Card for Persistent Display Over System Apps */}
+          <button
+            type="button"
+            onClick={() => {
+              openNativeAccessibilitySettings();
+              window.setTimeout(() => setPermStatus(readNativePermissionsStatus()), 450);
+            }}
+            className="w-full min-h-[48px] py-3.5 px-4 rounded-2xl glass-card border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            style={{
+              borderColor: permStatus.accessibility
+                ? 'rgba(var(--accent-gold-rgb), 0.45)'
+                : 'var(--accent)',
+              color: permStatus.accessibility ? 'var(--accent-gold)' : 'var(--accent)',
+              backgroundColor: permStatus.accessibility
+                ? 'rgba(var(--accent-gold-rgb), 0.1)'
+                : 'rgba(var(--accent-rgb), 0.14)',
+            }}
+          >
+            <div className="flex items-center justify-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>
+                {permStatus.accessibility
+                  ? 'خدمة الظهور فوق تطبيقات النظام مفعّلة بنجاح ✓'
+                  : 'تفعيل الظهور الدائم فوق تطبيقات النظام والإعدادات'}
+              </span>
+            </div>
+            <span className="text-[11px] font-normal leading-snug opacity-90 text-center" style={{ color: 'var(--text-secondary)' }}>
+              {permStatus.accessibility
+                ? 'المسبحة العائمة تعمل الآن بوضع خدمة الوصول وستبقى ظاهرة دائماً حتى داخل الإعدادات وتطبيقات النظام.'
+                : 'اضغط هنا لفتح إعدادات إمكانية الوصول وتفعيل (مسبحة حِصْنُ الْمُسْلِمِ) لتبقى المسبحة ظاهرة في كل مكان.'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {

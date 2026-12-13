@@ -343,6 +343,7 @@ export default function App() {
   const allDailyLogsRef = useRef(allDailyLogs);
   allDailyLogsRef.current = allDailyLogs;
   const firebaseUserRef = useRef<User | null>(null);
+  const lastNativePaletteRef = useRef<string>('');
 
   const floatingTasbihRef = useRef(floatingTasbih);
   useEffect(() => {
@@ -1124,7 +1125,11 @@ export default function App() {
     }
 
     const palette = resolveNativeThemePalette(settings.theme, settings.customAccent);
-    setNativeThemeConfig(palette);
+    const serializedPalette = JSON.stringify(palette);
+    if (lastNativePaletteRef.current !== serializedPalette) {
+      lastNativePaletteRef.current = serializedPalette;
+      setNativeThemeConfig(palette);
+    }
 
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {

@@ -1,5 +1,6 @@
 package com.hisn.muslim.app;
 
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -37,6 +38,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
+import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -58,12 +60,12 @@ public class FloatingCapsuleService extends Service {
     private static final long AUTO_DISMISS_IDLE_MS = 25000L;
     private static final long AUTO_DISMISS_COMPLETED_MS = 2200L;
     private static final int PROGRESS_PRECISION = 100;
-    private static final float HOST_PAD_SIDE_DP = 18f;
-    private static final float HOST_PAD_TOP_DP = 48f;
-    private static final float HOST_PAD_BOT_DP = 28f;
-    private static final float ORB_HOST_PAD_H_DP = 18f;
-    private static final float ORB_HOST_PAD_TOP_DP = 44f;
-    private static final float ORB_HOST_PAD_BOT_DP = 18f;
+    private static final float HOST_PAD_SIDE_DP = 28f;
+    private static final float HOST_PAD_TOP_DP = 56f;
+    private static final float HOST_PAD_BOT_DP = 36f;
+    private static final float ORB_HOST_PAD_H_DP = 26f;
+    private static final float ORB_HOST_PAD_TOP_DP = 54f;
+    private static final float ORB_HOST_PAD_BOT_DP = 26f;
     private static final float ORB_BOX_DP = 86f;
 
     private WindowManager wm;
@@ -73,6 +75,10 @@ public class FloatingCapsuleService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable autoDismissRunnable;
     private BroadcastReceiver themeReceiver;
+    private Choreographer.FrameCallback activeFrameCallback;
+    private int activeSessionId = 0;
+    private boolean isForegroundStarted = false;
+    private boolean isPreviewMode = false;
     private int orbWindowX = -1;
     private int orbWindowY = -1;
 
@@ -126,8 +132,29 @@ public class FloatingCapsuleService extends Service {
         themeReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                boolean prevLight = themeIsLight;
+                int prevCanvas = themeCanvasColor;
+                int prevSurface = themeSurfaceColor;
+                int prevSurfaceStrong = themeSurfaceStrongColor;
+                int prevTextPrimary = themeTextPrimaryColor;
+                int prevTextSecondary = themeTextSecondaryColor;
+                int prevAccent = themeAccentColor;
+                int prevGold = themeGoldColor;
+                int prevContrast = themeAccentContrastColor;
+
                 loadThemePalette();
-                if (overlayView != null && !isClosing && currentCount < targetCount) {
+
+                boolean paletteChanged = prevLight != themeIsLight
+                        || prevCanvas != themeCanvasColor
+                        || prevSurface != themeSurfaceColor
+                        || prevSurfaceStrong != themeSurfaceStrongColor
+                        || prevTextPrimary != themeTextPrimaryColor
+                        || prevTextSecondary != themeTextSecondaryColor
+                        || prevAccent != themeAccentColor
+                        || prevGold != themeGoldColor
+                        || prevContrast != themeAccentContrastColor;
+
+                if (paletteChanged && !isPreviewMode && overlayView != null && !isClosing && currentCount < targetCount) {
                     if ("floating-bubble".equals(activeTemplate)) {
                         if (isGemExpanded) {
                             showExpandedGemCard(false);
@@ -190,6 +217,8 @@ public class FloatingCapsuleService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        activeSessionId++;
+        stopActiveMotionAnimation();
         handler.removeCallbacksAndMessages(null);
         removeOverlayImmediate();
 
@@ -203,10 +232,14 @@ public class FloatingCapsuleService extends Service {
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         boolean showOnLock = prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
-        if (showOnLock) {
+        boolean isPreview = intent != null && intent.getBooleanExtra("isPreview", false);
+        long previewAutoCloseMs = intent != null ? intent.getLongExtra("previewAutoCloseMs", 0L) : 0L;
+        isPreviewMode = isPreview;
+
+        if (!isPreview && showOnLock) {
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
+                if (pm != null && !pm.isInteractive()) {
                     PowerManager.WakeLock wakeLock = pm.newWakeLock(
                             PowerManager.FULL_WAKE_LOCK |
                             PowerManager.ACQUIRE_CAUSES_WAKEUP |
@@ -244,7 +277,10 @@ public class FloatingCapsuleService extends Service {
             nm.cancel(9911);
         }
 
-        startFgNotif();
+        if (!isForegroundStarted) {
+            startFgNotif();
+            isForegroundStarted = true;
+        }
 
         activeTitle = !TextUtils.isEmpty(extraTitle) ? extraTitle : getDefaultTitle(activeLang);
         activeBody = !TextUtils.isEmpty(extraBody)
@@ -254,8 +290,6 @@ public class FloatingCapsuleService extends Service {
 
         currentCount = 0;
         isClosing = false;
-        boolean isPreview = intent != null && intent.getBooleanExtra("isPreview", false);
-        long previewAutoCloseMs = intent != null ? intent.getLongExtra("previewAutoCloseMs", 0L) : 0L;
         wasMissed = !isPreview;
         isGemExpanded = false;
         orbWindowX = -1;
@@ -269,7 +303,7 @@ public class FloatingCapsuleService extends Service {
             showStandardTemplate(true);
         }
 
-        vibrate(24);
+        vibrate(isPreview ? 14 : 24);
         AlertSoundPlayer.playConfigured(this);
         scheduleIdleDismiss(previewAutoCloseMs > 0L ? previewAutoCloseMs : AUTO_DISMISS_IDLE_MS);
         return START_NOT_STICKY;
@@ -399,6 +433,12 @@ public class FloatingCapsuleService extends Service {
                 : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
+    private int getStatusBarTopInsetPx() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int px = resId > 0 ? getResources().getDimensionPixelSize(resId) : Math.round(28 * density);
+        return Math.max(0, Math.min(px, Math.round(56 * density)));
+    }
+
     private WindowManager.LayoutParams createBaseParams(int widthPx, int gravity, int xPx, int yPx) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         boolean showOnLock = prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
@@ -419,6 +459,9 @@ public class FloatingCapsuleService extends Service {
                 flags,
                 PixelFormat.TRANSLUCENT
         );
+        if (Build.VERSION.SDK_INT >= 28) {
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         p.gravity = gravity;
         p.x = xPx;
         p.y = yPx;
@@ -439,6 +482,7 @@ public class FloatingCapsuleService extends Service {
     private void attachOverlayAndAnimateEntry(boolean playEntryAnim) {
         applyLanguageDirection(overlayView);
         final View animTarget = overlayContentView != null ? overlayContentView : overlayView;
+        final int sessionId = activeSessionId;
         if (animTarget != null) {
             if (playEntryAnim) {
                 animTarget.setAlpha(0f);
@@ -446,11 +490,14 @@ public class FloatingCapsuleService extends Service {
                     @Override
                     public boolean onPreDraw() {
                         animTarget.getViewTreeObserver().removeOnPreDrawListener(this);
+                        if (sessionId != activeSessionId || isClosing) {
+                            return true;
+                        }
                         if (animTarget.getWidth() > 0 && animTarget.getHeight() > 0) {
                             animTarget.setPivotX(animTarget.getWidth() / 2f);
                             animTarget.setPivotY(animTarget.getHeight() / 2f);
                         }
-                        animateEntry(animTarget);
+                        animateEntry(animTarget, sessionId);
                         return true;
                     }
                 });
@@ -466,6 +513,7 @@ public class FloatingCapsuleService extends Service {
         int padSide = Math.round(HOST_PAD_SIDE_DP * d);
         int padTop = Math.round(HOST_PAD_TOP_DP * d);
         int padBot = Math.round(HOST_PAD_BOT_DP * d);
+        int topInset = getStatusBarTopInsetPx();
         int maxCardWidth = Math.min((int) (screenWidth * 0.92f), (int) (460 * d));
         View content;
 
@@ -479,7 +527,7 @@ public class FloatingCapsuleService extends Service {
                         glassWidth + padSide * 2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                         0,
-                        (int) (18 * d) - padTop
+                        topInset + (int) (14 * d) - padTop
                 );
                 break;
 
@@ -492,7 +540,7 @@ public class FloatingCapsuleService extends Service {
                         dockWidth + padSide * 2,
                         Gravity.TOP | (isRtl ? Gravity.RIGHT : Gravity.LEFT),
                         (int) (12 * d) - padSide,
-                        (int) (64 * d) - padTop
+                        Math.max((int) (64 * d), topInset + (int) (40 * d)) - padTop
                 );
                 break;
 
@@ -505,7 +553,7 @@ public class FloatingCapsuleService extends Service {
                         maxCardWidth + padSide * 2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                         0,
-                        (int) (14 * d) - padTop
+                        topInset + (int) (10 * d) - padTop
                 );
                 break;
         }
@@ -574,8 +622,8 @@ public class FloatingCapsuleService extends Service {
             this.d = density;
             this.cornerRadiusPx = cornerRadiusDp * density;
 
-            int bgAlphaTop = isLight ? 0xEE : 0xD9;
-            int bgAlphaBot = isLight ? 0xE8 : 0xD9;
+            int bgAlphaTop = isLight ? 0xF5 : 0xEE;
+            int bgAlphaBot = isLight ? 0xF0 : 0xEA;
             this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
             this.bottomCanvasColor = Color.argb(bgAlphaBot, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
 
@@ -1056,18 +1104,33 @@ public class FloatingCapsuleService extends Service {
         if (playEntryAnim) {
             attachOverlayAndAnimateEntry(true);
         } else {
+            final int sessionId = activeSessionId;
             applyLanguageDirection(overlayView);
             container.setAlpha(0f);
             container.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
                 @Override
                 public boolean onPreDraw() {
                     container.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (sessionId != activeSessionId || isClosing) {
+                        return true;
+                    }
                     container.setPivotX(container.getWidth() / 2f);
                     container.setPivotY(container.getHeight() / 2f);
-                    container.setScaleX(0.86f);
-                    container.setScaleY(0.86f);
-                    container.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220)
-                            .setInterpolator(new DecelerateInterpolator()).start();
+                    runFrameAnimation(
+                            container,
+                            sessionId,
+                            220L,
+                            new DecelerateInterpolator(),
+                            (rawT, easedT) -> {
+                                float scale = 0.86f + 0.14f * easedT;
+                                container.setAlpha(Math.max(0f, Math.min(1f, easedT)));
+                                container.setTranslationY(0f);
+                                container.setScaleX(scale);
+                                container.setScaleY(scale);
+                            },
+                            true,
+                            null
+                    );
                     return true;
                 }
             });
@@ -1269,62 +1332,148 @@ public class FloatingCapsuleService extends Service {
         return isRtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR;
     }
 
-    private void animateEntry(View v) {
+    private interface MotionStep {
+        void onFrame(float rawT, float easedT);
+    }
+
+    private void stopActiveMotionAnimation() {
+        if (activeFrameCallback != null) {
+            Choreographer.getInstance().removeFrameCallback(activeFrameCallback);
+            activeFrameCallback = null;
+        }
+    }
+
+    private void runFrameAnimation(
+            final View target,
+            final int sessionId,
+            final long durationMs,
+            final TimeInterpolator interpolator,
+            final MotionStep step,
+            final boolean resetLayerOnEnd,
+            final Runnable onFinish
+    ) {
+        stopActiveMotionAnimation();
+        if (target == null) return;
+        target.animate().cancel();
+        target.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        step.onFrame(0f, interpolator.getInterpolation(0f));
+
+        final long startNanos = System.nanoTime();
+        final float durationNanos = Math.max(1L, durationMs) * 1_000_000f;
+
+        activeFrameCallback = new Choreographer.FrameCallback() {
+            @Override
+            public void doFrame(long frameTimeNanos) {
+                if (sessionId != activeSessionId || overlayView == null) {
+                    activeFrameCallback = null;
+                    return;
+                }
+                float rawT = Math.max(0f, Math.min(1f, (frameTimeNanos - startNanos) / durationNanos));
+                float easedT = interpolator.getInterpolation(rawT);
+                step.onFrame(rawT, easedT);
+
+                if (rawT < 1f) {
+                    Choreographer.getInstance().postFrameCallback(this);
+                } else {
+                    activeFrameCallback = null;
+                    if (resetLayerOnEnd && target.isAttachedToWindow()) {
+                        target.setLayerType(View.LAYER_TYPE_NONE, null);
+                    }
+                    if (onFinish != null) {
+                        onFinish.run();
+                    }
+                }
+            }
+        };
+        Choreographer.getInstance().postFrameCallback(activeFrameCallback);
+    }
+
+    private void animateEntry(final View v, final int sessionId) {
         if (v == null) return;
-        v.animate().cancel();
-        float d = density;
+        final float d = density;
         if (v.getWidth() > 0 && v.getHeight() > 0) {
             v.setPivotX(v.getWidth() / 2f);
             v.setPivotY(v.getHeight() / 2f);
         }
-        v.setTranslationY(0f);
+
         switch (activeAnimation) {
             case "glow-fade":
-                v.setAlpha(0f);
-                v.setScaleX(0.93f);
-                v.setScaleY(0.93f);
-                v.animate().alpha(1f).scaleX(1.02f).scaleY(1.02f)
-                        .setDuration(240)
-                        .setInterpolator(new DecelerateInterpolator(1.8f))
-                        .withEndAction(() -> {
-                            if (!isClosing && v.isAttachedToWindow()) {
-                                v.animate().scaleX(1f).scaleY(1f)
-                                        .setDuration(120)
-                                        .setInterpolator(new DecelerateInterpolator())
-                                        .start();
-                            }
-                        })
-                        .start();
+                runFrameAnimation(
+                        v,
+                        sessionId,
+                        360L,
+                        new DecelerateInterpolator(1.7f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, easedT * 1.12f));
+                            float scale = rawT < 0.65f
+                                    ? 0.88f + (1.035f - 0.88f) * Math.min(1f, rawT / 0.65f)
+                                    : 1.035f - (1.035f - 1.0f) * ((rawT - 0.65f) / 0.35f);
+                            v.setAlpha(alpha);
+                            v.setTranslationY(0f);
+                            v.setScaleX(scale);
+                            v.setScaleY(scale);
+                        },
+                        true,
+                        null
+                );
                 break;
+
             case "elastic-bounce":
-                v.setAlpha(0f);
-                v.setTranslationY(-42 * d);
-                v.setScaleX(0.84f);
-                v.setScaleY(0.84f);
-                v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                        .setDuration(420)
-                        .setInterpolator(new OvershootInterpolator(1.55f))
-                        .start();
+                runFrameAnimation(
+                        v,
+                        sessionId,
+                        460L,
+                        new OvershootInterpolator(1.6f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, rawT * 2.2f));
+                            float scale = 0.80f + 0.20f * easedT;
+                            v.setAlpha(alpha);
+                            v.setTranslationY((-44f * d) * (1f - easedT));
+                            v.setScaleX(scale);
+                            v.setScaleY(scale);
+                        },
+                        true,
+                        null
+                );
                 break;
+
             case "center-expand":
-                v.setAlpha(0f);
-                v.setScaleX(0.74f);
-                v.setScaleY(0.74f);
-                v.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(260)
-                        .setInterpolator(new DecelerateInterpolator(2.0f))
-                        .start();
+                runFrameAnimation(
+                        v,
+                        sessionId,
+                        300L,
+                        new DecelerateInterpolator(2.1f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, easedT));
+                            float scale = 0.66f + 0.34f * easedT;
+                            v.setAlpha(alpha);
+                            v.setTranslationY(0f);
+                            v.setScaleX(scale);
+                            v.setScaleY(scale);
+                        },
+                        true,
+                        null
+                );
                 break;
+
             case "slide-top":
             default:
-                v.setAlpha(0f);
-                v.setTranslationY(-36 * d);
-                v.setScaleX(0.96f);
-                v.setScaleY(0.96f);
-                v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                        .setDuration(270)
-                        .setInterpolator(new DecelerateInterpolator(2.1f))
-                        .start();
+                runFrameAnimation(
+                        v,
+                        sessionId,
+                        300L,
+                        new DecelerateInterpolator(2.1f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, easedT));
+                            float scale = 0.96f + 0.04f * easedT;
+                            v.setAlpha(alpha);
+                            v.setTranslationY((-42f * d) * (1f - easedT));
+                            v.setScaleX(scale);
+                            v.setScaleY(scale);
+                        },
+                        true,
+                        null
+                );
                 break;
         }
     }
@@ -1398,44 +1547,102 @@ public class FloatingCapsuleService extends Service {
     private void closeWithAnimation() {
         if (isClosing) return;
         isClosing = true;
+        final int sessionId = activeSessionId;
         handler.removeCallbacks(autoDismissRunnable);
         if (wasMissed) {
             postMissedNotification();
         }
-        View animTarget = overlayContentView != null ? overlayContentView : overlayView;
+        final View animTarget = overlayContentView != null ? overlayContentView : overlayView;
         if (animTarget == null) {
             stopServiceCleanly();
             return;
         }
 
-        animTarget.animate().cancel();
         if (animTarget.getWidth() > 0 && animTarget.getHeight() > 0) {
             animTarget.setPivotX(animTarget.getWidth() / 2f);
             animTarget.setPivotY(animTarget.getHeight() / 2f);
         }
 
-        float d = density;
+        final float d = density;
+        final Runnable finishClose = () -> {
+            if (sessionId == activeSessionId) {
+                stopServiceCleanly();
+            }
+        };
+
         switch (activeAnimation) {
             case "glow-fade":
-                animTarget.animate().alpha(0f).scaleX(0.93f).scaleY(0.93f)
-                        .setDuration(280L).setInterpolator(new AccelerateInterpolator(1.3f))
-                        .withEndAction(this::stopServiceCleanly).start();
+                runFrameAnimation(
+                        animTarget,
+                        sessionId,
+                        270L,
+                        new AccelerateInterpolator(1.3f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, 1f - easedT));
+                            float scale = 1f - 0.10f * easedT;
+                            animTarget.setAlpha(alpha);
+                            animTarget.setTranslationY(0f);
+                            animTarget.setScaleX(scale);
+                            animTarget.setScaleY(scale);
+                        },
+                        false,
+                        finishClose
+                );
                 break;
             case "elastic-bounce":
-                animTarget.animate().alpha(0f).translationY(-32 * d).scaleX(0.84f).scaleY(0.84f)
-                        .setDuration(280L).setInterpolator(new AnticipateInterpolator(1.3f))
-                        .withEndAction(this::stopServiceCleanly).start();
+                runFrameAnimation(
+                        animTarget,
+                        sessionId,
+                        280L,
+                        new AnticipateInterpolator(1.3f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, 1f - rawT * 1.15f));
+                            float scale = 1f - 0.18f * easedT;
+                            animTarget.setAlpha(alpha);
+                            animTarget.setTranslationY((-36f * d) * easedT);
+                            animTarget.setScaleX(scale);
+                            animTarget.setScaleY(scale);
+                        },
+                        false,
+                        finishClose
+                );
                 break;
             case "center-expand":
-                animTarget.animate().alpha(0f).scaleX(0.74f).scaleY(0.74f)
-                        .setDuration(240L).setInterpolator(new AccelerateInterpolator(1.4f))
-                        .withEndAction(this::stopServiceCleanly).start();
+                runFrameAnimation(
+                        animTarget,
+                        sessionId,
+                        240L,
+                        new AccelerateInterpolator(1.4f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, 1f - easedT));
+                            float scale = 1f - 0.32f * easedT;
+                            animTarget.setAlpha(alpha);
+                            animTarget.setTranslationY(0f);
+                            animTarget.setScaleX(scale);
+                            animTarget.setScaleY(scale);
+                        },
+                        false,
+                        finishClose
+                );
                 break;
             case "slide-top":
             default:
-                animTarget.animate().alpha(0f).translationY(-32 * d).scaleX(0.96f).scaleY(0.96f)
-                        .setDuration(250L).setInterpolator(new AccelerateInterpolator(1.3f))
-                        .withEndAction(this::stopServiceCleanly).start();
+                runFrameAnimation(
+                        animTarget,
+                        sessionId,
+                        250L,
+                        new AccelerateInterpolator(1.35f),
+                        (rawT, easedT) -> {
+                            float alpha = Math.max(0f, Math.min(1f, 1f - easedT));
+                            float scale = 1f - 0.04f * easedT;
+                            animTarget.setAlpha(alpha);
+                            animTarget.setTranslationY((-36f * d) * easedT);
+                            animTarget.setScaleX(scale);
+                            animTarget.setScaleY(scale);
+                        },
+                        false,
+                        finishClose
+                );
                 break;
         }
     }
@@ -2238,8 +2445,10 @@ public class FloatingCapsuleService extends Service {
     }
 
     private void removeOverlayImmediate() {
+        stopActiveMotionAnimation();
         if (overlayContentView != null) {
             overlayContentView.animate().cancel();
+            overlayContentView.setLayerType(View.LAYER_TYPE_NONE, null);
             overlayContentView = null;
         }
         if (overlayView != null && wm != null) {
@@ -2255,6 +2464,8 @@ public class FloatingCapsuleService extends Service {
     private void stopServiceCleanly() {
         AlertSoundPlayer.stop();
         removeOverlayImmediate();
+        isForegroundStarted = false;
+        isPreviewMode = false;
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE);
         } else {
@@ -2294,6 +2505,9 @@ public class FloatingCapsuleService extends Service {
 
     @Override
     public void onDestroy() {
+        stopActiveMotionAnimation();
+        isForegroundStarted = false;
+        isPreviewMode = false;
         AlertSoundPlayer.stop();
         if (themeReceiver != null) {
             try {

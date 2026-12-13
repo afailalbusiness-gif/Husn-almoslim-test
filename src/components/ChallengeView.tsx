@@ -670,8 +670,15 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Offline Status Banner */}
       {!isOnline && (
-        <div className="glass-panel rounded-2xl p-4 flex items-center gap-3 border-amber-500/30 bg-amber-500/10 text-amber-200">
-          <WifiOff className="w-5 h-5 shrink-0 text-amber-400" />
+        <div
+          className="glass-panel rounded-2xl p-4 flex items-center gap-3 border"
+          style={{
+            backgroundColor: 'var(--warning-bg)',
+            borderColor: 'var(--warning-border)',
+            color: 'var(--warning-text)',
+          }}
+        >
+          <WifiOff className="w-5 h-5 shrink-0" />
           <div className="text-xs sm:text-sm leading-relaxed">
             <strong>{t.challengeOfflineTitle}</strong> {t.challengeOfflineDesc}
           </div>
@@ -863,7 +870,14 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
           </div>
 
           {authError && (
-            <div className="text-xs px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300">
+            <div
+              className="text-xs px-3 py-2 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                borderColor: 'var(--danger-border)',
+                color: 'var(--danger-text)',
+              }}
+            >
               {authError}
             </div>
           )}
@@ -917,7 +931,9 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
                     type="button"
                     onClick={() => setSelectedGradient(grad)}
                     className={`w-8 h-8 rounded-full bg-gradient-to-br ${grad} transition-transform cursor-pointer shrink-0 ${
-                      selectedGradient === grad ? 'ring-2 ring-white scale-110' : 'opacity-75 hover:opacity-100'
+                      selectedGradient === grad
+                        ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg-canvas)] scale-110'
+                        : 'opacity-75 hover:opacity-100'
                     }`}
                   />
                 ))}
@@ -1053,7 +1069,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
               {/* 1st Place */}
               {leaderboard[0] && (
                 <div className="glass-strong rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center gap-2 relative border-2 border-[var(--accent-gold)]">
-                  <span className="absolute -top-3.5 w-8 h-8 rounded-full bg-[var(--accent-gold)] text-slate-950 font-bold text-sm flex items-center justify-center shadow-lg">
+                  <span
+                    className="absolute -top-3.5 w-8 h-8 rounded-full font-bold text-sm flex items-center justify-center shadow-lg"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: 'var(--gold-contrast)',
+                    }}
+                  >
                     <Crown className="w-4 h-4" />
                   </span>
                   <LetterAvatar

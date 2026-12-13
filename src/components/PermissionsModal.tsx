@@ -7,6 +7,7 @@ import {
   BellRing,
   Check,
   Layers,
+  Lock,
   ShieldCheck,
 } from 'lucide-react';
 import { isRtlLanguage, type LanguageCode } from '../types/hisn';
@@ -18,6 +19,8 @@ export interface NativePermissionsStatus {
   notifications: boolean;
   exactAlarm: boolean;
   battery: boolean;
+  fullScreenIntent: boolean;
+  isMiui: boolean;
 }
 
 interface PermissionsModalProps {
@@ -38,6 +41,10 @@ interface PermissionCopy {
   overlayDesc: string;
   batteryTitle: string;
   batteryDesc: string;
+  lockscreenTitle: string;
+  lockscreenDesc: string;
+  lockscreenMiuiDesc: string;
+  miuiManageBtn: string;
 }
 
 const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
@@ -53,6 +60,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'إظهار المسبحة الدائرية وبطاقات التذكير الزجاجية فوق أي تطبيق تتصفحه.',
     batteryTitle: 'العمل في الخلفية بدون قيود البطارية',
     batteryDesc: 'منع النظام من إيقاف خدمة التذكير التلقائية أثناء توفير الطاقة.',
+    lockscreenTitle: 'الظهور فوق شاشة القفل وإيقاظ الشاشة',
+    lockscreenDesc: 'السماح بإظهار المسبحة وبطاقات الأذكار وإضاءة الشاشة عند قفل الهاتف.',
+    lockscreenMiuiDesc: 'على شاومي/MIUI: فعّل «العرض على شاشة القفل» و«النوافذ المنبثقة في الخلفية».',
+    miuiManageBtn: 'إعدادات شاومي',
   },
   en: {
     title: 'Setup Reminder & Tasbih Permissions',
@@ -66,6 +77,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'Show the floating tasbih orb and glass dhikr cards above any app.',
     batteryTitle: 'Unrestricted Background Activity',
     batteryDesc: 'Prevent battery optimization from pausing scheduled dhikr reminders.',
+    lockscreenTitle: 'Lockscreen Display & Full-Screen Alerts',
+    lockscreenDesc: 'Allow interactive tasbih and dhikr reminders to appear and wake the lockscreen.',
+    lockscreenMiuiDesc: 'On Xiaomi/MIUI: enable "Show on Lock screen" & "Background pop-up windows".',
+    miuiManageBtn: 'MIUI Settings',
   },
   fr: {
     title: 'Configuration des autorisations',
@@ -79,6 +94,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'Afficher le tasbih flottant et les cartes de rappel au-dessus des autres applications.',
     batteryTitle: 'Fonctionnement en arrière-plan sans restriction',
     batteryDesc: "Éviter que l'économie d'énergie n'interrompe les rappels.",
+    lockscreenTitle: 'Affichage sur écran verrouillé et réveil',
+    lockscreenDesc: "Permettre au tasbih et aux rappels de s'afficher au-dessus de l'écran verrouillé.",
+    lockscreenMiuiDesc: 'Sur Xiaomi/MIUI : activez « Afficher sur écran verrouillé » et fenêtres en arrière-plan.',
+    miuiManageBtn: 'Réglages MIUI',
   },
   es: {
     title: 'Configurar permisos de recordatorio',
@@ -92,6 +111,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'Mostrar el tasbih flotante y las tarjetas de dhikr sobre cualquier app.',
     batteryTitle: 'Actividad en segundo plano sin restricciones',
     batteryDesc: 'Evitar que el ahorro de batería detenga los recordatorios programados.',
+    lockscreenTitle: 'Pantalla de bloqueo y alerta completa',
+    lockscreenDesc: 'Permitir mostrar el tasbih y despertar la pantalla con los recordatorios.',
+    lockscreenMiuiDesc: 'En Xiaomi/MIUI: activa «Mostrar en pantalla de bloqueo» y ventanas emergentes.',
+    miuiManageBtn: 'Ajustes MIUI',
   },
   tr: {
     title: 'Hatırlatıcı ve Tesbih İzinleri',
@@ -105,6 +128,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'Yüzen tesbihi ve cam zikir kartlarını diğer uygulamaların üzerinde gösterin.',
     batteryTitle: 'Pil Kısıtlaması Olmadan Arka Planda Çalışma',
     batteryDesc: 'Pil tasarrufunun zamanlanmış zikir hatırlatıcılarını durdurmasını önleyin.',
+    lockscreenTitle: 'Kilit Ekranında Gösterme ve Uyandırma',
+    lockscreenDesc: 'Tesbih ve zikir kartlarının kilit ekranı üzerinde görünmesine izin verin.',
+    lockscreenMiuiDesc: 'Xiaomi/MIUI cihazlarda: "Kilit ekranında göster" ve arka plan pencerelerini açın.',
+    miuiManageBtn: 'MIUI Ayarları',
   },
   ur: {
     title: 'تسبیح اور یاددہانی کی اجازتیں',
@@ -118,6 +145,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'کسی بھی ایپ کے اوپر فلوٹنگ تسبیح اور ذکر کارڈز دکھائیں۔',
     batteryTitle: 'بیٹری پابندیوں کے بغیر پس منظر میں کام',
     batteryDesc: 'بیٹری سیونگ موڈ کو خودکار یاددہانی روکنے سے بچائیں۔',
+    lockscreenTitle: 'لاک اسکرین پر ظہور اور اسکرین روشن کرنا',
+    lockscreenDesc: 'فون لاک ہونے پر تسبیح اور اذکار کارڈ دکھانے کی اجازت دیں۔',
+    lockscreenMiuiDesc: 'Xiaomi/MIUI پر: لاک اسکرین پر دکھائیں اور بیک گراؤنڈ پاپ اپ فعال کریں۔',
+    miuiManageBtn: 'MIUI ترتیبات',
   },
   id: {
     title: 'Pengaturan Izin Pengingat & Tasbih',
@@ -131,6 +162,10 @@ const PERMISSION_COPY: Record<LanguageCode, PermissionCopy> = {
     overlayDesc: 'Tampilkan tasbih mengambang dan kartu dzikir di atas aplikasi apa pun.',
     batteryTitle: 'Berjalan di Latar Belakang Tanpa Batasan Baterai',
     batteryDesc: 'Cegah penghemat baterai menghentikan jadwal pengingat otomatis.',
+    lockscreenTitle: 'Tampil di Layar Kunci & Nyalakan Layar',
+    lockscreenDesc: 'Izinkan tasbih dan pengingat dzikir tampil serta menyalakan layar kunci.',
+    lockscreenMiuiDesc: 'Di Xiaomi/MIUI: aktifkan "Tampil di layar kunci" & jendela pop-up latar belakang.',
+    miuiManageBtn: 'Setelan MIUI',
   },
 };
 
@@ -140,6 +175,8 @@ export function readNativePermissionsStatus(): NativePermissionsStatus {
     notifications: true,
     exactAlarm: true,
     battery: true,
+    fullScreenIntent: true,
+    isMiui: false,
   };
   if (typeof window === 'undefined') return fallback;
   const bridge = (window as any).HisnNative;
@@ -154,6 +191,8 @@ export function readNativePermissionsStatus(): NativePermissionsStatus {
       notifications: Boolean(parsed?.notifications),
       exactAlarm: Boolean(parsed?.exactAlarm),
       battery: Boolean(parsed?.battery),
+      fullScreenIntent: parsed?.fullScreenIntent === undefined ? true : Boolean(parsed.fullScreenIntent),
+      isMiui: Boolean(parsed?.isMiui),
     };
   } catch {
     return fallback;
@@ -257,6 +296,22 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
         window.setTimeout(refreshStatus, 450);
       },
     },
+    {
+      id: 'lockscreen',
+      title: copy.lockscreenTitle,
+      desc: status.isMiui ? `${copy.lockscreenDesc} ${copy.lockscreenMiuiDesc}` : copy.lockscreenDesc,
+      enabled: status.fullScreenIntent && !status.isMiui,
+      buttonLabel: status.fullScreenIntent && status.isMiui ? copy.miuiManageBtn : undefined,
+      icon: <Lock className="w-5 h-5" />,
+      onActivate: () => {
+        if (bridge?.openLockscreenSettings) {
+          bridge.openLockscreenSettings();
+        } else {
+          bridge?.openAppSettings?.();
+        }
+        window.setTimeout(refreshStatus, 450);
+      },
+    },
   ];
 
   return createPortal(
@@ -319,10 +374,10 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
               className="rounded-2xl p-3.5 sm:p-4 border flex items-center justify-between gap-3 transition-colors"
               style={{
                 backgroundColor: card.enabled
-                  ? 'rgba(16, 185, 129, 0.08)'
-                  : 'var(--bg-surface)',
+                  ? 'var(--success-bg)'
+                  : 'var(--bg-surface-card)',
                 borderColor: card.enabled
-                  ? 'rgba(16, 185, 129, 0.38)'
+                  ? 'var(--success-border)'
                   : 'var(--border-subtle)',
               }}
             >
@@ -331,12 +386,12 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                   className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 mt-0.5"
                   style={{
                     backgroundColor: card.enabled
-                      ? 'rgba(16, 185, 129, 0.16)'
+                      ? 'var(--success-bg)'
                       : 'rgba(var(--accent-rgb), 0.12)',
                     borderColor: card.enabled
-                      ? 'rgba(16, 185, 129, 0.35)'
+                      ? 'var(--success-border)'
                       : 'var(--border-luminous)',
-                    color: card.enabled ? '#34D399' : 'var(--accent)',
+                    color: card.enabled ? 'var(--success-text)' : 'var(--accent)',
                   }}
                 >
                   {card.enabled ? <Check className="w-5 h-5" /> : card.icon}
@@ -364,9 +419,9 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                 style={
                   card.enabled
                     ? {
-                        backgroundColor: 'rgba(16, 185, 129, 0.16)',
-                        borderColor: 'rgba(16, 185, 129, 0.4)',
-                        color: '#34D399',
+                        backgroundColor: 'var(--success-bg)',
+                        borderColor: 'var(--success-border)',
+                        color: 'var(--success-text)',
                       }
                     : {
                         background:
@@ -377,7 +432,11 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                       }
                 }
               >
-                {card.enabled ? copy.activatedBtn : copy.activateBtn}
+                {card.buttonLabel
+                  ? card.buttonLabel
+                  : card.enabled
+                  ? copy.activatedBtn
+                  : copy.activateBtn}
               </button>
             </div>
           ))}

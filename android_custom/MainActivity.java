@@ -17,9 +17,12 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -28,6 +31,9 @@ public class MainActivity extends BridgeActivity {
     public static final String ACTION_TASBIH_SYNC = "com.hisn.muslim.app.ACTION_TASBIH_SYNC";
     public static final String ACTION_TASBIH_VISIBILITY = "com.hisn.muslim.app.ACTION_TASBIH_VISIBILITY";
     public static final String ACTION_THEME_UPDATED = "com.hisn.muslim.app.ACTION_THEME_UPDATED";
+    public static final String ACTION_LOCKSCREEN_PREF_UPDATED = "com.hisn.muslim.app.ACTION_LOCKSCREEN_PREF_UPDATED";
+    public static final String ACTION_CLOSE_LOCKSCREEN_TASBIH = "com.hisn.muslim.app.ACTION_CLOSE_LOCKSCREEN_TASBIH";
+    public static final String ACTION_LOCKSCREEN_TASBIH_DISMISSED = "com.hisn.muslim.app.ACTION_LOCKSCREEN_TASBIH_DISMISSED";
 
     private BroadcastReceiver overlaySyncReceiver;
 
@@ -56,6 +62,75 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT < 23) return true;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private boolean hasFullScreenIntentPermission() {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        return nm == null || nm.canUseFullScreenIntent();
+    }
+
+    private boolean isXiaomiMiuiDevice() {
+        String manu = Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase() : "";
+        String brand = Build.BRAND != null ? Build.BRAND.toLowerCase() : "";
+        if (manu.contains("xiaomi") || manu.contains("redmi") || manu.contains("poco")
+                || brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) {
+            return true;
+        }
+        try {
+            Intent test = new Intent("miui.intent.action.APP_PERM_EDITOR");
+            return test.resolveActivity(getPackageManager()) != null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void openMiuiOrAppDetailsSettings() {
+        try {
+            Intent miui1 = new Intent("miui.intent.action.APP_PERM_EDITOR");
+            miui1.setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity");
+            miui1.putExtra("extra_pkgname", getPackageName());
+            startActivity(miui1);
+            Toast.makeText(
+                    MainActivity.this,
+                    "فعّل: العرض على شاشة القفل + عرض النوافذ المنبثقة في الخلفية",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent miui2 = new Intent("miui.intent.action.APP_PERM_EDITOR");
+            miui2.setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.AppPermissionsEditorActivity");
+            miui2.putExtra("extra_pkgname", getPackageName());
+            startActivity(miui2);
+            Toast.makeText(
+                    MainActivity.this,
+                    "فعّل: العرض على شاشة القفل + عرض النوافذ المنبثقة في الخلفية",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent miui3 = new Intent("miui.intent.action.APP_PERM_EDITOR");
+            miui3.putExtra("extra_pkgname", getPackageName());
+            if (miui3.resolveActivity(getPackageManager()) != null) {
+                startActivity(miui3);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void dispatchJsEvent(String jsExpression) {
@@ -133,9 +208,11 @@ public class MainActivity extends BridgeActivity {
                     obj.put("notifications", hasNotificationsPermission());
                     obj.put("exactAlarm", hasExactAlarmPermission());
                     obj.put("battery", isBatteryOptimizationIgnored());
+                    obj.put("fullScreenIntent", hasFullScreenIntentPermission());
+                    obj.put("isMiui", isXiaomiMiuiDevice());
                     return obj.toString();
                 } catch (Exception e) {
-                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true}";
+                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true,\"fullScreenIntent\":true,\"isMiui\":false}";
                 }
             }
 
@@ -177,16 +254,24 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void openAppSettings() {
+                runOnUiThread(() -> openMiuiOrAppDetailsSettings());
+            }
+
+            @JavascriptInterface
+            public void openLockscreenSettings() {
                 runOnUiThread(() -> {
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                        intent.setData(Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                    } catch (Exception e) {
+                    if (Build.VERSION.SDK_INT >= 34 && !hasFullScreenIntentPermission()) {
                         try {
-                            startActivity(new Intent(Settings.ACTION_SETTINGS));
-                        } catch (Exception ignored) {}
+                            Intent intent = new Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.parse("package:" + getPackageName())
+                            );
+                            startActivity(intent);
+                            return;
+                        } catch (Exception ignored) {
+                        }
                     }
+                    openMiuiOrAppDetailsSettings();
                 });
             }
 
@@ -262,12 +347,58 @@ public class MainActivity extends BridgeActivity {
             public void setShowOnLockscreen(boolean enabled) {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 prefs.edit().putBoolean("hisn_show_on_lockscreen_v1", enabled).commit();
+                Intent i = new Intent(ACTION_LOCKSCREEN_PREF_UPDATED);
+                i.setPackage(getPackageName());
+                i.putExtra("enabled", enabled);
+                sendBroadcast(i);
             }
 
             @JavascriptInterface
             public boolean isShowOnLockscreen() {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 return prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
+            }
+
+            @JavascriptInterface
+            public void setAlertSoundConfig(boolean enabled, String soundId, String customBase64Action, String customName) {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                SharedPreferences.Editor editor = prefs.edit()
+                        .putBoolean("alert_sound_enabled", enabled)
+                        .putString("alert_sound_id", soundId != null && !soundId.trim().isEmpty() ? soundId.trim() : "waterdrop");
+                if (customName != null) {
+                    editor.putString("alert_sound_custom_name", customName);
+                }
+                editor.commit();
+
+                if ("__CLEAR__".equals(customBase64Action)) {
+                    try {
+                        File f = new File(getFilesDir(), AlertSoundPlayer.CUSTOM_SOUND_FILENAME);
+                        if (f.exists()) {
+                            f.delete();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                } else if (customBase64Action != null && !customBase64Action.isEmpty() && !"__KEEP__".equals(customBase64Action)) {
+                    try {
+                        byte[] decoded = Base64.decode(customBase64Action, Base64.DEFAULT);
+                        File f = new File(getFilesDir(), AlertSoundPlayer.CUSTOM_SOUND_FILENAME);
+                        try (FileOutputStream fos = new FileOutputStream(f, false)) {
+                            fos.write(decoded);
+                            fos.flush();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
+            @JavascriptInterface
+            public void previewAlertSound(String soundId) {
+                AlertSoundPlayer.playSound(MainActivity.this, soundId);
+            }
+
+            @JavascriptInterface
+            public void stopAlertSoundPreview() {
+                AlertSoundPlayer.stop();
             }
 
             @JavascriptInterface
@@ -370,6 +501,48 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("body", body);
                 i.putExtra("target", target);
                 i.putExtra("lang", resolvedLang);
+                i.putExtra("isPreview", true);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            }
+
+            @JavascriptInterface
+            public void previewPopupAnimation(String template, String animation, String title, String body, int target, String lang) {
+                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "اختر (حِصْنُ الْمُسْلِمِ) وفعّل الظهور فوق التطبيقات",
+                            Toast.LENGTH_LONG
+                    ).show());
+                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    return;
+                }
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                String resolvedTemplate = (template != null && !template.trim().isEmpty())
+                        ? template.trim()
+                        : prefs.getString("popup_template", "dynamic-island");
+                String resolvedAnim = (animation != null && !animation.trim().isEmpty())
+                        ? animation.trim()
+                        : prefs.getString("popup_animation", "slide-top");
+                String resolvedLang = (lang != null && !lang.trim().isEmpty())
+                        ? lang.trim()
+                        : prefs.getString("popup_lang", "ar");
+
+                prefs.edit()
+                        .putString("popup_template", resolvedTemplate)
+                        .putString("popup_animation", resolvedAnim)
+                        .putString("popup_lang", resolvedLang)
+                        .apply();
+
+                Intent i = new Intent(MainActivity.this, FloatingCapsuleService.class);
+                i.putExtra("template", resolvedTemplate);
+                i.putExtra("animation", resolvedAnim);
+                i.putExtra("title", title);
+                i.putExtra("body", body);
+                i.putExtra("target", target);
+                i.putExtra("lang", resolvedLang);
+                i.putExtra("isPreview", true);
+                i.putExtra("previewAutoCloseMs", 1850L);
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                 else startService(i);
             }

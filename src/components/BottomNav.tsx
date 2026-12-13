@@ -28,15 +28,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return createPortal(
     <div className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none">
       <nav
-        className={`pointer-events-auto w-full max-w-md rounded-full mx-4 mb-[calc(env(safe-area-inset-bottom,0px)+14px)] shadow-2xl border border-white/10 backdrop-blur-2xl px-2.5 py-1 transition-all duration-300 ease-out will-change-transform ${
+        className={`pointer-events-auto w-full max-w-md rounded-full mx-4 mb-[calc(env(safe-area-inset-bottom,0px)+14px)] shadow-2xl border backdrop-blur-2xl px-2.5 py-1 transition-all duration-300 ease-out will-change-transform ${
           visible
             ? 'translate-y-0 opacity-100'
             : 'translate-y-28 opacity-0 pointer-events-none'
         }`}
         style={{
           backgroundColor: 'var(--bg-surface-strong)',
+          borderColor: 'var(--border-luminous)',
           boxShadow:
-            '0 18px 42px -10px rgba(0, 0, 0, 0.78), 0 0 24px -4px rgba(var(--accent-gold-rgb), 0.16)',
+            'var(--shadow-deep), 0 0 24px -4px rgba(var(--accent-gold-rgb), 0.16)',
         }}
         aria-label="Bottom navigation"
       >

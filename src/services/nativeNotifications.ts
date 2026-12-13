@@ -232,6 +232,24 @@ export function openNativeAppSettings(): boolean {
 }
 
 /**
+ * Opens Android 14+ Full-Screen Intent settings if missing, or Xiaomi/MIUI lockscreen & background popup permissions
+ */
+export function openNativeLockscreenSettings(): boolean {
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (bridge?.openLockscreenSettings) {
+      try {
+        bridge.openLockscreenSettings();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return openNativeAppSettings();
+}
+
+/**
  * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
  */
 export function consumeNativePendingTasbih(): number {

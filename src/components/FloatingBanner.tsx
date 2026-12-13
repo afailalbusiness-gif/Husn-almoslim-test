@@ -16,6 +16,7 @@ export interface ActiveBannerAlert {
   targetCount: number;
   currentCount: number;
   completed: boolean;
+  previewAutoCloseMs?: number;
 }
 
 interface FloatingBannerProps {
@@ -30,27 +31,27 @@ interface FloatingBannerProps {
 
 const ANIMATION_VARIANTS = {
   'slide-top': {
-    initial: { opacity: 0, y: -32, scale: 0.96 },
+    initial: { opacity: 0, y: -36, scale: 0.96 },
     animate: { opacity: 1, y: 0, scale: 1 },
-    exit: { opacity: 0, y: -24, scale: 0.96 },
-    transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
+    exit: { opacity: 0, y: -30, scale: 0.96 },
+    transition: { duration: 0.26, ease: [0.16, 1, 0.3, 1] as const },
   },
   'glow-fade': {
-    initial: { opacity: 0, scale: 0.94, filter: 'blur(4px)' },
-    animate: { opacity: 1, scale: 1, filter: 'blur(0px)' },
-    exit: { opacity: 0, scale: 0.94, filter: 'blur(4px)' },
-    transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] as const },
+    initial: { opacity: 0, scale: 0.93 },
+    animate: { opacity: 1, scale: [0.93, 1.02, 1] },
+    exit: { opacity: 0, scale: 0.94 },
+    transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] as const },
   },
   'elastic-bounce': {
-    initial: { opacity: 0, y: -38, scale: 0.84 },
+    initial: { opacity: 0, y: -42, scale: 0.84 },
     animate: { opacity: 1, y: 0, scale: 1 },
-    exit: { opacity: 0, y: -24, scale: 0.88 },
-    transition: { type: 'spring' as const, stiffness: 360, damping: 22 },
+    exit: { opacity: 0, y: -28, scale: 0.86 },
+    transition: { type: 'spring' as const, stiffness: 370, damping: 20, mass: 0.9 },
   },
   'center-expand': {
-    initial: { opacity: 0, scale: 0.78 },
+    initial: { opacity: 0, scale: 0.74 },
     animate: { opacity: 1, scale: 1 },
-    exit: { opacity: 0, scale: 0.82 },
+    exit: { opacity: 0, scale: 0.78 },
     transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
   },
 };
@@ -98,23 +99,22 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     // 1. Smart Floating Capsule (الكبسولة الذكية العائمة)
     if (popupStyle === 'dynamic-island') {
       return (
-        <div className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
-          <motion.div
-            key={`${alert.id}-capsule`}
-            initial={anim.initial}
-            animate={anim.animate}
-            exit={anim.exit}
-            transition={anim.transition}
-            role="alert"
-            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[460px] mx-auto overflow-hidden rounded-3xl sm:rounded-full glass-strong p-3.5 px-4 sm:px-5 border-2 backdrop-blur-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
-            style={{
-              backgroundColor: 'var(--bg-surface-strong)',
-              color: 'var(--text-primary)',
-              borderColor: 'var(--accent)',
-              boxShadow:
-                '0 18px 42px -12px rgba(0, 0, 0, 0.58), 0 0 26px -4px rgba(var(--accent-rgb), 0.38)',
-            }}
-          >
+        <motion.div
+          key={`${alert.id}-capsule-${popupAnimation}`}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(460px,92vw)] overflow-hidden rounded-3xl sm:rounded-full glass-strong p-3.5 px-4 sm:px-5 border-2 max-h-[82dvh] overflow-y-auto overscroll-contain"
+          style={{
+            backgroundColor: 'var(--bg-surface-strong)',
+            color: 'var(--text-primary)',
+            borderColor: 'var(--accent)',
+            boxShadow:
+              '0 18px 42px -12px rgba(0, 0, 0, 0.58), 0 0 26px -4px rgba(var(--accent-rgb), 0.38)',
+          }}
+        >
             <div className="flex items-center justify-between gap-3">
               <div
                 className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 breathing-active"
@@ -218,29 +218,27 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 </button>
               </div>
             </div>
-          </motion.div>
-        </div>
+        </motion.div>
       );
     }
 
     // 2. Luminous Glass Card (اللوحة الزجاجية المضيئة)
     if (popupStyle === 'glass-card') {
       return (
-        <div className="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 flex justify-center px-3 pointer-events-none">
-          <motion.div
-            key={`${alert.id}-glass`}
-            initial={anim.initial}
-            animate={anim.animate}
-            exit={anim.exit}
-            transition={anim.transition}
-            role="alert"
-            className="pointer-events-auto box-border w-full max-w-[92vw] sm:max-w-[490px] mx-auto overflow-hidden glass-strong rounded-3xl p-3.5 sm:p-4 backdrop-blur-2xl border max-h-[82dvh] overflow-y-auto overscroll-contain"
-            style={{
-              borderColor: 'rgba(var(--accent-rgb), 0.48)',
-              boxShadow:
-                '0 22px 54px -14px rgba(0, 0, 0, 0.58), 0 0 30px -8px rgba(var(--accent-rgb), 0.34)',
-            }}
-          >
+        <motion.div
+          key={`${alert.id}-glass-${popupAnimation}`}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          className="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(490px,92vw)] overflow-hidden glass-strong rounded-3xl p-3.5 sm:p-4 border max-h-[82dvh] overflow-y-auto overscroll-contain"
+          style={{
+            borderColor: 'rgba(var(--accent-rgb), 0.48)',
+            boxShadow:
+              '0 22px 54px -14px rgba(0, 0, 0, 0.58), 0 0 30px -8px rgba(var(--accent-rgb), 0.34)',
+          }}
+        >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -360,8 +358,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
+        </motion.div>
       );
     }
 
@@ -372,20 +369,19 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
       const dockOffset = dockCirc - (pct / 100) * dockCirc;
 
       return (
-        <div className="fixed top-[calc(4.75rem+env(safe-area-inset-top,0px))] start-3 sm:start-6 z-50 pointer-events-none">
-          <motion.div
-            key={`${alert.id}-dock`}
-            initial={anim.initial}
-            animate={anim.animate}
-            exit={anim.exit}
-            transition={anim.transition}
-            role="alert"
-            className="pointer-events-auto box-border w-[min(370px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-2xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
-            style={{
-              borderColor: 'var(--border-luminous)',
-              boxShadow: '0 20px 45px -12px rgba(0, 0, 0, 0.6)',
-            }}
-          >
+        <motion.div
+          key={`${alert.id}-dock-${popupAnimation}`}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          className="fixed top-[calc(4.75rem+env(safe-area-inset-top,0px))] start-3 sm:start-6 z-50 pointer-events-auto box-border w-[min(370px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-2xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
+          style={{
+            borderColor: 'var(--border-luminous)',
+            boxShadow: '0 20px 45px -12px rgba(0, 0, 0, 0.6)',
+          }}
+        >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -495,8 +491,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 </span>
               </button>
             </div>
-          </motion.div>
-        </div>
+        </motion.div>
       );
     }
 
@@ -507,27 +502,25 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
     const expandedTop = Math.min(Math.max(72, gemOrb.pos.y - 120), Math.max(72, viewportH - 360));
 
-    return (
-      <>
-        {!isGemExpanded ? (
-          <div
-            className="fixed left-0 top-0 z-50 pointer-events-none"
-            style={{
-              transform: `translate3d(${gemOrb.pos.x}px, ${gemOrb.pos.y}px, 0)`,
-              transition: gemOrb.isDragging
-                ? 'none'
-                : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          >
-            <motion.div
-              key={`${alert.id}-gem-orb`}
-              initial={anim.initial}
-              animate={anim.animate}
-              exit={anim.exit}
-              transition={anim.transition}
-              role="alert"
-              className="pointer-events-auto relative"
-            >
+    if (!isGemExpanded) {
+      return (
+        <motion.div
+          key={`${alert.id}-gem-orb-${popupAnimation}`}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          className="fixed z-50 pointer-events-auto"
+          style={{
+            left: `${gemOrb.pos.x}px`,
+            top: `${gemOrb.pos.y}px`,
+            transition: gemOrb.isDragging
+              ? 'none'
+              : 'left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <div className="relative">
               <button
                 type="button"
                 data-no-drag="true"
@@ -605,29 +598,29 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   )}
                 </span>
               </button>
-            </motion.div>
           </div>
-        ) : (
-          <div
-            className={`fixed z-50 pointer-events-none ${
-              gemOrb.edge === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
-            }`}
-            style={{ top: `${expandedTop}px` }}
-          >
-            <motion.div
-              key={`${alert.id}-gem-expanded`}
-              initial={{ opacity: 0, scale: 0.88, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.88, y: 10 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              role="alert"
-              className="pointer-events-auto touch-pan-y box-border w-[min(350px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-3xl p-3.5 border shadow-2xl max-h-[75dvh] overflow-y-auto overscroll-contain"
-              style={{
-                borderColor: 'var(--accent)',
-                boxShadow:
-                  '0 22px 50px -12px rgba(0, 0, 0, 0.65), 0 0 28px -8px rgba(var(--accent-rgb), 0.4)',
-              }}
-            >
+        </motion.div>
+      );
+    }
+
+    return (
+      <motion.div
+        key={`${alert.id}-gem-expanded-${popupAnimation}`}
+        initial={anim.initial}
+        animate={anim.animate}
+        exit={anim.exit}
+        transition={anim.transition}
+        role="alert"
+        className={`fixed z-50 pointer-events-auto touch-pan-y box-border w-[min(350px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-3xl p-3.5 border shadow-2xl max-h-[75dvh] overflow-y-auto overscroll-contain ${
+          gemOrb.edge === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
+        }`}
+        style={{
+          top: `${expandedTop}px`,
+          borderColor: 'var(--accent)',
+          boxShadow:
+            '0 22px 50px -12px rgba(0, 0, 0, 0.65), 0 0 28px -8px rgba(var(--accent-rgb), 0.4)',
+        }}
+      >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
@@ -729,10 +722,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   </div>
                 )}
               </div>
-            </motion.div>
-          </div>
-        )}
-      </>
+      </motion.div>
     );
   };
 

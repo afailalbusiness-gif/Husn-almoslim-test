@@ -4,9 +4,10 @@
   :root {
     --bg-canvas: #0b0f13;
     --bg-canvas-2: #121821;
-    --bg-surface: rgba(18, 24, 32, 0.78);
+    --bg-surface: rgba(18, 24, 32, 0.80);
+    --bg-surface-card: rgba(24, 32, 43, 0.90);
     --bg-surface-strong: rgba(20, 27, 36, 0.94);
-    --bg-surface-hover: rgba(28, 36, 48, 0.88);
+    --bg-surface-hover: rgba(28, 36, 48, 0.94);
     --border-luminous: rgba(245, 158, 11, 0.34);
     --border-subtle: rgba(228, 228, 231, 0.12);
     --text-primary: #fafafa;
@@ -17,6 +18,20 @@
     --accent-contrast: #170f02;
     --accent-gold: #fbbf24;
     --accent-gold-rgb: 251, 191, 36;
+    --gold-contrast: #170f02;
+    --switch-off-bg: rgba(148, 163, 184, 0.28);
+    --track-bg: rgba(15, 23, 42, 0.44);
+    --hover-surface: rgba(255, 255, 255, 0.045);
+    --subtle-inset: rgba(0, 0, 0, 0.18);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 64px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     --mesh-1: rgba(245, 158, 11, 0.14);
     --mesh-2: rgba(148, 163, 184, 0.09);
@@ -27,11 +42,12 @@
   [data-theme="royal-emerald"] {
     --bg-canvas: #05130f;
     --bg-canvas-2: #081e18;
-    --bg-surface: rgba(11, 34, 27, 0.72);
-    --bg-surface-strong: rgba(13, 42, 33, 0.92);
-    --bg-surface-hover: rgba(16, 52, 41, 0.85);
-    --border-luminous: rgba(52, 211, 153, 0.22);
-    --border-subtle: rgba(255, 255, 255, 0.08);
+    --bg-surface: rgba(11, 34, 27, 0.78);
+    --bg-surface-card: rgba(14, 43, 34, 0.90);
+    --bg-surface-strong: rgba(13, 42, 33, 0.94);
+    --bg-surface-hover: rgba(16, 52, 41, 0.92);
+    --border-luminous: rgba(52, 211, 153, 0.24);
+    --border-subtle: rgba(255, 255, 255, 0.09);
     --text-primary: #f2faf7;
     --text-secondary: #b4d4c9;
     --text-muted: #7aa899;
@@ -40,6 +56,20 @@
     --accent-contrast: #032217;
     --accent-gold: #e5b84b;
     --accent-gold-rgb: 229, 184, 75;
+    --gold-contrast: #032217;
+    --switch-off-bg: rgba(148, 163, 184, 0.26);
+    --track-bg: rgba(5, 22, 17, 0.56);
+    --hover-surface: rgba(255, 255, 255, 0.045);
+    --subtle-inset: rgba(0, 0, 0, 0.18);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 60px -16px rgba(0, 0, 0, 0.65), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
     --mesh-1: rgba(16, 185, 129, 0.14);
     --mesh-2: rgba(229, 184, 75, 0.08);
@@ -50,11 +80,12 @@
   [data-theme="midnight-blue"] {
     --bg-canvas: #060d1a;
     --bg-canvas-2: #0a162b;
-    --bg-surface: rgba(12, 24, 48, 0.72);
-    --bg-surface-strong: rgba(15, 31, 61, 0.92);
-    --bg-surface-hover: rgba(20, 39, 76, 0.85);
-    --border-luminous: rgba(96, 165, 250, 0.24);
-    --border-subtle: rgba(255, 255, 255, 0.08);
+    --bg-surface: rgba(12, 24, 48, 0.78);
+    --bg-surface-card: rgba(16, 32, 62, 0.90);
+    --bg-surface-strong: rgba(15, 31, 61, 0.94);
+    --bg-surface-hover: rgba(20, 39, 76, 0.92);
+    --border-luminous: rgba(96, 165, 250, 0.26);
+    --border-subtle: rgba(255, 255, 255, 0.09);
     --text-primary: #f0f6ff;
     --text-secondary: #adc3e6;
     --text-muted: #7692bd;
@@ -63,6 +94,20 @@
     --accent-contrast: #041d2e;
     --accent-gold: #e8c66d;
     --accent-gold-rgb: 232, 198, 109;
+    --gold-contrast: #041d2e;
+    --switch-off-bg: rgba(148, 163, 184, 0.28);
+    --track-bg: rgba(7, 16, 34, 0.56);
+    --hover-surface: rgba(255, 255, 255, 0.045);
+    --subtle-inset: rgba(0, 0, 0, 0.18);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 60px -16px rgba(0, 0, 0, 0.7), 0 8px 24px -8px rgba(0, 0, 0, 0.5);
     --mesh-1: rgba(56, 189, 248, 0.14);
     --mesh-2: rgba(232, 198, 109, 0.08);
@@ -72,11 +117,12 @@
   [data-theme="warm-gold"] {
     --bg-canvas: #120e08;
     --bg-canvas-2: #1c160d;
-    --bg-surface: rgba(31, 24, 15, 0.78);
-    --bg-surface-strong: rgba(41, 31, 19, 0.94);
-    --bg-surface-hover: rgba(52, 39, 24, 0.88);
-    --border-luminous: rgba(234, 179, 8, 0.26);
-    --border-subtle: rgba(255, 248, 225, 0.09);
+    --bg-surface: rgba(31, 24, 15, 0.82);
+    --bg-surface-card: rgba(38, 29, 18, 0.92);
+    --bg-surface-strong: rgba(41, 31, 19, 0.95);
+    --bg-surface-hover: rgba(52, 39, 24, 0.94);
+    --border-luminous: rgba(234, 179, 8, 0.28);
+    --border-subtle: rgba(255, 248, 225, 0.10);
     --text-primary: #fcf8ee;
     --text-secondary: #dac7a6;
     --text-muted: #a6906a;
@@ -85,6 +131,20 @@
     --accent-contrast: #211702;
     --accent-gold: #f59e0b;
     --accent-gold-rgb: 245, 158, 11;
+    --gold-contrast: #211702;
+    --switch-off-bg: rgba(214, 194, 160, 0.24);
+    --track-bg: rgba(18, 13, 7, 0.55);
+    --hover-surface: rgba(255, 248, 225, 0.05);
+    --subtle-inset: rgba(0, 0, 0, 0.20);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.16);
+    --warning-border: rgba(245, 158, 11, 0.38);
     --shadow-deep: 0 24px 60px -16px rgba(0, 0, 0, 0.72), 0 8px 24px -8px rgba(0, 0, 0, 0.5);
     --mesh-1: rgba(234, 179, 8, 0.13);
     --mesh-2: rgba(217, 119, 6, 0.09);
@@ -94,11 +154,12 @@
   [data-theme="pearl-light"] {
     --bg-canvas: #f5f4ef;
     --bg-canvas-2: #eceae2;
-    --bg-surface: rgba(255, 255, 255, 0.82);
-    --bg-surface-strong: rgba(255, 255, 255, 0.96);
-    --bg-surface-hover: rgba(255, 255, 255, 0.95);
-    --border-luminous: rgba(5, 150, 105, 0.22);
-    --border-subtle: rgba(17, 28, 24, 0.08);
+    --bg-surface: rgba(255, 255, 255, 0.86);
+    --bg-surface-card: rgba(255, 255, 255, 0.96);
+    --bg-surface-strong: rgba(255, 255, 255, 0.97);
+    --bg-surface-hover: rgba(255, 255, 255, 1);
+    --border-luminous: rgba(5, 150, 105, 0.24);
+    --border-subtle: rgba(17, 28, 24, 0.10);
     --text-primary: #111c18;
     --text-secondary: #3e524b;
     --text-muted: #677d75;
@@ -107,6 +168,20 @@
     --accent-contrast: #ffffff;
     --accent-gold: #b45309;
     --accent-gold-rgb: 180, 83, 9;
+    --gold-contrast: #ffffff;
+    --switch-off-bg: rgba(17, 28, 24, 0.20);
+    --track-bg: rgba(17, 28, 24, 0.11);
+    --hover-surface: rgba(17, 28, 24, 0.045);
+    --subtle-inset: rgba(17, 28, 24, 0.04);
+    --success-text: #047857;
+    --success-bg: rgba(5, 150, 105, 0.11);
+    --success-border: rgba(5, 150, 105, 0.34);
+    --danger-text: #be123c;
+    --danger-bg: rgba(225, 29, 72, 0.09);
+    --danger-border: rgba(225, 29, 72, 0.28);
+    --warning-text: #92400e;
+    --warning-bg: rgba(217, 119, 6, 0.12);
+    --warning-border: rgba(217, 119, 6, 0.34);
     --shadow-deep: 0 20px 45px -16px rgba(17, 28, 24, 0.12), 0 6px 18px -6px rgba(17, 28, 24, 0.06);
     --mesh-1: rgba(5, 150, 105, 0.08);
     --mesh-2: rgba(180, 83, 9, 0.06);
@@ -116,11 +191,12 @@
   [data-theme="cosmic-nebula"] {
     --bg-canvas: #090514;
     --bg-canvas-2: #120926;
-    --bg-surface: rgba(20, 11, 42, 0.68);
-    --bg-surface-strong: rgba(26, 14, 54, 0.88);
-    --bg-surface-hover: rgba(33, 18, 68, 0.84);
+    --bg-surface: rgba(20, 11, 42, 0.76);
+    --bg-surface-card: rgba(26, 15, 54, 0.90);
+    --bg-surface-strong: rgba(26, 14, 54, 0.92);
+    --bg-surface-hover: rgba(33, 18, 68, 0.92);
     --border-luminous: rgba(139, 92, 246, 0.34);
-    --border-subtle: rgba(167, 139, 250, 0.14);
+    --border-subtle: rgba(167, 139, 250, 0.15);
     --text-primary: #f5f3ff;
     --text-secondary: #c4b5fd;
     --text-muted: #8b7ec8;
@@ -129,6 +205,20 @@
     --accent-contrast: #ffffff;
     --accent-gold: #06b6d4;
     --accent-gold-rgb: 6, 182, 212;
+    --gold-contrast: #062129;
+    --switch-off-bg: rgba(167, 139, 250, 0.24);
+    --track-bg: rgba(9, 5, 20, 0.56);
+    --hover-surface: rgba(255, 255, 255, 0.05);
+    --subtle-inset: rgba(0, 0, 0, 0.20);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 64px -14px rgba(4, 0, 16, 0.78), 0 0 36px -12px rgba(139, 92, 246, 0.22);
     --mesh-1: rgba(139, 92, 246, 0.22);
     --mesh-2: rgba(6, 182, 212, 0.16);
@@ -138,11 +228,12 @@
   [data-theme="frosted-crystal"] {
     --bg-canvas: #f0f4f8;
     --bg-canvas-2: #e2e8f0;
-    --bg-surface: rgba(255, 255, 255, 0.68);
-    --bg-surface-strong: rgba(255, 255, 255, 0.86);
-    --bg-surface-hover: rgba(255, 255, 255, 0.92);
+    --bg-surface: rgba(255, 255, 255, 0.78);
+    --bg-surface-card: rgba(255, 255, 255, 0.92);
+    --bg-surface-strong: rgba(255, 255, 255, 0.92);
+    --bg-surface-hover: rgba(255, 255, 255, 0.98);
     --border-luminous: rgba(37, 99, 235, 0.24);
-    --border-subtle: rgba(15, 23, 42, 0.08);
+    --border-subtle: rgba(15, 23, 42, 0.10);
     --text-primary: #0f172a;
     --text-secondary: #334155;
     --text-muted: #64748b;
@@ -151,6 +242,20 @@
     --accent-contrast: #ffffff;
     --accent-gold: #0284c7;
     --accent-gold-rgb: 2, 132, 199;
+    --gold-contrast: #ffffff;
+    --switch-off-bg: rgba(15, 23, 42, 0.20);
+    --track-bg: rgba(15, 23, 42, 0.11);
+    --hover-surface: rgba(15, 23, 42, 0.045);
+    --subtle-inset: rgba(15, 23, 42, 0.04);
+    --success-text: #047857;
+    --success-bg: rgba(5, 150, 105, 0.11);
+    --success-border: rgba(5, 150, 105, 0.34);
+    --danger-text: #be123c;
+    --danger-bg: rgba(225, 29, 72, 0.09);
+    --danger-border: rgba(225, 29, 72, 0.28);
+    --warning-text: #92400e;
+    --warning-bg: rgba(217, 119, 6, 0.12);
+    --warning-border: rgba(217, 119, 6, 0.34);
     --shadow-deep: 0 24px 55px -16px rgba(15, 23, 42, 0.13), 0 8px 24px -6px rgba(37, 99, 235, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     --mesh-1: rgba(37, 99, 235, 0.12);
     --mesh-2: rgba(56, 189, 248, 0.12);
@@ -160,19 +265,34 @@
   [data-theme="digital-aurora"] {
     --bg-canvas: #09101d;
     --bg-canvas-2: #0f172a;
-    --bg-surface: rgba(15, 23, 42, 0.72);
-    --bg-surface-strong: rgba(18, 29, 52, 0.9);
-    --bg-surface-hover: rgba(22, 36, 65, 0.86);
+    --bg-surface: rgba(15, 23, 42, 0.78);
+    --bg-surface-card: rgba(19, 30, 54, 0.90);
+    --bg-surface-strong: rgba(18, 29, 52, 0.94);
+    --bg-surface-hover: rgba(22, 36, 65, 0.94);
     --border-luminous: rgba(16, 185, 129, 0.34);
     --border-subtle: rgba(56, 189, 248, 0.16);
     --text-primary: #ecfdf5;
     --text-secondary: #a7f3d0;
-    --text-muted: #6ee7b7;
+    --text-muted: #65b3a0;
     --accent: #10b981;
     --accent-rgb: 16, 185, 129;
     --accent-contrast: #032217;
     --accent-gold: #38bdf8;
     --accent-gold-rgb: 56, 189, 248;
+    --gold-contrast: #041d2e;
+    --switch-off-bg: rgba(148, 163, 184, 0.28);
+    --track-bg: rgba(9, 16, 29, 0.56);
+    --hover-surface: rgba(255, 255, 255, 0.045);
+    --subtle-inset: rgba(0, 0, 0, 0.18);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 62px -14px rgba(2, 6, 23, 0.76), 0 0 32px -10px rgba(16, 185, 129, 0.18);
     --mesh-1: rgba(16, 185, 129, 0.22);
     --mesh-2: rgba(56, 189, 248, 0.18);
@@ -182,9 +302,10 @@
   [data-theme="obsidian-titanium"] {
     --bg-canvas: #0b0f13;
     --bg-canvas-2: #121821;
-    --bg-surface: rgba(18, 24, 32, 0.78);
+    --bg-surface: rgba(18, 24, 32, 0.80);
+    --bg-surface-card: rgba(24, 32, 43, 0.90);
     --bg-surface-strong: rgba(20, 27, 36, 0.94);
-    --bg-surface-hover: rgba(28, 36, 48, 0.88);
+    --bg-surface-hover: rgba(28, 36, 48, 0.94);
     --border-luminous: rgba(245, 158, 11, 0.34);
     --border-subtle: rgba(228, 228, 231, 0.12);
     --text-primary: #fafafa;
@@ -195,6 +316,20 @@
     --accent-contrast: #170f02;
     --accent-gold: #fbbf24;
     --accent-gold-rgb: 251, 191, 36;
+    --gold-contrast: #170f02;
+    --switch-off-bg: rgba(148, 163, 184, 0.28);
+    --track-bg: rgba(15, 23, 42, 0.44);
+    --hover-surface: rgba(255, 255, 255, 0.045);
+    --subtle-inset: rgba(0, 0, 0, 0.18);
+    --success-text: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.38);
+    --danger-text: #fda4af;
+    --danger-bg: rgba(244, 63, 94, 0.14);
+    --danger-border: rgba(244, 63, 94, 0.36);
+    --warning-text: #fde68a;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.36);
     --shadow-deep: 0 24px 64px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     --mesh-1: rgba(245, 158, 11, 0.14);
     --mesh-2: rgba(148, 163, 184, 0.09);
@@ -214,19 +349,28 @@
   }
 
   body {
+    position: relative;
+    z-index: 0;
     margin: 0;
     min-height: 100dvh;
     width: 100%;
     max-width: 100vw;
     background-color: var(--bg-canvas);
-    background-image:
-      radial-gradient(ellipse 80% 55% at 15% 0%, var(--mesh-1), transparent 70%),
-      radial-gradient(ellipse 70% 50% at 88% 12%, var(--mesh-2), transparent 68%);
-    background-attachment: fixed;
     color: var(--text-primary);
     overflow-x: hidden;
     overscroll-behavior-x: none;
     -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 80% 55% at 15% 0%, var(--mesh-1), transparent 70%),
+      radial-gradient(ellipse 70% 50% at 88% 12%, var(--mesh-2), transparent 68%);
   }
 }
 
@@ -272,21 +416,19 @@
   font-size: clamp(1rem, 3.5vw, 1.2rem);
 }
 
-/* Glassmorphism surfaces */
+/* Glassmorphism surfaces (single-pass blur on outer shells only to avoid mobile compositor seams) */
 .glass-panel {
   background: var(--bg-surface);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-deep);
+  isolation: isolate;
 }
 
 .glass-card {
-  background: var(--bg-surface);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--bg-surface-card);
   border: 1px solid var(--border-subtle);
-  contain: layout style;
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
               border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
               background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -296,33 +438,55 @@
 .glass-card:hover {
   background: var(--bg-surface-hover);
   border-color: var(--border-luminous);
-  box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(var(--accent-rgb), 0.14);
+  box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(var(--accent-rgb), 0.14);
 }
 
 .glass-strong {
   background: var(--bg-surface-strong);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   border: 1px solid var(--border-luminous);
   box-shadow: var(--shadow-deep);
+  isolation: isolate;
 }
 
-/* Frosted Crystal extra deep blur */
+.hover-surface {
+  transition: background-color 160ms ease;
+}
+
+.hover-surface:hover {
+  background-color: var(--hover-surface);
+}
+
+/* Frosted Crystal extra deep blur (outer containers only) */
 [data-theme="frosted-crystal"] .glass-panel,
-[data-theme="frosted-crystal"] .glass-card,
 [data-theme="frosted-crystal"] .glass-strong {
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
 }
 
 /* Digital Aurora luminous gradient card border */
-[data-theme="digital-aurora"] .glass-panel,
-[data-theme="digital-aurora"] .glass-card {
+[data-theme="digital-aurora"] .glass-panel {
   position: relative;
   border-color: transparent;
   background:
     linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
     linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(56, 189, 248, 0.25), rgba(16, 185, 129, 0.12)) border-box;
+}
+
+[data-theme="digital-aurora"] .glass-card {
+  position: relative;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg-surface-card), var(--bg-surface-card)) padding-box,
+    linear-gradient(135deg, rgba(16, 185, 129, 0.38), rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.10)) border-box;
+}
+
+[data-theme="digital-aurora"] .glass-card:hover {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg-surface-hover), var(--bg-surface-hover)) padding-box,
+    linear-gradient(135deg, rgba(16, 185, 129, 0.52), rgba(56, 189, 248, 0.32), rgba(16, 185, 129, 0.16)) border-box;
 }
 
 /* Living breathing pulse & shape-matched / circular ripple waves */
@@ -797,11 +961,11 @@ button:not(:disabled):active,
 
 @keyframes tactilePointerRipple {
   0% {
-    transform: translate3d(-50%, -50%, 0) scale(0.08);
-    opacity: 0.78;
+    transform: translate3d(-50%, -50%, 0) scale(0.12);
+    opacity: 0.72;
   }
   55% {
-    opacity: 0.38;
+    opacity: 0.32;
   }
   100% {
     transform: translate3d(-50%, -50%, 0) scale(1);
@@ -815,7 +979,8 @@ button:not(:disabled):active,
   overflow: hidden;
   pointer-events: none;
   border-radius: inherit;
-  z-index: 25;
+  z-index: 10;
+  contain: layout paint;
 }
 
 .tactile-pointer-ripple {
@@ -824,14 +989,11 @@ button:not(:disabled):active,
   pointer-events: none;
   background: radial-gradient(
     circle,
-    rgba(253, 224, 71, 0.56) 0%,
-    rgba(var(--accent-gold-rgb, 245, 158, 11), 0.36) 34%,
-    rgba(var(--accent-rgb, 16, 185, 129), 0.24) 68%,
-    transparent 78%
+    rgba(var(--accent-rgb, 16, 185, 129), 0.20) 0%,
+    rgba(var(--accent-rgb, 16, 185, 129), 0.08) 54%,
+    transparent 76%
   );
-  box-shadow: inset 0 0 14px rgba(var(--accent-gold-rgb, 245, 158, 11), 0.32);
-  will-change: transform, opacity;
-  animation: tactilePointerRipple 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tactilePointerRipple 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

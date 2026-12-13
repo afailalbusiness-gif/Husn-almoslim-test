@@ -919,9 +919,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 <div
                   className="relative h-2.5 w-full rounded-full overflow-visible border"
                   style={{
-                    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+                    backgroundColor: 'var(--track-bg)',
                     borderColor: 'var(--border-subtle)',
-                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.45)',
+                    boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14)',
                   }}
                 >
                   {/* Glowing lit portion starting strictly at Sunrise edge */}
@@ -1053,7 +1053,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 >
                   {/* Sticky Modal Header */}
                   <div
-                    className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b flex items-center justify-between gap-2.5"
+                    className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b flex items-center justify-between gap-2.5"
                     style={{
                       backgroundColor: 'var(--bg-surface-strong)',
                       borderColor: 'var(--border-subtle)',
@@ -1207,7 +1207,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 >
                   {/* Sticky Header */}
                   <div
-                    className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b flex items-center justify-between gap-2.5"
+                    className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b flex items-center justify-between gap-2.5"
                     style={{
                       backgroundColor: 'var(--bg-surface-strong)',
                       borderColor: 'var(--border-subtle)',

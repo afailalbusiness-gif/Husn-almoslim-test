@@ -32,13 +32,14 @@ const THEME_OPTIONS: {
   surface: string;
   accent: string;
   gold: string;
+  isLight?: boolean;
 }[] = [
   { id: 'royal-emerald', bg: '#05130F', surface: '#0B221B', accent: '#10B981', gold: '#E5B84B' },
   { id: 'midnight-blue', bg: '#060D1A', surface: '#0C1830', accent: '#38BDF8', gold: '#E8C66D' },
   { id: 'warm-gold', bg: '#120E08', surface: '#1F180F', accent: '#EAB308', gold: '#F59E0B' },
-  { id: 'pearl-light', bg: '#F5F4EF', surface: '#FFFFFF', accent: '#059669', gold: '#B45309' },
+  { id: 'pearl-light', bg: '#F5F4EF', surface: '#FFFFFF', accent: '#059669', gold: '#B45309', isLight: true },
   { id: 'cosmic-nebula', bg: '#090514', surface: '#140B2A', accent: '#8B5CF6', gold: '#06B6D4' },
-  { id: 'frosted-crystal', bg: '#F0F4F8', surface: '#FFFFFF', accent: '#2563EB', gold: '#0284C7' },
+  { id: 'frosted-crystal', bg: '#F0F4F8', surface: '#FFFFFF', accent: '#2563EB', gold: '#0284C7', isLight: true },
   { id: 'digital-aurora', bg: '#09101D', surface: '#0F172A', accent: '#10B981', gold: '#38BDF8' },
   { id: 'obsidian-titanium', bg: '#0B0F13', surface: '#121821', accent: '#F59E0B', gold: '#FBBF24' },
 ];
@@ -181,7 +182,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
           >
             {/* Sticky Modal Header */}
             <div
-              className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 sm:px-6 py-3.5 border-b flex items-center justify-between gap-2"
+              className="sticky top-0 z-30 shrink-0 px-5 sm:px-6 py-3.5 border-b flex items-center justify-between gap-2"
               style={{
                 backgroundColor: 'var(--bg-surface-strong)',
                 borderColor: 'var(--border-subtle)',
@@ -243,10 +244,16 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                           className="relative z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-lg shrink-0 border flex items-center justify-center"
                           style={{
                             background: `linear-gradient(135deg, ${opt.bg} 55%, ${opt.accent} 100%)`,
-                            borderColor: 'rgba(255,255,255,0.2)',
+                            borderColor: opt.isLight ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.2)',
                           }}
                         >
-                          {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                          {active && (
+                            <Check
+                              className={`w-3.5 h-3.5 ${
+                                opt.isLight ? 'text-slate-900' : 'text-white drop-shadow'
+                              }`}
+                            />
+                          )}
                         </span>
                         <span className="relative z-10 text-xs font-medium leading-relaxed whitespace-normal break-words flex-1 min-w-0">
                           {t.themeNames[opt.id]}

@@ -13,40 +13,38 @@ import android.service.quicksettings.TileService;
 
 /**
  * Android Quick Settings Tile for the Floating Tasbih.
- * Allows toggling on/off directly from the notification shade / quick settings panel
- * while preserving the user's tasbih count in SharedPreferences.
+ * Accurately reflects live active/inactive state and toggles Tasbih ON/OFF
+ * with immediate tile color and subtitle updates.
  */
 public class TasbihTileService extends TileService {
 
     @Override
     public void onStartListening() {
         super.onStartListening();
-        updateTileFromPrefs();
+        SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
+        boolean liveActive = FloatingTasbihService.isCurrentlyActive();
+        if (!FloatingTasbihService.isServiceRunning() && prefs.getBoolean("floating_tasbih_visible", false)) {
+            prefs.edit().putBoolean("floating_tasbih_visible", false).apply();
+        }
+        renderTileState(liveActive, prefs.getInt("floating_count", 0));
     }
 
-    private void updateTileFromPrefs() {
+    private void renderTileState(boolean isActive, int count) {
         Tile t = getQsTile();
         if (t == null) return;
 
-        SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
-        boolean isVisible = prefs.getBoolean("floating_tasbih_visible", false);
-        int count = prefs.getInt("floating_count", 0);
-
         try {
             t.setIcon(Icon.createWithResource(this, R.drawable.ic_tasbih_tile));
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
-        if (isVisible) {
-            t.setState(Tile.STATE_ACTIVE);
-            t.setLabel(count > 0 ? "مسبحة (" + count + ")" : "مسبحة");
-            if (Build.VERSION.SDK_INT >= 29) {
-                t.setSubtitle("نشطة · " + count);
-            }
-        } else {
-            t.setState(Tile.STATE_INACTIVE);
-            t.setLabel(count > 0 ? "مسبحة (" + count + ")" : "مسبحة");
-            if (Build.VERSION.SDK_INT >= 29) {
-                t.setSubtitle(count > 0 ? "متوقفة (" + count + ")" : "متوقفة");
+        t.setState(isActive ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        t.setLabel(count > 0 ? "مسبحة (" + count + ")" : "مسبحة");
+        if (Build.VERSION.SDK_INT >= 29) {
+            if (isActive) {
+                t.setSubtitle(count > 0 ? "قيد التشغيل · " + count : "قيد التشغيل");
+            } else {
+                t.setSubtitle(count > 0 ? "متوقفة · " + count : "متوقفة");
             }
         }
         t.updateTile();
@@ -67,18 +65,21 @@ public class TasbihTileService extends TileService {
         }
 
         SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
-        boolean currentVisible = prefs.getBoolean("floating_tasbih_visible", false);
-        boolean nextVisible = !currentVisible;
-        prefs.edit().putBoolean("floating_tasbih_visible", nextVisible).apply();
+        boolean currentlyActive = FloatingTasbihService.isCurrentlyActive();
+        boolean nextActive = !currentlyActive;
+
+        prefs.edit().putBoolean("floating_tasbih_visible", nextActive).commit();
+        renderTileState(nextActive, prefs.getInt("floating_count", 0));
 
         Intent serviceIntent = new Intent(this, FloatingTasbihService.class);
-        serviceIntent.setAction(nextVisible ? "TOGGLE_ON" : "TOGGLE_OFF");
-        if (Build.VERSION.SDK_INT >= 26) {
-            startForegroundService(serviceIntent);
-        } else {
-            startService(serviceIntent);
+        serviceIntent.setAction(nextActive ? "TOGGLE_ON" : "TOGGLE_OFF");
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+        } catch (Exception ignored) {
         }
-
-        updateTileFromPrefs();
     }
 }

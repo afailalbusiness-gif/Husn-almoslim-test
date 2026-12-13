@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   ArrowDownToLine,
   Award,
   BellRing,
@@ -9,19 +10,31 @@ import {
   Check,
   ChevronDown,
   Clock,
+  CloudRain,
   Crown,
+  Disc,
+  Droplets,
   Eye,
+  FileAudio,
   Lock,
   Maximize2,
   MoonStar,
   Palette,
+  Play,
+  Radio,
   RefreshCw,
   ShieldCheck,
   Shuffle,
+  Sparkles,
+  Square,
   Sun,
   Trash2,
+  Upload,
   Vibrate,
+  Volume2,
+  VolumeX,
   Waves,
+  Wind,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -39,7 +52,22 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
-import { openNativeAppSettings } from '../services/nativeNotifications';
+import { openNativeLockscreenSettings } from '../services/nativeNotifications';
+import {
+  readNativePermissionsStatus,
+  type NativePermissionsStatus,
+} from './PermissionsModal';
+import {
+  BUILT_IN_ALERT_SOUNDS,
+  clearCustomAudioFile,
+  loadAlertSoundConfig,
+  playAlertSoundById,
+  saveAlertSoundConfig,
+  stopAlertSoundPlayback,
+  uploadCustomAlertAudio,
+  type AlertSoundConfig,
+  type AlertSoundId,
+} from '../services/alertAudio';
 
 interface RemindMeViewProps {
   t: Translations;
@@ -49,6 +77,7 @@ interface RemindMeViewProps {
   popupStyle: PopupStyleOption;
   popupAnimation: PopupAnimationOption;
   onUpdatePopupSettings: (style: PopupStyleOption, anim: PopupAnimationOption) => void;
+  onPreviewEntryExitAnimation?: (animId?: PopupAnimationOption) => void;
   permissionState: NotificationPermission | 'unsupported';
   onRequestPermission: () => Promise<NotificationPermission | 'unsupported' | void> | void;
   onAddReminder: (rule: Omit<ReminderRule, 'id'>) => void;
@@ -124,9 +153,9 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
         <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="8" y="6" width="28" height="9" rx="4.5" fill="#070b12" stroke={stroke} strokeWidth="1.2" />
+        <rect x="8" y="6" width="28" height="9" rx="4.5" fill="var(--bg-surface-strong)" stroke={stroke} strokeWidth="1.2" />
         <circle cx="13" cy="10.5" r="2" fill="var(--accent)" />
-        <line x1="18" y1="10.5" x2="31" y2="10.5" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="18" y1="10.5" x2="31" y2="10.5" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
       </svg>
     );
   }
@@ -170,7 +199,7 @@ const AnimationMiniIcon: React.FC<{ animId: PopupAnimationOption; active: boolea
 }) => {
   const color = active ? 'var(--accent-gold)' : 'var(--text-secondary)';
   if (animId === 'slide-top') return <ArrowDownToLine className="w-4 h-4 shrink-0" style={{ color }} />;
-  if (animId === 'glow-fade') return <Palette className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'glow-fade') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'elastic-bounce') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
   return <Maximize2 className="w-4 h-4 shrink-0" style={{ color }} />;
 };
@@ -503,12 +532,15 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   popupStyle,
   popupAnimation,
   onUpdatePopupSettings,
+  onPreviewEntryExitAnimation,
   onAddReminder,
   onToggleReminder,
   onDeleteReminder,
   onTestPopup,
   sunnahAlerts,
   onToggleSunnahAlert,
+  floatingTasbihEnabled,
+  onToggleFloatingTasbih,
   fastingConfig,
   onUpdateFastingConfig,
   onTestFastingAlert,
@@ -521,9 +553,131 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [targetCountChoice, setTargetCountChoice] = useState<number>(0);
 
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
+  const [isAlertSoundOpen, setIsAlertSoundOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
   const [showOnLockscreen, setShowOnLockscreen] = useState<boolean>(loadShowOnLockscreen);
+  const [soundConfig, setSoundConfig] = useState<AlertSoundConfig>(loadAlertSoundConfig);
+  const [playingSoundId, setPlayingSoundId] = useState<AlertSoundId | null>(null);
+  const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
+  const [permStatus, setPermStatus] = useState<NativePermissionsStatus>(() => readNativePermissionsStatus());
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    const syncPerms = () => setPermStatus(readNativePermissionsStatus());
+    syncPerms();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncPerms();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncPerms);
+    window.addEventListener('hisn-permissions-changed', syncPerms);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncPerms);
+      window.removeEventListener('hisn-permissions-changed', syncPerms);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAlertSoundPlayback();
+    };
+  }, []);
+
+  const handleToggleAlertSoundEnabled = () => {
+    const next: AlertSoundConfig = {
+      ...soundConfig,
+      enabled: !soundConfig.enabled,
+    };
+    setSoundConfig(next);
+    saveAlertSoundConfig(next, '__KEEP__');
+    if (!next.enabled) {
+      stopAlertSoundPlayback();
+      setPlayingSoundId(null);
+    } else if (next.soundId !== 'silent') {
+      setPlayingSoundId(next.soundId);
+      void playAlertSoundById(next.soundId, () => {
+        setPlayingSoundId((curr) => (curr === next.soundId ? null : curr));
+      });
+    }
+  };
+
+  const handleSelectAlertSound = (id: AlertSoundId) => {
+    const next: AlertSoundConfig = {
+      ...soundConfig,
+      enabled: true,
+      soundId: id,
+    };
+    setSoundConfig(next);
+    setAudioUploadError(null);
+    saveAlertSoundConfig(next, '__KEEP__');
+    if (id === 'silent') {
+      stopAlertSoundPlayback();
+      setPlayingSoundId(null);
+      return;
+    }
+    setPlayingSoundId(id);
+    void playAlertSoundById(id, () => {
+      setPlayingSoundId((curr) => (curr === id ? null : curr));
+    });
+  };
+
+  const handlePreviewToggle = (e: React.MouseEvent, id: AlertSoundId) => {
+    e.stopPropagation();
+    if (playingSoundId === id) {
+      stopAlertSoundPlayback();
+      setPlayingSoundId(null);
+      return;
+    }
+    setPlayingSoundId(id);
+    void playAlertSoundById(id, () => {
+      setPlayingSoundId((curr) => (curr === id ? null : curr));
+    });
+  };
+
+  const handleUploadCustomAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAudioUploadError(null);
+    const result = await uploadCustomAlertAudio(file);
+    if (!result.ok) {
+      setAudioUploadError(
+        result.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+      );
+      return;
+    }
+    setSoundConfig(result.config);
+    setPlayingSoundId('custom');
+    void playAlertSoundById('custom', () => {
+      setPlayingSoundId((curr) => (curr === 'custom' ? null : curr));
+    });
+  };
+
+  const handleRemoveCustomAudio = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    stopAlertSoundPlayback();
+    setPlayingSoundId(null);
+    setAudioUploadError(null);
+    const next = await clearCustomAudioFile();
+    setSoundConfig(next);
+  };
+
+  const renderBuiltInSoundIcon = (id: Exclude<AlertSoundId, 'custom'>, active: boolean) => {
+    const color = active ? 'var(--accent)' : 'var(--text-secondary)';
+    if (id === 'waterdrop') return <Droplets className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'double-dew') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'wood-tap') return <Disc className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'bamboo-knock') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'soft-pulse') return <Activity className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'crisp-signal') return <Radio className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'clear-ping') return <BellRing className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'breeze') return <Wind className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'rain-stream') return <CloudRain className="w-4 h-4 shrink-0" style={{ color }} />;
+    return <VolumeX className="w-4 h-4 shrink-0" style={{ color }} />;
+  };
 
   const handleToggleVibration = () => {
     const next = !vibrationEnabled;
@@ -669,6 +823,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         <div
           role="button"
           tabIndex={0}
+          data-no-ripple="true"
           aria-expanded={isPopupStudioOpen}
           onClick={() => setIsPopupStudioOpen((prev) => !prev)}
           onKeyDown={(e) => {
@@ -677,7 +832,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               setIsPopupStudioOpen((prev) => !prev);
             }
           }}
-          className="w-full p-5 sm:px-7 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors hover:bg-white/[0.02]"
+          className="w-full p-5 sm:px-7 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none hover-surface"
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <span
@@ -742,7 +897,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
 
                 {/* 1. Four Ultra-Modern Pop-up Templates */}
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
                     {t.popupStyleLabel}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -753,7 +908,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           key={styleId}
                           type="button"
                           onClick={() => onUpdatePopupSettings(styleId, popupAnimation)}
-                          className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none relative overflow-hidden w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
                           style={{
                             backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -762,26 +917,32 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <PopupStyleMiniIcon styleId={styleId} active={active} />
-                            <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="min-w-0 flex-1 space-y-0.5 text-start">
                               <div
-                                className="text-xs sm:text-sm font-bold leading-snug"
+                                className="text-xs sm:text-sm font-bold leading-snug text-start"
                                 style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
                               >
                                 {t.popupStyles[styleId]}
                               </div>
-                              <p className="text-[11px] leading-snug opacity-80" style={{ color: 'var(--text-secondary)' }}>
+                              <p
+                                className="text-[11px] leading-snug opacity-80 text-start"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
                                 {t.popupStyleDescs[styleId]}
                               </p>
                             </div>
                           </div>
-                          {active && (
-                            <span
-                              className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </span>
-                          )}
+                          <span
+                            className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                            style={{
+                              backgroundColor: active ? 'var(--accent)' : 'transparent',
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                              color: active ? 'var(--accent-contrast)' : 'transparent',
+                            }}
+                            aria-hidden="true"
+                          >
+                            {active && <Check className="w-3.5 h-3.5" />}
+                          </span>
                         </button>
                       );
                     })}
@@ -790,9 +951,30 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
 
                 {/* 2. Entrance & Exit Animations */}
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold" style={{ color: 'var(--accent)' }}>
-                    {t.popupAnimationStyleLabel}
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                      {t.popupAnimationStyleLabel}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onPreviewEntryExitAnimation) {
+                          onPreviewEntryExitAnimation(popupAnimation);
+                        } else {
+                          onUpdatePopupSettings(popupStyle, popupAnimation);
+                        }
+                      }}
+                      className="touch-pan-y select-none min-h-[30px] px-2.5 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 shrink-0"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
+                        borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
+                        color: 'var(--accent-gold)',
+                      }}
+                    >
+                      <Play className="w-3 h-3 shrink-0" />
+                      <span>{t.popupAnimationPreviewBtn}</span>
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {POPUP_ANIMATIONS.map((animId) => {
                       const active = popupAnimation === animId;
@@ -800,26 +982,56 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                         <button
                           key={animId}
                           type="button"
-                          onClick={() => onUpdatePopupSettings(popupStyle, animId)}
-                          className="touch-pan-y select-none flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold text-start cursor-pointer transition-all active:scale-[0.98]"
+                          onClick={() => {
+                            if (onPreviewEntryExitAnimation) {
+                              onPreviewEntryExitAnimation(animId);
+                            } else {
+                              onUpdatePopupSettings(popupStyle, animId);
+                            }
+                          }}
+                          className="touch-pan-y select-none relative overflow-hidden w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'var(--bg-surface)',
+                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.15)' : 'var(--bg-surface)',
                             borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                            color: active ? 'var(--accent-gold)' : 'var(--text-primary)',
+                            color: 'var(--text-primary)',
                           }}
                         >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <AnimationMiniIcon animId={animId} active={active} />
-                            <span className="leading-snug">{t.popupAnimations[animId]}</span>
-                          </span>
-                          {active && (
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
                             <span
-                              className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-contrast)' }}
+                              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'rgba(var(--accent-rgb), 0.06)',
+                                borderColor: active ? 'rgba(var(--accent-gold-rgb), 0.48)' : 'var(--border-subtle)',
+                              }}
                             >
-                              <Check className="w-3 h-3" />
+                              <AnimationMiniIcon animId={animId} active={active} />
                             </span>
-                          )}
+                            <div className="min-w-0 flex-1 space-y-0.5 text-start">
+                              <div
+                                className="text-xs sm:text-sm font-bold leading-snug text-start"
+                                style={{ color: active ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                              >
+                                {t.popupAnimations[animId]}
+                              </div>
+                              <p
+                                className="text-[11px] leading-snug opacity-80 text-start"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                {t.popupAnimationDescs[animId]}
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                            style={{
+                              backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
+                              borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                              color: active ? 'var(--accent-contrast)' : 'transparent',
+                            }}
+                            aria-hidden="true"
+                          >
+                            {active && <Check className="w-3.5 h-3.5" />}
+                          </span>
                         </button>
                       );
                     })}
@@ -867,7 +1079,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             vibrationEnabled ? 'justify-end' : 'justify-start'
           }`}
           style={{
-            backgroundColor: vibrationEnabled ? 'var(--accent)' : 'var(--border-subtle)',
+            backgroundColor: vibrationEnabled ? 'var(--accent)' : 'var(--switch-off-bg)',
             boxShadow: vibrationEnabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
           }}
         >
@@ -916,7 +1128,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             showOnLockscreen ? 'justify-end' : 'justify-start'
           }`}
           style={{
-            backgroundColor: showOnLockscreen ? 'var(--accent)' : 'var(--border-subtle)',
+            backgroundColor: showOnLockscreen ? 'var(--accent)' : 'var(--switch-off-bg)',
             boxShadow: showOnLockscreen ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
           }}
         >
@@ -928,29 +1140,497 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </button>
       </section>
 
-      {isAndroidNative && (
+      {/* Floating Tasbih Toggle Switch Card */}
+      <section
+        className="glass-card rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3 border"
+        style={{ borderColor: floatingTasbihEnabled ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
+      >
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+            style={{
+              backgroundColor: floatingTasbihEnabled
+                ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                : 'var(--bg-surface)',
+              borderColor: floatingTasbihEnabled
+                ? 'rgba(var(--accent-gold-rgb), 0.35)'
+                : 'var(--border-subtle)',
+              color: floatingTasbihEnabled ? 'var(--accent-gold)' : 'var(--text-secondary)',
+            }}
+          >
+            <Sparkles className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.floatingTasbihTitle}
+            </h2>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.floatingTasbihSubtitle}
+            </p>
+          </div>
+        </div>
+
         <button
           type="button"
-          onClick={() => openNativeAppSettings()}
-          className="w-full py-2.5 px-4 rounded-2xl glass-card border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          role="switch"
+          aria-checked={floatingTasbihEnabled}
+          aria-label={floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}
+          onClick={onToggleFloatingTasbih}
+          className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+            floatingTasbihEnabled ? 'justify-end' : 'justify-start'
+          }`}
           style={{
-            borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
-            color: 'var(--accent-gold)',
-            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.08)',
+            backgroundColor: floatingTasbihEnabled ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
+            boxShadow: floatingTasbihEnabled ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
           }}
         >
-          <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>إعدادات الأذونات والخلفية (مهم لهواتف شاومي/MIUI والظهور فوق القفل)</span>
+          <motion.span
+            layout
+            transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+            className="block w-5 h-5 rounded-full bg-white shadow"
+          />
         </button>
+      </section>
+
+      {isAndroidNative && (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              openNativeLockscreenSettings();
+              window.setTimeout(() => setPermStatus(readNativePermissionsStatus()), 450);
+            }}
+            className="w-full min-h-[44px] py-3 px-4 rounded-2xl glass-card border text-xs font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+            style={{
+              borderColor: !permStatus.fullScreenIntent
+                ? 'var(--accent)'
+                : 'rgba(var(--accent-gold-rgb), 0.38)',
+              color: !permStatus.fullScreenIntent ? 'var(--accent)' : 'var(--accent-gold)',
+              backgroundColor: !permStatus.fullScreenIntent
+                ? 'rgba(var(--accent-rgb), 0.12)'
+                : 'rgba(var(--accent-gold-rgb), 0.08)',
+            }}
+          >
+            <div className="flex items-center justify-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>
+                {!permStatus.fullScreenIntent
+                  ? 'تفعيل إذن العرض بملء الشاشة فوق القفل (مطلوب لأندرويد 14+)'
+                  : 'إعدادات الأذونات وشاشة القفل (فتح أذونات شاومي/MIUI مباشرة)'}
+              </span>
+            </div>
+            {(permStatus.isMiui || !permStatus.fullScreenIntent) && (
+              <span className="text-[11px] font-normal leading-snug opacity-90 text-center" style={{ color: 'var(--text-secondary)' }}>
+                {!permStatus.fullScreenIntent
+                  ? 'اضغط هنا لمنح التطبيق صلاحية إيقاظ شاشة القفل عند حلول الأذكار.'
+                  : 'تأكد في شاشة الأذونات من تفعيل: العرض على شاشة القفل + النوافذ المنبثقة في الخلفية.'}
+              </span>
+            )}
+          </button>
+        </div>
       )}
+
+      {/* Collapsible Alert Sound Selection Pocket (Collapsed by Default) */}
+      <section className="glass-panel rounded-3xl overflow-hidden">
+        <div
+          role="button"
+          tabIndex={0}
+          data-no-ripple="true"
+          aria-expanded={isAlertSoundOpen}
+          onClick={() => setIsAlertSoundOpen((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsAlertSoundOpen((prev) => !prev);
+            }
+          }}
+          className="w-full p-5 sm:px-7 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none hover-surface"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+              style={{
+                backgroundColor: soundConfig.enabled
+                  ? 'rgba(var(--accent-rgb), 0.14)'
+                  : 'var(--bg-surface)',
+                borderColor: soundConfig.enabled
+                  ? 'var(--border-luminous)'
+                  : 'var(--border-subtle)',
+                color: soundConfig.enabled ? 'var(--accent)' : 'var(--text-muted)',
+              }}
+            >
+              {soundConfig.enabled && soundConfig.soundId !== 'silent' ? (
+                <Volume2 className="w-5 h-5" />
+              ) : (
+                <VolumeX className="w-5 h-5" />
+              )}
+            </span>
+            <h2
+              className="text-sm sm:text-base font-bold leading-snug text-start min-w-0 flex-1"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {t.alertSoundSectionTitle}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundConfig.enabled}
+              aria-label={t.alertSoundSectionTitle}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleAlertSoundEnabled();
+              }}
+              className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                soundConfig.enabled ? 'justify-end' : 'justify-start'
+              }`}
+              style={{
+                backgroundColor: soundConfig.enabled ? 'var(--accent)' : 'var(--switch-off-bg)',
+                boxShadow: soundConfig.enabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+              }}
+            >
+              <motion.span
+                layout
+                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                className="block w-5 h-5 rounded-full bg-white shadow"
+              />
+            </button>
+
+            <ChevronDown
+              className={`w-5 h-5 shrink-0 transition-transform duration-200 ${isAlertSoundOpen ? 'rotate-180' : ''}`}
+              style={{ color: 'var(--text-muted)' }}
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        <input
+          ref={audioFileInputRef}
+          type="file"
+          accept="audio/*"
+          onChange={handleUploadCustomAudio}
+          className="hidden"
+          aria-label={t.alertSoundUploadBtn}
+        />
+
+        <AnimatePresence initial={false}>
+          {isAlertSoundOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div
+                className={`px-5 pb-6 sm:px-7 sm:pb-7 pt-3 border-t space-y-2.5 transition-opacity ${
+                  soundConfig.enabled ? 'opacity-100' : 'opacity-65'
+                }`}
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {BUILT_IN_ALERT_SOUNDS.map((soundId) => {
+                  const active = soundConfig.enabled && soundConfig.soundId === soundId;
+                  const isPlaying = playingSoundId === soundId;
+                  const copy = t.alertSoundOptions[soundId];
+                  return (
+                    <div
+                      key={soundId}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectAlertSound(soundId)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectAlertSound(soundId);
+                        }
+                      }}
+                      aria-pressed={active}
+                      className="touch-pan-y select-none relative overflow-hidden glass-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 border cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: active ? 'rgba(var(--accent-rgb), 0.12)' : undefined,
+                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span
+                          className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'rgba(var(--accent-rgb), 0.42)' : 'var(--border-subtle)',
+                          }}
+                        >
+                          {renderBuiltInSoundIcon(soundId, active)}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5 text-start">
+                          <div
+                            className="text-xs sm:text-sm font-bold leading-snug text-start"
+                            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            {copy.title}
+                          </div>
+                          <p
+                            className="text-[11px] sm:text-xs leading-relaxed text-start"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {copy.desc}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {soundId !== 'silent' && (
+                          <button
+                            type="button"
+                            onClick={(e) => handlePreviewToggle(e, soundId)}
+                            className="touch-pan-y select-none min-w-[40px] min-h-[40px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer transition-transform active:scale-95"
+                            style={{
+                              backgroundColor: isPlaying
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                              borderColor: isPlaying
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                              color: isPlaying ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                            }}
+                            aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            title={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                          >
+                            {isPlaying ? (
+                              <Square className="w-3.5 h-3.5 fill-current" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                            )}
+                          </button>
+                        )}
+
+                        <span
+                          className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                          style={{
+                            backgroundColor: active ? 'var(--accent)' : 'transparent',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: 'var(--accent-contrast)',
+                          }}
+                          aria-hidden="true"
+                        >
+                          {active && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Custom Uploaded Phone Audio Option (Shown when a file is stored) */}
+                {soundConfig.customFileName && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSelectAlertSound('custom')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectAlertSound('custom');
+                      }
+                    }}
+                    aria-pressed={soundConfig.enabled && soundConfig.soundId === 'custom'}
+                    className="touch-pan-y select-none relative overflow-hidden glass-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 border cursor-pointer transition-all"
+                    style={{
+                      backgroundColor:
+                        soundConfig.enabled && soundConfig.soundId === 'custom'
+                          ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                          : undefined,
+                      borderColor:
+                        soundConfig.enabled && soundConfig.soundId === 'custom'
+                          ? 'var(--accent-gold)'
+                          : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span
+                        className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+                        style={{
+                          backgroundColor:
+                            soundConfig.enabled && soundConfig.soundId === 'custom'
+                              ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                              : 'var(--bg-surface)',
+                          borderColor:
+                            soundConfig.enabled && soundConfig.soundId === 'custom'
+                              ? 'rgba(var(--accent-gold-rgb), 0.45)'
+                              : 'var(--border-subtle)',
+                        }}
+                      >
+                        <FileAudio
+                          className="w-4 h-4 shrink-0"
+                          style={{
+                            color:
+                              soundConfig.enabled && soundConfig.soundId === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5 text-start">
+                        <div
+                          className="text-xs sm:text-sm font-bold leading-snug text-start"
+                          style={{
+                            color:
+                              soundConfig.enabled && soundConfig.soundId === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-primary)',
+                          }}
+                        >
+                          {t.alertSoundCustomLabel}
+                        </div>
+                        <p
+                          className="text-[11px] sm:text-xs leading-relaxed truncate text-start"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {soundConfig.customFileName}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => handlePreviewToggle(e, 'custom')}
+                        className="touch-pan-y select-none min-w-[40px] min-h-[40px] px-2.5 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        style={{
+                          backgroundColor:
+                            playingSoundId === 'custom'
+                              ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                              : 'var(--bg-surface)',
+                          borderColor:
+                            playingSoundId === 'custom'
+                              ? 'var(--accent-gold)'
+                              : 'var(--border-subtle)',
+                          color:
+                            playingSoundId === 'custom'
+                              ? 'var(--accent-gold)'
+                              : 'var(--text-secondary)',
+                        }}
+                        aria-label={
+                          playingSoundId === 'custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn
+                        }
+                      >
+                        {playingSoundId === 'custom' ? (
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleRemoveCustomAudio}
+                        className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-opacity"
+                        style={{ color: 'var(--text-muted)' }}
+                        aria-label={t.alertSoundRemoveCustom}
+                        title={t.alertSoundRemoveCustom}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+
+                      <span
+                        className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                        style={{
+                          backgroundColor:
+                            soundConfig.enabled && soundConfig.soundId === 'custom'
+                              ? 'var(--accent-gold)'
+                              : 'transparent',
+                          borderColor:
+                            soundConfig.enabled && soundConfig.soundId === 'custom'
+                              ? 'var(--accent-gold)'
+                              : 'var(--border-subtle)',
+                          color: 'var(--accent-contrast)',
+                        }}
+                        aria-hidden="true"
+                      >
+                        {soundConfig.enabled && soundConfig.soundId === 'custom' && (
+                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Upload Custom Audio From Device Card (Clean Vertical Stack) */}
+                <button
+                  type="button"
+                  onClick={() => audioFileInputRef.current?.click()}
+                  className="touch-pan-y select-none relative overflow-hidden w-full glass-card rounded-2xl p-4 flex flex-col gap-3.5 border text-start cursor-pointer transition-all active:scale-[0.99]"
+                  style={{
+                    borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.08)',
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 w-full min-w-0">
+                    <span
+                      className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                        borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                        color: 'var(--accent-gold)',
+                      }}
+                    >
+                      <FileAudio className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5 text-start">
+                      <div
+                        className="text-xs sm:text-sm font-bold leading-snug text-start"
+                        style={{ color: 'var(--accent-gold)' }}
+                      >
+                        {soundConfig.customFileName ? t.alertSoundReplaceBtn : t.alertSoundUploadBtn}
+                      </div>
+                      <p
+                        className="text-[11px] sm:text-xs leading-relaxed text-start"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        {t.alertSoundUploadSub}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="w-full min-h-[40px] px-4 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2"
+                    style={{
+                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                      borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                      color: 'var(--accent-gold)',
+                    }}
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>{soundConfig.customFileName ? t.alertSoundReplaceBtn : t.alertSoundUploadBtn}</span>
+                  </div>
+                </button>
+
+                {audioUploadError && (
+                  <div
+                    className="px-3.5 py-2.5 rounded-2xl border text-xs font-medium text-start"
+                    style={{
+                      backgroundColor: 'var(--danger-bg)',
+                      borderColor: 'var(--danger-border)',
+                      color: 'var(--danger-text)',
+                    }}
+                  >
+                    {audioUploadError}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
 
       {/* Collapsible Compact Daily Notification Tasbih Log Accordion (Collapsed by Default) */}
       <section className="glass-card rounded-2xl overflow-hidden">
         <button
           type="button"
+          data-no-ripple="true"
           aria-expanded={isTasbihLogOpen}
           onClick={() => setIsTasbihLogOpen((prev) => !prev)}
-          className="w-full p-4 sm:px-5 flex items-center justify-between gap-3 text-start cursor-pointer select-none transition-colors hover:bg-white/[0.02]"
+          className="w-full p-4 sm:px-5 flex items-center justify-between gap-3 text-start cursor-pointer select-none hover-surface"
         >
           <div className="flex items-center gap-3.5 min-w-0 flex-1">
             <span
@@ -1067,7 +1747,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 sunnahAlerts.rawatib12 ? 'justify-end' : 'justify-start'
               }`}
               style={{
-                backgroundColor: sunnahAlerts.rawatib12 ? 'var(--accent)' : 'var(--border-subtle)',
+                backgroundColor: sunnahAlerts.rawatib12 ? 'var(--accent)' : 'var(--switch-off-bg)',
                 boxShadow: sunnahAlerts.rawatib12 ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
               }}
             >
@@ -1105,7 +1785,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 sunnahAlerts.duhaAndWitr ? 'justify-end' : 'justify-start'
               }`}
               style={{
-                backgroundColor: sunnahAlerts.duhaAndWitr ? 'var(--accent)' : 'var(--border-subtle)',
+                backgroundColor: sunnahAlerts.duhaAndWitr ? 'var(--accent)' : 'var(--switch-off-bg)',
                 boxShadow: sunnahAlerts.duhaAndWitr ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
               }}
             >
@@ -1151,7 +1831,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   sunnahAlerts.fridayHour ? 'justify-end' : 'justify-start'
                 }`}
                 style={{
-                  backgroundColor: sunnahAlerts.fridayHour ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                  backgroundColor: sunnahAlerts.fridayHour ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
                   boxShadow: sunnahAlerts.fridayHour ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
                 }}
               >
@@ -1191,7 +1871,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   sunnahAlerts.lastThirdNight ? 'justify-end' : 'justify-start'
                 }`}
                 style={{
-                  backgroundColor: sunnahAlerts.lastThirdNight ? 'var(--accent)' : 'var(--border-subtle)',
+                  backgroundColor: sunnahAlerts.lastThirdNight ? 'var(--accent)' : 'var(--switch-off-bg)',
                   boxShadow: sunnahAlerts.lastThirdNight ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
                 }}
               >
@@ -1245,7 +1925,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               fastingConfig.enabled ? 'justify-end' : 'justify-start'
             }`}
             style={{
-              backgroundColor: fastingConfig.enabled ? 'var(--accent)' : 'var(--border-subtle)',
+              backgroundColor: fastingConfig.enabled ? 'var(--accent)' : 'var(--switch-off-bg)',
               boxShadow: fastingConfig.enabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
             }}
           >
@@ -1306,7 +1986,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
 
             {/* Custom Mode Details */}
             {fastingConfig.mode === 'custom' && (
-              <div className="space-y-3.5 p-4 rounded-2xl border bg-black/10" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="space-y-3.5 p-4 rounded-2xl border" style={{ backgroundColor: 'var(--subtle-inset)', borderColor: 'var(--border-subtle)' }}>
                 {/* Custom Themed Digital Time Picker */}
                 <div className="space-y-3 pb-3 border-b border-[var(--border-subtle)]">
                   <div className="flex items-center justify-between gap-2">
@@ -1453,7 +2133,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 >
                   {/* Sticky Modal Header */}
                   <div
-                    className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 sm:px-6 pt-3 pb-3.5 border-b"
+                    className="sticky top-0 z-30 shrink-0 px-5 sm:px-6 pt-3 pb-3.5 border-b"
                     style={{
                       backgroundColor: 'var(--bg-surface-strong)',
                       borderColor: 'var(--border-subtle)',
@@ -1882,7 +2562,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                     rule.enabled ? 'justify-end' : 'justify-start'
                   }`}
                   style={{
-                    backgroundColor: rule.enabled ? 'var(--accent)' : 'var(--border-subtle)',
+                    backgroundColor: rule.enabled ? 'var(--accent)' : 'var(--switch-off-bg)',
                     boxShadow: rule.enabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
                   }}
                 >

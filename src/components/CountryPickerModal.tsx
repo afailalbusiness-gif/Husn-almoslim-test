@@ -120,7 +120,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
           >
             {/* Sticky Modal Header */}
             <div
-              className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b space-y-3"
+              className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b space-y-3"
               style={{
                 backgroundColor: 'var(--bg-surface-strong)',
                 borderColor: 'var(--border-subtle)',
@@ -222,7 +222,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
               </button>
 
               {errorMsg && (
-                <p className="text-[11px] font-medium text-amber-400 text-center">{errorMsg}</p>
+                <p className="text-[11px] font-medium text-center" style={{ color: 'var(--warning-text)' }}>{errorMsg}</p>
               )}
             </div>
 

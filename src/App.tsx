@@ -97,6 +97,11 @@ import {
   useBackCloseHandler,
 } from './utils/backNavigation';
 import { attachGlobalTactileRipples } from './utils/tactileRipple';
+import {
+  loadAlertSoundConfig,
+  playConfiguredAlertSound,
+  saveAlertSoundConfig,
+} from './services/alertAudio';
 
 const SETTINGS_KEY = 'hisn_settings_v1';
 const PROGRESS_KEY = 'hisn_daily_progress_v1';
@@ -345,6 +350,13 @@ export default function App() {
   }, [floatingTasbih]);
 
   useEffect(() => attachGlobalTactileRipples(), []);
+
+  useEffect(() => {
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      const cfg = loadAlertSoundConfig();
+      saveAlertSoundConfig(cfg, '__KEEP__');
+    }
+  }, []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
     loadStringOrNumberList<number>(FAV_CHAPTERS_KEY, [1])
   );
@@ -370,7 +382,12 @@ export default function App() {
     try {
       if (localStorage.getItem(PERMISSIONS_SETUP_DONE_KEY) === '1') return false;
       const permStatus = readNativePermissionsStatus();
-      return !permStatus.overlay || !permStatus.notifications || !permStatus.exactAlarm;
+      return (
+        !permStatus.overlay ||
+        !permStatus.notifications ||
+        !permStatus.exactAlarm ||
+        !permStatus.fullScreenIntent
+      );
     } catch {
       return false;
     }
@@ -1058,6 +1075,17 @@ export default function App() {
     void registerNativeTasbihAction(t.tapNowLabel);
   }, [t.tapNowLabel]);
 
+  // Sync lockscreen display preference to Android native SharedPreferences on startup
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    try {
+      const lockRaw = localStorage.getItem('hisn_show_on_lockscreen_v1');
+      (window as any).HisnNative?.setShowOnLockscreen?.(lockRaw !== 'false');
+    } catch {
+      // Ignore bridge errors
+    }
+  }, []);
+
   // Fetch complete 132-chapter GitHub JSON dataset and cache offline
   useEffect(() => {
     let active = true;
@@ -1097,6 +1125,11 @@ export default function App() {
 
     const palette = resolveNativeThemePalette(settings.theme, settings.customAccent);
     setNativeThemeConfig(palette);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', palette.canvasHex);
+    }
 
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -1183,7 +1216,8 @@ export default function App() {
       category: AbsoluteDhikrCategory,
       customText?: string,
       inAppOnly = false,
-      overrideTargetCount?: number
+      overrideTargetCount?: number,
+      previewAutoCloseMs?: number
     ) => {
       const picked = pickAbsoluteDhikr(category, customText, settings.language);
       const targetCount =
@@ -1232,7 +1266,9 @@ export default function App() {
         targetCount,
         currentCount: 0,
         completed: false,
+        ...(previewAutoCloseMs ? { previewAutoCloseMs } : {}),
       });
+      void playConfiguredAlertSound();
 
       if (inAppOnly) return;
 
@@ -1303,10 +1339,10 @@ export default function App() {
     );
   }, [reminders, sunnahAlerts, coords, settings.language, settings.popupStyle, settings.popupAnimation, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
 
-  // Auto-dismiss banner: 2.2s after completion, or 25s if untouched
+  // Auto-dismiss banner: 2.2s after completion, custom preview duration, or 25s if untouched
   useEffect(() => {
     if (!bannerAlert) return;
-    const delay = bannerAlert.completed ? 2200 : 25000;
+    const delay = bannerAlert.completed ? 2200 : (bannerAlert.previewAutoCloseMs ?? 25000);
     const timer = window.setTimeout(() => setBannerAlert(null), delay);
     return () => window.clearTimeout(timer);
   }, [bannerAlert]);
@@ -1412,6 +1448,7 @@ export default function App() {
                 currentCount: 0,
                 completed: false,
               });
+              void playConfiguredAlertSound();
               if (
                 typeof window !== 'undefined' &&
                 'Notification' in window &&
@@ -1467,6 +1504,7 @@ export default function App() {
                   currentCount: 0,
                   completed: false,
                 });
+                void playConfiguredAlertSound();
                 if (
                   typeof window !== 'undefined' &&
                   'Notification' in window &&
@@ -1696,6 +1734,42 @@ export default function App() {
     void fireAbsoluteNotification('baqiyat', undefined, true);
   };
 
+  const handlePreviewEntryExit = useCallback(
+    (animId?: PopupAnimationOption) => {
+      const targetAnim = animId ?? settings.popupAnimation;
+      if (animId && animId !== settings.popupAnimation) {
+        setSettings((prev) => ({ ...prev, popupAnimation: animId }));
+      }
+      setNativePopupConfig(settings.popupStyle, targetAnim, settings.language);
+
+      if (isAndroidNative || hasHisnNativeBridge()) {
+        const bridge = (window as any).HisnNative;
+        if (typeof bridge?.previewPopupAnimation === 'function') {
+          bridge.previewPopupAnimation(
+            settings.popupStyle,
+            targetAnim,
+            t.absoluteCategories['baqiyat'],
+            'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+            10,
+            settings.language
+          );
+          return;
+        }
+        bridge?.showStyledPopup?.(
+          settings.popupStyle,
+          t.absoluteCategories['baqiyat'],
+          'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+          10,
+          settings.language
+        );
+        return;
+      }
+
+      void fireAbsoluteNotification('baqiyat', undefined, true, 10, 1850);
+    },
+    [fireAbsoluteNotification, settings.language, settings.popupAnimation, settings.popupStyle, t.absoluteCategories]
+  );
+
   const viewKey = selectedChapter ? `reader-${selectedChapter.id}` : activeScreen;
   const slideOffset = isRtlLanguage(settings.language) ? -28 : 28;
 
@@ -1792,6 +1866,7 @@ export default function App() {
       currentCount: 0,
       completed: false,
     });
+    void playConfiguredAlertSound();
   }, [settings.language, settings.popupStyle]);
 
   return (
@@ -1890,13 +1965,10 @@ export default function App() {
         <AnimatePresence mode="wait">
           <motion.div
             key={viewKey}
-            initial={{ opacity: 0, x: slideOffset, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, x: -slideOffset, filter: 'blur(5px)' }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{
-              willChange: 'transform, opacity, filter',
-            }}
+            initial={{ opacity: 0, x: slideOffset }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -slideOffset }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           >
             {selectedChapter ? (
               <ChapterReader
@@ -1954,6 +2026,7 @@ export default function App() {
                 popupStyle={settings.popupStyle}
                 popupAnimation={settings.popupAnimation}
                 onUpdatePopupSettings={handleUpdatePopupSettings}
+                onPreviewEntryExitAnimation={handlePreviewEntryExit}
                 permissionState={permissionState}
                 onRequestPermission={handleRequestNotificationPermission}
                 onAddReminder={handleAddReminder}

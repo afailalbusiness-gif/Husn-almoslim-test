@@ -297,10 +297,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={() => {
                 setShowTasbihIntroRipple(false);
-                if (isAndroidNative) {
-                  (window as any).HisnNative?.launchTasbih?.();
-                  return;
-                }
                 onToggleFloatingTasbih();
               }}
               aria-pressed={floatingTasbihEnabled}
@@ -323,8 +319,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                     ? '0 0 14px rgba(var(--accent-rgb), 0.24)'
                     : 'none',
               }}
-              aria-label={t.floatingTasbihTitle}
-              title={t.floatingTasbihTitle}
+              aria-label={floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}
+              title={floatingTasbihEnabled ? t.floatingTasbihHideBtn : t.floatingTasbihShowBtn}
             >
               {tasbihRippleActive && (
                 <>
@@ -446,7 +442,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               {/* Sticky Modal Header + Tabs */}
               <div
-                className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b space-y-3.5"
+                className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b space-y-3.5"
                 style={{
                   backgroundColor: 'var(--bg-surface-strong)',
                   borderColor: 'var(--border-subtle)',
@@ -647,9 +643,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <div
                         className="px-3.5 py-2.5 rounded-xl border text-xs font-medium"
                         style={{
-                          backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                          borderColor: 'rgba(239, 68, 68, 0.35)',
-                          color: '#EF4444',
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
                         }}
                       >
                         {countryError}
@@ -724,7 +720,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               {/* Sticky Modal Header */}
               <div
-                className="sticky top-0 z-30 shrink-0 backdrop-blur-xl px-5 py-4 border-b flex items-center justify-between gap-2"
+                className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b flex items-center justify-between gap-2"
                 style={{
                   backgroundColor: 'var(--bg-surface-strong)',
                   borderColor: 'var(--border-subtle)',

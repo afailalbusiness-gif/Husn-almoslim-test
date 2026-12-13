@@ -386,8 +386,7 @@ export default function App() {
       return (
         !permStatus.overlay ||
         !permStatus.notifications ||
-        !permStatus.exactAlarm ||
-        !permStatus.fullScreenIntent
+        !permStatus.exactAlarm
       );
     } catch {
       return false;
@@ -1075,17 +1074,6 @@ export default function App() {
     if (!isNativePlatform() || isAndroidNative || hasHisnNativeBridge()) return;
     void registerNativeTasbihAction(t.tapNowLabel);
   }, [t.tapNowLabel]);
-
-  // Sync lockscreen display preference to Android native SharedPreferences on startup
-  useEffect(() => {
-    if (!isAndroidNative) return;
-    try {
-      const lockRaw = localStorage.getItem('hisn_show_on_lockscreen_v1');
-      (window as any).HisnNative?.setShowOnLockscreen?.(lockRaw !== 'false');
-    } catch {
-      // Ignore bridge errors
-    }
-  }, []);
 
   // Fetch complete 132-chapter GitHub JSON dataset and cache offline
   useEffect(() => {

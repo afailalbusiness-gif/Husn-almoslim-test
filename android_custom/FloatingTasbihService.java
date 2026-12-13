@@ -132,23 +132,22 @@ public class FloatingTasbihService extends Service {
             startForeground(NOTIF_ID, buildForegroundNotification());
         }
 
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         sw = getResources().getDisplayMetrics().widthPixels;
         sh = getResources().getDisplayMetrics().heightPixels;
         d = getResources().getDisplayMetrics().density;
 
+        int type = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
         int tasbihFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-
-        int initialType = HisnAccessibilityService.isRunning()
-                ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                : (Build.VERSION.SDK_INT >= 26
-                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                        : WindowManager.LayoutParams.TYPE_PHONE);
 
         lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                initialType,
+                type,
                 tasbihFlags,
                 PixelFormat.TRANSLUCENT
         );
@@ -172,7 +171,7 @@ public class FloatingTasbihService extends Service {
         updateCounterViews();
         showCollapsedOrb();
 
-        attachOrReattachOverlayWindow();
+        wm.addView(root, lp);
         setOverlayVisible(true);
         registerThemeReceiver();
         registerScreenReceiver();
@@ -734,54 +733,6 @@ public class FloatingTasbihService extends Service {
         }
     }
 
-    private synchronized void attachOrReattachOverlayWindow() {
-        if (root == null || lp == null) return;
-        boolean wasAttached = root.isAttachedToWindow();
-        if (wasAttached && wm != null) {
-            try {
-                wm.removeView(root);
-            } catch (Exception ignored) {
-            }
-        }
-
-        boolean useAccessibility = HisnAccessibilityService.isRunning();
-        WindowManager targetWm = null;
-        if (useAccessibility) {
-            HisnAccessibilityService a11y = HisnAccessibilityService.getInstance();
-            if (a11y != null) {
-                targetWm = a11y.getServiceWindowManager();
-            }
-        }
-        if (targetWm == null) {
-            targetWm = (WindowManager) getSystemService(WINDOW_SERVICE);
-            useAccessibility = false;
-        }
-        wm = targetWm;
-
-        int targetType = useAccessibility
-                ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                : (Build.VERSION.SDK_INT >= 26
-                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                        : WindowManager.LayoutParams.TYPE_PHONE);
-
-        lp.type = targetType;
-
-        try {
-            wm.addView(root, lp);
-        } catch (Exception e) {
-            if (useAccessibility) {
-                wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                lp.type = Build.VERSION.SDK_INT >= 26
-                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                        : WindowManager.LayoutParams.TYPE_PHONE;
-                try {
-                    wm.addView(root, lp);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-    }
-
     private void recordTap() {
         boolean reached;
         synchronized (MainActivity.SYNC_LOCK) {
@@ -848,7 +799,6 @@ public class FloatingTasbihService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        boolean lockVisible = isLockscreenEnabled();
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             b = new Notification.Builder(this, NOTIF_CHANNEL_ID);
@@ -863,8 +813,8 @@ public class FloatingTasbihService extends Service {
                 .setOngoing(true);
 
         if (Build.VERSION.SDK_INT >= 21) {
-            b.setVisibility(lockVisible ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_PRIVATE);
-            b.setPriority(lockVisible ? Notification.PRIORITY_DEFAULT : Notification.PRIORITY_LOW);
+            b.setVisibility(Notification.VISIBILITY_PUBLIC);
+            b.setPriority(Notification.PRIORITY_LOW);
         }
 
         // Action 1: Toggle Play / Pause (Start / Stop) directly from notification shade
@@ -900,45 +850,6 @@ public class FloatingTasbihService extends Service {
         b.addAction(0, "↺ تصفير", actionResetPi);
 
         return b.build();
-    }
-
-    private boolean isLockscreenEnabled() {
-        return prefs == null || prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
-    }
-
-    private boolean isKeyguardLockedNow() {
-        try {
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            return km != null && (km.isKeyguardLocked()
-                    || (Build.VERSION.SDK_INT >= 22 && km.isDeviceLocked()));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private void launchLockscreenTasbih(boolean wakeScreen) {
-        if (!visible || !isLockscreenEnabled()) return;
-        try {
-            Intent lockIntent = new Intent(this, LockscreenActivity.class);
-            lockIntent.setAction("com.hisn.muslim.app.ACTION_LOCKSCREEN_TASBIH");
-            lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
-            lockIntent.putExtra("mode", "tasbih");
-            lockIntent.putExtra("wakeScreen", wakeScreen);
-            startActivity(lockIntent);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void closeLockscreenTasbih() {
-        try {
-            Intent closeIntent = new Intent(MainActivity.ACTION_CLOSE_LOCKSCREEN_TASBIH);
-            closeIntent.setPackage(getPackageName());
-            sendBroadcast(closeIntent);
-        } catch (Exception ignored) {
-        }
     }
 
     private void syncCounterFromPrefs() {
@@ -980,16 +891,11 @@ public class FloatingTasbihService extends Service {
     private void setOverlayVisible(boolean isVisible) {
         visible = isVisible;
         overlayShowing = isVisible;
-        boolean lockedNow = isKeyguardLockedNow() && isLockscreenEnabled();
         if (!visible) {
             clearKeyboardFocus();
-            closeLockscreenTasbih();
-        } else if (lockedNow && !dismissedForCurrentLock && !LockscreenActivity.isCurrentlyVisible()) {
-            launchLockscreenTasbih(false);
         }
         if (root != null) {
-            boolean showOverlayWindow = visible && !lockedNow;
-            root.setVisibility(showOverlayWindow ? View.VISIBLE : View.GONE);
+            root.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
         if (prefs != null) {
             prefs.edit().putBoolean("floating_tasbih_visible", visible).apply();
@@ -1232,26 +1138,10 @@ public class FloatingTasbihService extends Service {
             public void onReceive(Context context, Intent intent) {
                 if (intent == null) return;
                 String action = intent.getAction();
-                if (MainActivity.ACTION_LOCKSCREEN_TASBIH_DISMISSED.equals(action)) {
-                    dismissedForCurrentLock = true;
-                } else if (MainActivity.ACTION_LOCKSCREEN_PREF_UPDATED.equals(action)) {
-                    boolean enabled = isLockscreenEnabled();
-                    updateNotification();
-                    if (!enabled) {
-                        closeLockscreenTasbih();
-                        if (root != null && visible) {
-                            root.setVisibility(View.VISIBLE);
-                        }
-                    } else if (visible && isKeyguardLockedNow() && !LockscreenActivity.isCurrentlyVisible()) {
-                        if (root != null) root.setVisibility(View.GONE);
-                        launchLockscreenTasbih(false);
-                    }
-                } else if (MainActivity.ACTION_TASBIH_SYNC.equals(action)) {
+                if (MainActivity.ACTION_TASBIH_SYNC.equals(action)) {
                     syncCounterFromPrefs();
                     syncOrbPositionFromPrefs(true);
                     updateNotification();
-                } else if (HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED.equals(action)) {
-                    attachOrReattachOverlayWindow();
                 } else {
                     loadThemePalette();
                     applyTheme();
@@ -1261,10 +1151,7 @@ public class FloatingTasbihService extends Service {
         };
         IntentFilter filter = new IntentFilter();
         filter.addAction(MainActivity.ACTION_THEME_UPDATED);
-        filter.addAction(MainActivity.ACTION_LOCKSCREEN_PREF_UPDATED);
-        filter.addAction(MainActivity.ACTION_LOCKSCREEN_TASBIH_DISMISSED);
         filter.addAction(MainActivity.ACTION_TASBIH_SYNC);
-        filter.addAction(HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(themeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -1280,28 +1167,8 @@ public class FloatingTasbihService extends Service {
                 if (intent == null) return;
                 String action = intent.getAction();
                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
-                    dismissedForCurrentLock = false;
-                    if (visible && isLockscreenEnabled()) {
-                        if (root != null) root.setVisibility(View.GONE);
-                        if (!LockscreenActivity.isCurrentlyVisible()) {
-                            launchLockscreenTasbih(false);
-                        }
-                    }
-                } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
-                    boolean keyguardLocked = isKeyguardLockedNow();
-                    if (visible && isLockscreenEnabled() && keyguardLocked) {
-                        if (root != null) root.setVisibility(View.GONE);
-                        if (!dismissedForCurrentLock && !LockscreenActivity.isCurrentlyVisible()) {
-                            launchLockscreenTasbih(false);
-                        }
-                    } else if (!keyguardLocked) {
-                        if (root != null) {
-                            root.setVisibility(visible ? View.VISIBLE : View.GONE);
-                        }
-                    }
-                } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
-                    dismissedForCurrentLock = false;
-                    closeLockscreenTasbih();
+                    if (root != null) root.setVisibility(View.GONE);
+                } else if (Intent.ACTION_USER_PRESENT.equals(action) || Intent.ACTION_SCREEN_ON.equals(action)) {
                     syncCounterFromPrefs();
                     syncOrbPositionFromPrefs(true);
                     if (root != null) {
@@ -2022,15 +1889,7 @@ public class FloatingTasbihService extends Service {
         String act = i != null ? i.getAction() : null;
         if ("OPEN_OR_TOGGLE".equals(act)) {
             justCreated = false;
-            if (isKeyguardLockedNow() && isLockscreenEnabled()) {
-                dismissedForCurrentLock = false;
-                if (!visible) setOverlayVisible(true);
-                launchLockscreenTasbih(true);
-            } else if (!visible) {
-                setOverlayVisible(true);
-            } else {
-                setOverlayVisible(false);
-            }
+            setOverlayVisible(!visible);
         } else if ("SYNC_LOCK_STATE".equals(act)) {
             justCreated = false;
             syncCounterFromPrefs();

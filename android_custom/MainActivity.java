@@ -31,9 +31,6 @@ public class MainActivity extends BridgeActivity {
     public static final String ACTION_TASBIH_SYNC = "com.hisn.muslim.app.ACTION_TASBIH_SYNC";
     public static final String ACTION_TASBIH_VISIBILITY = "com.hisn.muslim.app.ACTION_TASBIH_VISIBILITY";
     public static final String ACTION_THEME_UPDATED = "com.hisn.muslim.app.ACTION_THEME_UPDATED";
-    public static final String ACTION_LOCKSCREEN_PREF_UPDATED = "com.hisn.muslim.app.ACTION_LOCKSCREEN_PREF_UPDATED";
-    public static final String ACTION_CLOSE_LOCKSCREEN_TASBIH = "com.hisn.muslim.app.ACTION_CLOSE_LOCKSCREEN_TASBIH";
-    public static final String ACTION_LOCKSCREEN_TASBIH_DISMISSED = "com.hisn.muslim.app.ACTION_LOCKSCREEN_TASBIH_DISMISSED";
 
     private BroadcastReceiver overlaySyncReceiver;
 
@@ -62,39 +59,6 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT < 23) return true;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
-    }
-
-    private boolean hasFullScreenIntentPermission() {
-        if (Build.VERSION.SDK_INT < 34) return true;
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        return nm == null || nm.canUseFullScreenIntent();
-    }
-
-    private boolean isAccessibilityServiceEnabled() {
-        if (HisnAccessibilityService.isRunning()) return true;
-        try {
-            int accessibilityEnabled = 0;
-            final String service = getPackageName() + "/" + HisnAccessibilityService.class.getName();
-            try {
-                accessibilityEnabled = Settings.Secure.getInt(
-                        getContentResolver(),
-                        Settings.Secure.ACCESSIBILITY_ENABLED
-                );
-            } catch (Settings.SettingNotFoundException ignored) {
-            }
-            if (accessibilityEnabled == 1) {
-                String settingValue = Settings.Secure.getString(
-                        getContentResolver(),
-                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-                );
-                if (settingValue != null) {
-                    return settingValue.contains(service)
-                            || settingValue.contains(getPackageName() + "/.HisnAccessibilityService");
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
     }
 
     private boolean isXiaomiMiuiDevice() {
@@ -203,15 +167,12 @@ public class MainActivity extends BridgeActivity {
                 } else if (ACTION_TASBIH_VISIBILITY.equals(action)) {
                     boolean visible = intent.getBooleanExtra("visible", false);
                     dispatchFloatingTasbihStateEvent(visible);
-                } else if (HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED.equals(action)) {
-                    dispatchPermissionsChangedEvent();
                 }
             }
         };
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_TASBIH_SYNC);
         filter.addAction(ACTION_TASBIH_VISIBILITY);
-        filter.addAction(HisnAccessibilityService.ACTION_ACCESSIBILITY_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(overlaySyncReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -234,12 +195,10 @@ public class MainActivity extends BridgeActivity {
                     obj.put("notifications", hasNotificationsPermission());
                     obj.put("exactAlarm", hasExactAlarmPermission());
                     obj.put("battery", isBatteryOptimizationIgnored());
-                    obj.put("fullScreenIntent", hasFullScreenIntentPermission());
-                    obj.put("accessibility", isAccessibilityServiceEnabled());
                     obj.put("isMiui", isXiaomiMiuiDevice());
                     return obj.toString();
                 } catch (Exception e) {
-                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true,\"fullScreenIntent\":true,\"accessibility\":false,\"isMiui\":false}";
+                    return "{\"overlay\":true,\"notifications\":true,\"exactAlarm\":true,\"battery\":true,\"isMiui\":false}";
                 }
             }
 
@@ -282,45 +241,6 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void openAppSettings() {
                 runOnUiThread(() -> openMiuiOrAppDetailsSettings());
-            }
-
-            @JavascriptInterface
-            public void openLockscreenSettings() {
-                runOnUiThread(() -> {
-                    if (Build.VERSION.SDK_INT >= 34 && !hasFullScreenIntentPermission()) {
-                        try {
-                            Intent intent = new Intent(
-                                     Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                                    Uri.parse("package:" + getPackageName())
-                            );
-                            startActivity(intent);
-                            return;
-                        } catch (Exception ignored) {
-                        }
-                    }
-                    openMiuiOrAppDetailsSettings();
-                });
-            }
-
-            @JavascriptInterface
-            public void openAccessibilitySettings() {
-                runOnUiThread(() -> {
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(intent);
-                        Toast.makeText(
-                                MainActivity.this,
-                                "اختر (مسبحة حِصْنُ الْمُسْلِمِ) من التطبيقات المثبتة/المُنزّلة وفعّلها",
-                                Toast.LENGTH_LONG
-                        ).show();
-                    } catch (Exception e) {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_SETTINGS));
-                        } catch (Exception ignored) {
-                        }
-                    }
-                });
             }
 
             @JavascriptInterface
@@ -386,22 +306,6 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                 }
-            }
-
-            @JavascriptInterface
-            public void setShowOnLockscreen(boolean enabled) {
-                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                prefs.edit().putBoolean("hisn_show_on_lockscreen_v1", enabled).commit();
-                Intent i = new Intent(ACTION_LOCKSCREEN_PREF_UPDATED);
-                i.setPackage(getPackageName());
-                i.putExtra("enabled", enabled);
-                sendBroadcast(i);
-            }
-
-            @JavascriptInterface
-            public boolean isShowOnLockscreen() {
-                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                return prefs.getBoolean("hisn_show_on_lockscreen_v1", true);
             }
 
             @JavascriptInterface

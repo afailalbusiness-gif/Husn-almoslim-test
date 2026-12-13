@@ -16,7 +16,6 @@ import {
   Droplets,
   Eye,
   FileAudio,
-  Lock,
   Maximize2,
   MoonStar,
   Palette,
@@ -52,7 +51,7 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
-import { openNativeLockscreenSettings, openNativeAccessibilitySettings } from '../services/nativeNotifications';
+import { openNativeAppSettings } from '../services/nativeNotifications';
 import {
   readNativePermissionsStatus,
   type NativePermissionsStatus,
@@ -94,7 +93,6 @@ interface RemindMeViewProps {
 }
 
 const VIBRATION_STORAGE_KEY = 'hisn_vibration_enabled_v1';
-const LOCKSCREEN_STORAGE_KEY = 'hisn_show_on_lockscreen_v1';
 
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
@@ -102,16 +100,6 @@ const isAndroidNative =
 function loadVibrationEnabled(): boolean {
   try {
     const raw = localStorage.getItem(VIBRATION_STORAGE_KEY);
-    if (raw === 'false') return false;
-  } catch {
-    // Default enabled
-  }
-  return true;
-}
-
-function loadShowOnLockscreen(): boolean {
-  try {
-    const raw = localStorage.getItem(LOCKSCREEN_STORAGE_KEY);
     if (raw === 'false') return false;
   } catch {
     // Default enabled
@@ -556,7 +544,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [isAlertSoundOpen, setIsAlertSoundOpen] = useState(false);
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
-  const [showOnLockscreen, setShowOnLockscreen] = useState<boolean>(loadShowOnLockscreen);
   const [soundConfig, setSoundConfig] = useState<AlertSoundConfig>(loadAlertSoundConfig);
   const [playingSoundId, setPlayingSoundId] = useState<AlertSoundId | null>(null);
   const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
@@ -695,19 +682,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
       } catch {
         // Ignore blocked vibration on desktop
       }
-    }
-  };
-
-  const handleToggleShowOnLockscreen = () => {
-    const next = !showOnLockscreen;
-    setShowOnLockscreen(next);
-    try {
-      localStorage.setItem(LOCKSCREEN_STORAGE_KEY, String(next));
-    } catch {
-      // Ignore storage errors
-    }
-    if (isAndroidNative) {
-      (window as any).HisnNative?.setShowOnLockscreen?.(next);
     }
   };
 
@@ -1091,55 +1065,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </button>
       </section>
 
-      {/* Lockscreen & Wake Screen Overlay Toggle Option */}
-      <section className="glass-card rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-          <span
-            className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
-            style={{
-              backgroundColor: showOnLockscreen
-                ? 'rgba(var(--accent-gold-rgb), 0.16)'
-                : 'rgba(var(--accent-rgb), 0.1)',
-              borderColor: showOnLockscreen
-                ? 'rgba(var(--accent-gold-rgb), 0.35)'
-                : 'var(--border-subtle)',
-              color: showOnLockscreen ? 'var(--accent-gold)' : 'var(--text-secondary)',
-            }}
-          >
-            <Lock className="w-5 h-5" />
-          </span>
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
-              {t.lockscreenAlertTitle}
-            </h2>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {t.lockscreenAlertDesc}
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showOnLockscreen}
-          aria-label={t.lockscreenAlertTitle}
-          onClick={handleToggleShowOnLockscreen}
-          className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
-            showOnLockscreen ? 'justify-end' : 'justify-start'
-          }`}
-          style={{
-            backgroundColor: showOnLockscreen ? 'var(--accent)' : 'var(--switch-off-bg)',
-            boxShadow: showOnLockscreen ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
-          }}
-        >
-          <motion.span
-            layout
-            transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-            className="block w-5 h-5 rounded-full bg-white shadow"
-          />
-        </button>
-      </section>
-
       {/* Floating Tasbih Toggle Switch Card */}
       <section
         className="glass-card rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3 border"
@@ -1192,54 +1117,25 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </button>
       </section>
 
-      {isAndroidNative && (
+      {isAndroidNative && (!permStatus.overlay || permStatus.isMiui) && (
         <div className="space-y-2.5">
-          {/* Direct Accessibility Service Card for Persistent Display Over System Apps */}
           <button
             type="button"
             onClick={() => {
-              openNativeAccessibilitySettings();
-              window.setTimeout(() => setPermStatus(readNativePermissionsStatus()), 450);
-            }}
-            className="w-full min-h-[48px] py-3.5 px-4 rounded-2xl glass-card border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
-            style={{
-              borderColor: permStatus.accessibility
-                ? 'rgba(var(--accent-gold-rgb), 0.45)'
-                : 'var(--accent)',
-              color: permStatus.accessibility ? 'var(--accent-gold)' : 'var(--accent)',
-              backgroundColor: permStatus.accessibility
-                ? 'rgba(var(--accent-gold-rgb), 0.1)'
-                : 'rgba(var(--accent-rgb), 0.14)',
-            }}
-          >
-            <div className="flex items-center justify-center gap-2">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>
-                {permStatus.accessibility
-                  ? 'خدمة الظهور فوق تطبيقات النظام مفعّلة بنجاح ✓'
-                  : 'تفعيل الظهور الدائم فوق تطبيقات النظام والإعدادات'}
-              </span>
-            </div>
-            <span className="text-[11px] font-normal leading-snug opacity-90 text-center" style={{ color: 'var(--text-secondary)' }}>
-              {permStatus.accessibility
-                ? 'المسبحة العائمة تعمل الآن بوضع خدمة الوصول وستبقى ظاهرة دائماً حتى داخل الإعدادات وتطبيقات النظام.'
-                : 'اضغط هنا لفتح إعدادات إمكانية الوصول وتفعيل (مسبحة حِصْنُ الْمُسْلِمِ) لتبقى المسبحة ظاهرة في كل مكان.'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              openNativeLockscreenSettings();
+              if (!permStatus.overlay) {
+                (window as any).HisnNative?.openOverlaySettings?.();
+              } else {
+                openNativeAppSettings();
+              }
               window.setTimeout(() => setPermStatus(readNativePermissionsStatus()), 450);
             }}
             className="w-full min-h-[44px] py-3 px-4 rounded-2xl glass-card border text-xs font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
             style={{
-              borderColor: !permStatus.fullScreenIntent
+              borderColor: !permStatus.overlay
                 ? 'var(--accent)'
                 : 'rgba(var(--accent-gold-rgb), 0.38)',
-              color: !permStatus.fullScreenIntent ? 'var(--accent)' : 'var(--accent-gold)',
-              backgroundColor: !permStatus.fullScreenIntent
+              color: !permStatus.overlay ? 'var(--accent)' : 'var(--accent-gold)',
+              backgroundColor: !permStatus.overlay
                 ? 'rgba(var(--accent-rgb), 0.12)'
                 : 'rgba(var(--accent-gold-rgb), 0.08)',
             }}
@@ -1247,16 +1143,14 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             <div className="flex items-center justify-center gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>
-                {!permStatus.fullScreenIntent
-                  ? 'تفعيل إذن العرض بملء الشاشة فوق القفل (مطلوب لأندرويد 14+)'
-                  : 'إعدادات الأذونات وشاشة القفل (فتح أذونات شاومي/MIUI مباشرة)'}
+                {!permStatus.overlay
+                  ? 'تفعيل إذن الظهور فوق التطبيقات (مطلوب للمسبحة العائمة)'
+                  : 'إعدادات أذونات التطبيق والنوافذ العائمة'}
               </span>
             </div>
-            {(permStatus.isMiui || !permStatus.fullScreenIntent) && (
+            {permStatus.isMiui && (
               <span className="text-[11px] font-normal leading-snug opacity-90 text-center" style={{ color: 'var(--text-secondary)' }}>
-                {!permStatus.fullScreenIntent
-                  ? 'اضغط هنا لمنح التطبيق صلاحية إيقاظ شاشة القفل عند حلول الأذكار.'
-                  : 'تأكد في شاشة الأذونات من تفعيل: العرض على شاشة القفل + النوافذ المنبثقة في الخلفية.'}
+                لهواتف شاومي/MIUI: اضغط هنا وتأكد من تفعيل &quot;عرض النوافذ المنبثقة أثناء العمل في الخلفية&quot;.
               </span>
             )}
           </button>

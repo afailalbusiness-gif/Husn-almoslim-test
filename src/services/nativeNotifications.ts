@@ -188,36 +188,7 @@ export function setNativeThemeConfig(palette: NativeThemePalette): boolean {
 }
 
 /**
- * Syncs the show on lock screen & wake screen setting to Android native overlays
- */
-export function setNativeShowOnLockscreen(enabled: boolean): boolean {
-  if (typeof window !== 'undefined' && (window as any).HisnNative?.setShowOnLockscreen) {
-    try {
-      (window as any).HisnNative.setShowOnLockscreen(enabled);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-/**
- * Checks if show on lock screen is enabled on Android native
- */
-export function isNativeShowOnLockscreen(): boolean {
-  if (typeof window !== 'undefined' && (window as any).HisnNative?.isShowOnLockscreen) {
-    try {
-      return Boolean((window as any).HisnNative.isShowOnLockscreen());
-    } catch {
-      return true;
-    }
-  }
-  return true;
-}
-
-/**
- * Opens Android app settings (useful for enabling background popups & lockscreen display on MIUI/Xiaomi/Huawei)
+ * Opens Android app settings (useful for enabling overlay permission on MIUI/Xiaomi/Huawei)
  */
 export function openNativeAppSettings(): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.openAppSettings) {
@@ -229,42 +200,6 @@ export function openNativeAppSettings(): boolean {
     }
   }
   return false;
-}
-
-/**
- * Opens Android 14+ Full-Screen Intent settings if missing, or Xiaomi/MIUI lockscreen & background popup permissions
- */
-export function openNativeLockscreenSettings(): boolean {
-  if (typeof window !== 'undefined') {
-    const bridge = (window as any).HisnNative;
-    if (bridge?.openLockscreenSettings) {
-      try {
-        bridge.openLockscreenSettings();
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-  return openNativeAppSettings();
-}
-
-/**
- * Opens Android Accessibility settings to enable TYPE_ACCESSIBILITY_OVERLAY so the floating tasbih stays visible over system apps
- */
-export function openNativeAccessibilitySettings(): boolean {
-  if (typeof window !== 'undefined') {
-    const bridge = (window as any).HisnNative;
-    if (bridge?.openAccessibilitySettings) {
-      try {
-        bridge.openAccessibilitySettings();
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-  return openNativeAppSettings();
 }
 
 /**

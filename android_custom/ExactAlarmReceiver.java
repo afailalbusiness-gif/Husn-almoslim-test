@@ -71,6 +71,10 @@ public class ExactAlarmReceiver extends BroadcastReceiver {
             s.putExtra("body", body);
             s.putExtra("target", target);
             s.putExtra("lang", lang);
+            if (!TextUtils.isEmpty(dedicatedSoundId)) {
+                s.putExtra("soundId", dedicatedSoundId);
+            }
+            s.putExtra("soundHandled", true);
 
             boolean batteryExempt = false;
             if (Build.VERSION.SDK_INT >= 23) {

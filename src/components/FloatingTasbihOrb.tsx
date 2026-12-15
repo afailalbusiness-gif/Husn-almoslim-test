@@ -323,7 +323,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               }}
               className="absolute z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
               style={{
-                left: '-14px',
+                ...(orb.edge === 'left' ? { right: '-14px' } : { left: '-14px' }),
                 top: '6px',
                 borderColor: 'var(--border-luminous)',
                 color: 'var(--accent)',

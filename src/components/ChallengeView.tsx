@@ -17,8 +17,10 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
+  GoogleAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -80,11 +82,9 @@ interface ChallengeViewProps {
   allLogs: Record<string, number>;
 }
 
-const DEV_APP_URL =
-  'https://ais-dev-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
-const CANONICAL_APP_URL =
-  'https://aistudio.google.com/apps/f90626df-9ae3-4202-9583-82a77e703f4d';
-const DEFAULT_FALLBACK_URL = DEV_APP_URL;
+const SHARED_APP_URL =
+  'https://ais-pre-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
+const DEFAULT_FALLBACK_URL = SHARED_APP_URL;
 
 const ENV_PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
 const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
@@ -184,7 +184,7 @@ function loadCustomInviteBaseUrl(): string {
   if (typeof window === 'undefined') return '';
   try {
     const val = window.localStorage.getItem(INVITE_URL_STORAGE_KEY) || '';
-    if (val.includes('ais-pre-')) {
+    if (val.includes('ais-dev-')) {
       window.localStorage.removeItem(INVITE_URL_STORAGE_KEY);
       return '';
     }
@@ -333,6 +333,85 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Listen for native Android external-browser auth callback (hisnmuslim://auth#idToken=...&accessToken=...)
+  useEffect(() => {
+    if (!isAndroidNative && !hasHisnNativeBridge()) return;
+    let active = true;
+
+    const processCallbackUri = async (rawUri: string) => {
+      if (!active || !rawUri || !rawUri.startsWith('hisnmuslim://auth')) return;
+      try {
+        const hashIdx = rawUri.indexOf('#');
+        const queryIdx = rawUri.indexOf('?');
+        const rawParams =
+          hashIdx >= 0
+            ? rawUri.slice(hashIdx + 1)
+            : queryIdx >= 0
+              ? rawUri.slice(queryIdx + 1)
+              : '';
+        const params = new URLSearchParams(rawParams);
+        const idToken = params.get('idToken') || null;
+        const accessToken = params.get('accessToken') || null;
+        if (!idToken && !accessToken) return;
+        setAuthBusy(true);
+        setAuthError(null);
+        const credential = GoogleAuthProvider.credential(idToken, accessToken);
+        await signInWithCredential(auth, credential);
+      } catch (err) {
+        if (active) {
+          setAuthError(formatAuthErrorMessage(err));
+        }
+      } finally {
+        if (active) setAuthBusy(false);
+      }
+    };
+
+    const bridge = (window as any).HisnNative;
+    if (typeof bridge?.consumePendingNativeAuth === 'function') {
+      try {
+        const pending = String(bridge.consumePendingNativeAuth() || '');
+        if (pending) {
+          void processCallbackUri(pending);
+        }
+      } catch {
+        // Ignore bridge read failure
+      }
+    }
+
+    const onCallback = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (typeof detail === 'string' && detail) {
+        void processCallbackUri(detail);
+      }
+    };
+
+    const onStatus = (e: Event) => {
+      if (!active) return;
+      const detail = (e as CustomEvent<{ ok?: boolean; reason?: string }>).detail;
+      if (!detail) return;
+      setAuthBusy(false);
+      if (detail.ok === false) {
+        if (detail.reason === 'not_published') {
+          setAuthError(
+            'يتطلب تسجيل الدخول من تطبيق الهاتف نشر التطبيق أولاً في AI Studio (زر Publish) ثم إعادة بناء ملف الـ APK ليعمل رابط التحقق العام بدلاً من النطاق المحلي.'
+          );
+        } else if (detail.reason === 'network') {
+          setAuthError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
+        } else {
+          setAuthError('تعذر فتح المتصفح الخارجي لإتمام تسجيل الدخول بحساب Google.');
+        }
+      }
+    };
+
+    window.addEventListener('hisn-native-auth-callback', onCallback);
+    window.addEventListener('hisn-native-auth-status', onStatus);
+    return () => {
+      active = false;
+      window.removeEventListener('hisn-native-auth-callback', onCallback);
+      window.removeEventListener('hisn-native-auth-status', onStatus);
     };
   }, []);
 
@@ -544,8 +623,35 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     return unsubscribe;
   }, [authReady, timeFilter]);
 
+  const resolvePublicAuthBaseUrl = (): string => {
+    const raw = (customInviteUrl || getDefaultPublicBaseUrl()).trim();
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      if (!parsed.hostname.includes('ais-dev-')) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fallback below
+    }
+    return SHARED_APP_URL;
+  };
+
   const handleGoogleLogin = async (useRedirect = false) => {
     setAuthError(null);
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      const bridge = (window as any).HisnNative;
+      const authBase = resolvePublicAuthBaseUrl();
+      if (typeof bridge?.launchNativeGoogleAuth === 'function') {
+        setAuthBusy(true);
+        bridge.launchNativeGoogleAuth(authBase);
+        return;
+      }
+      setAuthError(
+        'هذا الإصدار من التطبيق يستخدم النطاق المحلي غير المصرح به في إعدادات Firebase. يرجى نشر التطبيق وإعادة بناء نسخة الـ APK المحدثة.'
+      );
+      return;
+    }
+
     setAuthBusy(true);
     try {
       if (useRedirect) {
@@ -982,26 +1088,28 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
               <span>{t.challengeGoogleLoginBtn}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={authBusy || !authReady}
-              onClick={() => handleGoogleLogin(true)}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer border transition-colors opacity-90 hover:opacity-100"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>المتابعة عبر التحويل المباشر (Direct Redirect)</span>
-            </button>
+            {!(isAndroidNative || hasHisnNativeBridge()) && (
+              <button
+                type="button"
+                disabled={authBusy || !authReady}
+                onClick={() => handleGoogleLogin(true)}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer border transition-colors opacity-90 hover:opacity-100"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span>المتابعة عبر التحويل المباشر (Direct Redirect)</span>
+              </button>
+            )}
 
             {(isAndroidNative || hasHisnNativeBridge()) && (
               <button
                 type="button"
                 onClick={() => {
-                  const targetUrl = buildSafeChallengeUrl(getDefaultPublicBaseUrl());
+                  const targetUrl = buildSafeChallengeUrl(resolvePublicAuthBaseUrl());
                   openExternalBrowser(targetUrl);
                 }}
                 className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer border transition-colors"

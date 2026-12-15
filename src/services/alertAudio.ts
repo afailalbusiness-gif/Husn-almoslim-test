@@ -379,6 +379,65 @@ async function syncCategoryCustomAudioToNative(categoryKey: string, file: Blob):
   }
 }
 
+export async function syncAllCustomAudioToNative(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const bridge = (window as any).HisnNative;
+  if (!bridge) return;
+
+  const hasNativeFile = (keyOrSoundId: string): boolean => {
+    if (typeof bridge.hasCustomAudio === 'function') {
+      try {
+        return Boolean(bridge.hasCustomAudio(keyOrSoundId));
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  try {
+    const defaultCfg = loadAlertSoundConfig();
+    if (defaultCfg.soundId === 'custom' || defaultCfg.customFileName) {
+      if (!hasNativeFile('custom')) {
+        const blob = await loadCustomAudioBlob(CUSTOM_SOUND_KEY);
+        if (blob && typeof bridge.setAlertSoundConfig === 'function') {
+          const base64 = await fileToBase64Payload(blob);
+          bridge.setAlertSoundConfig(
+            Boolean(defaultCfg.enabled),
+            defaultCfg.soundId,
+            base64,
+            defaultCfg.customFileName || ''
+          );
+        }
+      }
+    }
+  } catch {
+    // Ignore default sync error
+  }
+
+  const categoryEntries: Array<{ soundId: string; idbKey: string }> = [
+    { soundId: 'special-custom', idbKey: SPECIAL_CUSTOM_SOUND_KEY },
+    { soundId: 'last-third-custom', idbKey: LAST_THIRD_CUSTOM_SOUND_KEY },
+    { soundId: 'friday-hour-custom', idbKey: FRIDAY_CUSTOM_SOUND_KEY },
+    { soundId: 'witr-custom', idbKey: WITR_CUSTOM_SOUND_KEY },
+    { soundId: 'duha-custom', idbKey: DUHA_CUSTOM_SOUND_KEY },
+    { soundId: 'rawatib-custom', idbKey: RAWATIB_CUSTOM_SOUND_KEY },
+  ];
+
+  for (const entry of categoryEntries) {
+    try {
+      if (!hasNativeFile(entry.soundId)) {
+        const blob = await loadCustomAudioBlob(entry.idbKey);
+        if (blob) {
+          await syncCategoryCustomAudioToNative(entry.soundId, blob);
+        }
+      }
+    } catch {
+      // Ignore individual category sync error
+    }
+  }
+}
+
 export async function uploadSpecialCustomAudio(
   file: File
 ): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
@@ -1469,23 +1528,26 @@ export async function playAlertSoundById(
   }
 
   const played = playSynthesizedPreset(soundId);
+  let playedNatively = false;
   if (!played && typeof window !== 'undefined' && (window as any).HisnNative?.previewAlertSound) {
     try {
       (window as any).HisnNative.previewAlertSound(soundId);
+      playedNatively = true;
     } catch {
       // Ignore
     }
   }
-  const durationMs =
-    soundId === 'rain-stream'
-      ? 360
-      : soundId === 'breeze'
-      ? 350
-      : soundId === 'double-dew' || soundId === 'clear-ping'
-      ? 290
-      : soundId === 'bamboo-knock' || soundId === 'soft-pulse'
-      ? 250
-      : 190;
+  const durationMs = playedNatively
+    ? 4000
+    : soundId === 'rain-stream'
+    ? 360
+    : soundId === 'breeze'
+    ? 350
+    : soundId === 'double-dew' || soundId === 'clear-ping'
+    ? 290
+    : soundId === 'bamboo-knock' || soundId === 'soft-pulse'
+    ? 250
+    : 190;
   activeStopTimer = window.setTimeout(() => onEnded?.(), durationMs);
 }
 

@@ -37,11 +37,13 @@ import { RemindMeView } from './components/RemindMeView';
 import { QuickSettingsPanel } from './components/QuickSettingsPanel';
 import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
 import {
+  FLOATING_DHIKR_PRESETS,
   FloatingTasbihOrb,
   type FloatingTasbihState,
 } from './components/FloatingTasbihOrb';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ChallengeView } from './components/ChallengeView';
+import { NativeAuthRelay } from './components/NativeAuthRelay';
 import { SplashScreen } from './components/SplashScreen';
 import {
   PermissionsModal,
@@ -49,9 +51,11 @@ import {
 } from './components/PermissionsModal';
 import {
   attachNativeActionListener,
+  canDrawNativeOverlays,
   consumeNativePendingCompletedSessions,
   consumeNativePendingTasbih,
   fireImmediateNativePopup,
+  getNativeTasbihState,
   hasHisnNativeBridge,
   initNativeNotifications,
   isNativePlatform,
@@ -60,7 +64,11 @@ import {
   scheduleNativeReminders,
   setNativePopupConfig,
   setNativeThemeConfig,
+  showNativeStyledPopup,
+  syncNativeTasbihState,
+  toggleNativeTasbih,
   updateNativeTasbihProgress,
+  type NativeTasbihState,
 } from './services/nativeNotifications';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from './firebase';
@@ -110,6 +118,7 @@ import {
   playAlertSoundById,
   playConfiguredAlertSound,
   saveAlertSoundConfig,
+  syncAllCustomAudioToNative,
 } from './services/alertAudio';
 
 const SETTINGS_KEY = 'hisn_settings_v1';
@@ -331,6 +340,15 @@ function parseScreenParam(search: string): ActiveScreen | null {
 }
 
 export default function App() {
+  const isNativeAuthRelayMode = useMemo(() => {
+    if (typeof window === 'undefined' || hasHisnNativeBridge()) return false;
+    try {
+      return new URLSearchParams(window.location.search).get('native_auth') === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+
   const initialData = useMemo(() => getCachedChapters(), []);
 
   const [chapters, setChapters] = useState<Chapter[]>(initialData.chapters);
@@ -365,6 +383,7 @@ export default function App() {
     if (isAndroidNative || hasHisnNativeBridge()) {
       const cfg = loadAlertSoundConfig();
       saveAlertSoundConfig(cfg, '__KEEP__');
+      void syncAllCustomAudioToNative();
     }
   }, []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
@@ -835,7 +854,30 @@ export default function App() {
       }
     };
 
+    const applyNativeConfigSnapshot = (snapshot: NativeTasbihState | null) => {
+      if (!snapshot) return;
+      setNativeFloatingTasbihVisible(Boolean(snapshot.visible));
+      if (snapshot.visible) {
+        setFloatingTasbih((prev) => ({
+          enabled: false,
+          count: snapshot.count,
+          target: snapshot.target,
+          presetId: snapshot.presetId || prev.presetId,
+        }));
+      } else {
+        setFloatingTasbih((prev) => ({
+          ...prev,
+          count: snapshot.count,
+          target: snapshot.target,
+          presetId: snapshot.presetId || prev.presetId,
+        }));
+      }
+    };
+
     syncPendingFromAndroid(0);
+    if (isAndroidNative || hasHisnNativeBridge()) {
+      applyNativeConfigSnapshot(getNativeTasbihState());
+    }
 
     const onNativeTasbihEvent = (event: Event) => {
       const customEvent = event as CustomEvent<number>;
@@ -847,6 +889,22 @@ export default function App() {
       const customEvent = event as CustomEvent<boolean>;
       if (typeof customEvent?.detail === 'boolean') {
         setNativeFloatingTasbihVisible(customEvent.detail);
+        if (customEvent.detail) {
+          setFloatingTasbih((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+        }
+      }
+    };
+
+    const onNativeTasbihConfigChanged = (event: Event) => {
+      const customEvent = event as CustomEvent<NativeTasbihState>;
+      if (customEvent?.detail && typeof customEvent.detail === 'object') {
+        applyNativeConfigSnapshot({
+          visible: Boolean(customEvent.detail.visible),
+          count: Math.max(0, Math.floor(Number(customEvent.detail.count) || 0)),
+          target: Math.max(0, Math.floor(Number(customEvent.detail.target ?? 33) || 0)),
+          presetId: customEvent.detail.presetId || 'free',
+          dhikr: customEvent.detail.dhikr || '',
+        });
       }
     };
 
@@ -891,6 +949,7 @@ export default function App() {
 
     window.addEventListener('hisn-native-tasbih', onNativeTasbihEvent);
     window.addEventListener('hisn-floating-tasbih-state', onNativeTasbihVisibility);
+    window.addEventListener('hisn-tasbih-config-changed', onNativeTasbihConfigChanged);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', onWindowFocus);
     window.addEventListener('online', onOnlineReconnect);
@@ -927,6 +986,7 @@ export default function App() {
       active = false;
       window.removeEventListener('hisn-native-tasbih', onNativeTasbihEvent);
       window.removeEventListener('hisn-floating-tasbih-state', onNativeTasbihVisibility);
+      window.removeEventListener('hisn-tasbih-config-changed', onNativeTasbihConfigChanged);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('online', onOnlineReconnect);
@@ -1836,38 +1896,67 @@ export default function App() {
   const todayKey = getLocalDateKey();
   const todaySunnah: DailySunnahRecord = sunnahHistory[todayKey] ?? EMPTY_SUNNAH_RECORD;
 
+  const pushTasbihToNative = useCallback((nextState: FloatingTasbihState) => {
+    if (!isAndroidNative && !hasHisnNativeBridge()) return;
+    const preset = FLOATING_DHIKR_PRESETS.find((p) => p.id === nextState.presetId);
+    syncNativeTasbihState({
+      count: nextState.count,
+      target: nextState.target,
+      presetId: nextState.presetId,
+      dhikr: preset?.arabic ?? '',
+    });
+  }, []);
+
   const handleToggleFloatingTasbih = useCallback(() => {
     if (isAndroidNative || hasHisnNativeBridge()) {
-      (window as any).HisnNative?.launchTasbih?.();
-      return;
+      if (canDrawNativeOverlays()) {
+        pushTasbihToNative(floatingTasbihRef.current);
+        setFloatingTasbih((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+        toggleNativeTasbih();
+        return;
+      }
     }
     setFloatingTasbih((prev) => ({ ...prev, enabled: !prev.enabled }));
-  }, []);
+  }, [pushTasbihToNative]);
 
   const handleFloatingTasbihIncrement = useCallback(() => {
     const current = floatingTasbihRef.current;
     const nextCount = current.count + 1;
     const reachedTarget = current.target > 0 && nextCount % current.target === 0;
-    floatingTasbihRef.current = { ...current, count: nextCount };
-    setFloatingTasbih((prev) => ({ ...prev, count: prev.count + 1 }));
+    const nextState: FloatingTasbihState = { ...current, count: nextCount };
+    floatingTasbihRef.current = nextState;
+    setFloatingTasbih(nextState);
+    pushTasbihToNative(nextState);
     recordTasbihTap(reachedTarget);
-  }, [recordTasbihTap]);
+  }, [pushTasbihToNative, recordTasbihTap]);
 
   const handleFloatingTasbihReset = useCallback(() => {
-    floatingTasbihRef.current = { ...floatingTasbihRef.current, count: 0 };
-    setFloatingTasbih((prev) => ({ ...prev, count: 0 }));
-  }, []);
+    const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, count: 0 };
+    floatingTasbihRef.current = nextState;
+    setFloatingTasbih(nextState);
+    pushTasbihToNative(nextState);
+  }, [pushTasbihToNative]);
 
-  const handleFloatingTasbihTarget = useCallback((target: number) => {
-    const sanitized = Math.max(0, target);
-    floatingTasbihRef.current = { ...floatingTasbihRef.current, target: sanitized };
-    setFloatingTasbih((prev) => ({ ...prev, target: sanitized }));
-  }, []);
+  const handleFloatingTasbihTarget = useCallback(
+    (target: number) => {
+      const sanitized = Math.max(0, target);
+      const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, target: sanitized };
+      floatingTasbihRef.current = nextState;
+      setFloatingTasbih(nextState);
+      pushTasbihToNative(nextState);
+    },
+    [pushTasbihToNative]
+  );
 
-  const handleFloatingTasbihPreset = useCallback((presetId: string) => {
-    floatingTasbihRef.current = { ...floatingTasbihRef.current, presetId };
-    setFloatingTasbih((prev) => ({ ...prev, presetId }));
-  }, []);
+  const handleFloatingTasbihPreset = useCallback(
+    (presetId: string) => {
+      const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, presetId };
+      floatingTasbihRef.current = nextState;
+      setFloatingTasbih(nextState);
+      pushTasbihToNative(nextState);
+    },
+    [pushTasbihToNative]
+  );
 
   const handleToggleSunnah = useCallback((key: SunnahCheckKey) => {
     const keyToday = getLocalDateKey();
@@ -1901,21 +1990,14 @@ export default function App() {
     const copy = FASTING_EVENT_COPY.monday[settings.language] ?? FASTING_EVENT_COPY.monday.ar;
     const fastingSound = fastingConfig.soundId || 'special';
     if (isAndroidNative || hasHisnNativeBridge()) {
-      const bridge = (window as any).HisnNative;
-      bridge?.showStyledPopup?.(
+      showNativeStyledPopup(
         settings.popupStyle,
         copy.title,
         copy.dhikrArabic,
         1,
-        settings.language
+        settings.language,
+        fastingSound
       );
-      if (fastingSound !== 'special-silent') {
-        if (typeof bridge?.previewAlertSound === 'function') {
-          bridge.previewAlertSound(fastingSound);
-        } else {
-          void playAlertSoundById(fastingSound);
-        }
-      }
       return;
     }
     setBannerAlert({
@@ -1929,6 +2011,10 @@ export default function App() {
     });
     void playAlertSoundById(fastingSound);
   }, [fastingConfig.soundId, settings.language, settings.popupStyle]);
+
+  if (isNativeAuthRelayMode) {
+    return <NativeAuthRelay />;
+  }
 
   return (
     <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]">
@@ -1964,7 +2050,7 @@ export default function App() {
         />
       )}
 
-      {!isAndroidNative && !hasHisnNativeBridge() && (
+      {!nativeFloatingTasbihVisible && (
         <FloatingTasbihOrb
           t={t}
           language={settings.language}
@@ -1988,9 +2074,7 @@ export default function App() {
         barsVisible={barsVisible}
         favoritesCount={favoriteChapterIds.length + favoriteDhikrKeys.length}
         activeRemindersCount={reminders.filter((r) => r.enabled).length}
-        floatingTasbihEnabled={
-          isAndroidNative ? nativeFloatingTasbihVisible : floatingTasbih.enabled
-        }
+        floatingTasbihEnabled={nativeFloatingTasbihVisible || floatingTasbih.enabled}
         onToggleFloatingTasbih={handleToggleFloatingTasbih}
         location={location}
         onSelectLocation={handleSelectLocation}
@@ -2099,7 +2183,7 @@ export default function App() {
                 sunnahTimes={sunnahTimes}
                 onUpdateSunnahTimes={handleUpdateSunnahTimes}
                 floatingTasbihEnabled={
-                  isAndroidNative ? nativeFloatingTasbihVisible : floatingTasbih.enabled
+                  nativeFloatingTasbihVisible || floatingTasbih.enabled
                 }
                 onToggleFloatingTasbih={handleToggleFloatingTasbih}
                 fastingConfig={fastingConfig}

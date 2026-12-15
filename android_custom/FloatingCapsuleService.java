@@ -305,7 +305,15 @@ public class FloatingCapsuleService extends Service {
         }
 
         vibrate(isPreview ? 14 : 24);
-        AlertSoundPlayer.playConfigured(this);
+        boolean soundHandled = intent != null && intent.getBooleanExtra("soundHandled", false);
+        String extraSoundId = intent != null ? intent.getStringExtra("soundId") : null;
+        if (!soundHandled) {
+            if (!TextUtils.isEmpty(extraSoundId)) {
+                AlertSoundPlayer.playSound(this, extraSoundId);
+            } else {
+                AlertSoundPlayer.playConfigured(this);
+            }
+        }
         scheduleIdleDismiss(previewAutoCloseMs > 0L ? previewAutoCloseMs : AUTO_DISMISS_IDLE_MS);
         return START_NOT_STICKY;
     }

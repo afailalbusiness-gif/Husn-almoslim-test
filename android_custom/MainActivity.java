@@ -13,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -30,9 +32,15 @@ public class MainActivity extends BridgeActivity {
     public static final Object SYNC_LOCK = new Object();
     public static final String ACTION_TASBIH_SYNC = "com.hisn.muslim.app.ACTION_TASBIH_SYNC";
     public static final String ACTION_TASBIH_VISIBILITY = "com.hisn.muslim.app.ACTION_TASBIH_VISIBILITY";
+    public static final String ACTION_TASBIH_CONFIG_CHANGED = "com.hisn.muslim.app.ACTION_TASBIH_CONFIG_CHANGED";
     public static final String ACTION_THEME_UPDATED = "com.hisn.muslim.app.ACTION_THEME_UPDATED";
 
     private BroadcastReceiver overlaySyncReceiver;
+    private final Handler noticeUiHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean activityPausedForSettings = false;
+    private int noticeLaunchAttemptToken = 0;
+    private Toast activeNoticeToast;
+    private volatile String pendingNativeAuthCallbackUrl = null;
 
     private boolean hasOverlayPermission() {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
@@ -124,6 +132,87 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void showOverlayNoticeToast(String msg) {
+        if (activeNoticeToast != null) {
+            activeNoticeToast.cancel();
+        }
+        activeNoticeToast = Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG);
+        activeNoticeToast.show();
+    }
+
+    private void launchOverlayNoticeSettingsCascade() {
+        noticeUiHandler.removeCallbacksAndMessages(null);
+        final int token = ++noticeLaunchAttemptToken;
+        activityPausedForSettings = false;
+        boolean miui = isXiaomiMiuiDevice();
+        runOverlayNoticeStep(miui ? 1 : 0, token);
+    }
+
+    private void runOverlayNoticeStep(final int step, final int token) {
+        if (token != noticeLaunchAttemptToken || isFinishing()) return;
+
+        Intent candidate = null;
+        String toastMsg = null;
+
+        if (step == 0 && Build.VERSION.SDK_INT >= 26) {
+            // Exact AOSP AlertWindowNotification channel for this package
+            candidate = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android")
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, "com.android.server.wm.AlertWindowNotification - " + getPackageName())
+                    .putExtra("app_uid", android.os.Process.SYSTEM_UID);
+            toastMsg = "أوقِف خيار (العرض فوق التطبيقات الأخرى) لإخفاء إشعار النظام";
+        } else if (step == 1 && Build.VERSION.SDK_INT >= 26) {
+            // Android System notifications screen (standard + MIUI UID hint)
+            candidate = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android")
+                    .putExtra("app_package", "android")
+                    .putExtra("app_uid", android.os.Process.SYSTEM_UID);
+            toastMsg = "اختر (العرض فوق التطبيقات الأخرى) وأوقفه لإخفاء إشعار النظام";
+        } else if (step == 2) {
+            // Android System App Details screen (reliable on Xiaomi MIUI / HyperOS)
+            candidate = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:android"));
+            toastMsg = "افتح (الإشعارات) ← أوقِف خيار (العرض فوق التطبيقات الأخرى)";
+        } else if (step == 3) {
+            // All Apps Notification Settings (Android 10+ / MIUI)
+            candidate = new Intent("android.settings.ALL_APPS_NOTIFICATION_SETTINGS");
+            toastMsg = "أظهر تطبيقات النظام ← (نظام أندرويد) ← أوقِف (العرض فوق التطبيقات الأخرى)";
+        } else if (step == 4) {
+            // General Notification Settings fallback
+            candidate = new Intent("android.settings.NOTIFICATION_SETTINGS");
+            toastMsg = "افتح إشعارات التطبيقات ← (نظام أندرويد) ← أوقِف (العرض فوق التطبيقات الأخرى)";
+        } else if (step == 5) {
+            candidate = new Intent(Settings.ACTION_SETTINGS);
+            toastMsg = "اضغط مطوّلاً على إشعار النظام في لوحة الإشعارات ثم اختر إيقاف الإشعار";
+        }
+
+        if (candidate == null) {
+            if (step < 5) {
+                runOverlayNoticeStep(step + 1, token);
+            } else {
+                showOverlayNoticeToast("اضغط مطوّلاً على إشعار النظام في لوحة الإشعارات ثم اختر إيقاف الإشعار");
+            }
+            return;
+        }
+
+        activityPausedForSettings = false;
+        try {
+            startActivity(candidate);
+            if (toastMsg != null) {
+                showOverlayNoticeToast(toastMsg);
+            }
+            // Detect OEM Settings activities (such as MIUI) that accept the Intent and finish silently without leaving MainActivity
+            if (step < 5) {
+                noticeUiHandler.postDelayed(() -> {
+                    if (token == noticeLaunchAttemptToken && !isFinishing() && !activityPausedForSettings && hasWindowFocus()) {
+                        runOverlayNoticeStep(step + 1, token);
+                    }
+                }, 420L);
+            }
+        } catch (Exception ignored) {
+            runOverlayNoticeStep(step + 1, token);
+        }
+    }
+
     private void dispatchJsEvent(String jsExpression) {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() -> {
@@ -140,6 +229,25 @@ public class MainActivity extends BridgeActivity {
 
     private void dispatchFloatingTasbihStateEvent(boolean visible) {
         dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-floating-tasbih-state', { detail: " + (visible ? "true" : "false") + " }));");
+    }
+
+    private String buildTasbihStateJson() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            JSONObject obj = new JSONObject();
+            obj.put("visible", FloatingTasbihService.isCurrentlyActive());
+            obj.put("count", Math.max(0, prefs.getInt("floating_count", prefs.getInt("floating_tasbih_count", 0))));
+            obj.put("target", Math.max(0, prefs.getInt("floating_tasbih_target", 33)));
+            obj.put("presetId", prefs.getString("floating_tasbih_preset_id", "free"));
+            obj.put("dhikr", prefs.getString("floating_tasbih_dhikr", ""));
+            return obj.toString();
+        } catch (Exception e) {
+            return "{\"visible\":false,\"count\":0,\"target\":33,\"presetId\":\"free\",\"dhikr\":\"\"}";
+        }
+    }
+
+    private void dispatchTasbihConfigChangedEvent() {
+        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-tasbih-config-changed', { detail: " + buildTasbihStateJson() + " }));");
     }
 
     private void dispatchPendingTasbihEvent() {
@@ -167,12 +275,15 @@ public class MainActivity extends BridgeActivity {
                 } else if (ACTION_TASBIH_VISIBILITY.equals(action)) {
                     boolean visible = intent.getBooleanExtra("visible", false);
                     dispatchFloatingTasbihStateEvent(visible);
+                } else if (ACTION_TASBIH_CONFIG_CHANGED.equals(action)) {
+                    dispatchTasbihConfigChangedEvent();
                 }
             }
         };
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_TASBIH_SYNC);
         filter.addAction(ACTION_TASBIH_VISIBILITY);
+        filter.addAction(ACTION_TASBIH_CONFIG_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(overlaySyncReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -195,12 +306,25 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void handleAuthCallbackIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if ("hisnmuslim".equalsIgnoreCase(data.getScheme()) && "auth".equalsIgnoreCase(data.getHost())) {
+            String fullUri = data.toString();
+            pendingNativeAuthCallbackUrl = fullUri;
+            intent.setData(null);
+            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-callback', { detail: " + JSONObject.quote(fullUri) + " }));");
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         registerOverlaySyncReceiver();
         handleTileLaunchIntent(getIntent());
+        handleAuthCallbackIntent(getIntent());
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             try {
@@ -225,6 +349,60 @@ public class MainActivity extends BridgeActivity {
                     } catch (Exception ignored) {
                     }
                 });
+            }
+
+            @JavascriptInterface
+            public String consumePendingNativeAuth() {
+                String val = pendingNativeAuthCallbackUrl;
+                pendingNativeAuthCallbackUrl = null;
+                return val != null ? val : "";
+            }
+
+            @JavascriptInterface
+            public void launchNativeGoogleAuth(String baseUrl) {
+                if (baseUrl == null || baseUrl.trim().isEmpty()) {
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'not_published' } }));");
+                    return;
+                }
+                final String normalizedBase = baseUrl.trim().replaceAll("/+$", "");
+                new Thread(() -> {
+                    java.net.HttpURLConnection conn = null;
+                    try {
+                        java.net.URL url = new java.net.URL(normalizedBase + "/");
+                        conn = (java.net.HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(5000);
+                        conn.setReadTimeout(5000);
+                        int status = conn.getResponseCode();
+                        String location = conn.getHeaderField("Location");
+                        boolean cookieGate = location != null && location.contains("__cookie_check");
+                        if (status >= 200 && status < 400 && !cookieGate) {
+                            final String targetAuthUrl = normalizedBase + "/?native_auth=1";
+                            runOnUiThread(() -> {
+                                try {
+                                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetAuthUrl));
+                                    browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(browserIntent);
+                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: true, status: 'opened' } }));");
+                                } catch (Exception openEx) {
+                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'browser_error' } }));");
+                                }
+                            });
+                        } else {
+                            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'not_published', httpStatus: " + status + " } }));");
+                        }
+                    } catch (Exception ex) {
+                        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'network' } }));");
+                    } finally {
+                        if (conn != null) {
+                            try {
+                                conn.disconnect();
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                }, "HisnNativeAuthCheck").start();
             }
 
             @JavascriptInterface
@@ -285,50 +463,7 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void openOverlayNoticeSettings() {
-                runOnUiThread(() -> {
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        try {
-                            Intent chIntent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android")
-                                    .putExtra(Settings.EXTRA_CHANNEL_ID, "ALERT_WINDOW");
-                            startActivity(chIntent);
-                            Toast.makeText(
-                                    MainActivity.this,
-                                    "أوقِف خيار (العرض فوق التطبيقات الأخرى) لإخفاء إشعار النظام",
-                                    Toast.LENGTH_LONG
-                            ).show();
-                            return;
-                        } catch (Exception ignored) {
-                        }
-                        try {
-                            Intent sysNotif = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android");
-                            startActivity(sysNotif);
-                            Toast.makeText(
-                                    MainActivity.this,
-                                    "اختر (العرض فوق التطبيقات الأخرى) وأوقفه لإخفاء إشعار النظام",
-                                    Toast.LENGTH_LONG
-                            ).show();
-                            return;
-                        } catch (Exception ignored) {
-                        }
-                    }
-                    try {
-                        Intent sysDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:android"));
-                        startActivity(sysDetails);
-                        Toast.makeText(
-                                MainActivity.this,
-                                "افتح الإشعارات ← أوقف (العرض فوق التطبيقات الأخرى)",
-                                Toast.LENGTH_LONG
-                        ).show();
-                    } catch (Exception e) {
-                        Toast.makeText(
-                                MainActivity.this,
-                                "اضغط مطوّلاً على إشعار النظام نفسه ثم اختر إيقاف الإشعارات",
-                                Toast.LENGTH_LONG
-                        ).show();
-                    }
-                });
+                runOnUiThread(() -> launchOverlayNoticeSettingsCascade());
             }
 
             @JavascriptInterface
@@ -364,6 +499,37 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public String getTasbihState() {
+                return buildTasbihStateJson();
+            }
+
+            @JavascriptInterface
+            public void setTasbihState(int count, int target, String presetId, String dhikr) {
+                int safeCount = Math.max(0, count);
+                int safeTarget = Math.max(0, target);
+                String safePresetId = (presetId != null && !presetId.trim().isEmpty()) ? presetId.trim() : "free";
+                String safeDhikr = dhikr != null ? dhikr : "";
+                synchronized (SYNC_LOCK) {
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    prefs.edit()
+                            .putInt("floating_count", safeCount)
+                            .putInt("floating_tasbih_count", safeCount)
+                            .putInt("floating_tasbih_target", safeTarget)
+                            .putString("floating_tasbih_preset_id", safePresetId)
+                            .putString("floating_tasbih_dhikr", safeDhikr)
+                            .commit();
+                }
+                if (FloatingTasbihService.isCurrentlyActive()) {
+                    Intent refresh = new Intent(MainActivity.this, FloatingTasbihService.class);
+                    refresh.setAction("REFRESH");
+                    try {
+                        startService(refresh);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
+            @JavascriptInterface
             public void setPopupConfig(String template, String animation) {
                 setPopupConfig(template, animation, null);
             }
@@ -378,6 +544,14 @@ public class MainActivity extends BridgeActivity {
                     editor.putString("popup_lang", lang.trim());
                 }
                 editor.commit();
+                if (FloatingTasbihService.isCurrentlyActive()) {
+                    Intent refresh = new Intent(MainActivity.this, FloatingTasbihService.class);
+                    refresh.setAction("REFRESH");
+                    try {
+                        startService(refresh);
+                    } catch (Exception ignored) {
+                    }
+                }
             }
 
             @JavascriptInterface
@@ -531,6 +705,11 @@ public class MainActivity extends BridgeActivity {
 
             @JavascriptInterface
             public void showStyledPopup(String template, String title, String body, int target, String lang) {
+                showStyledPopupWithSound(template, title, body, target, lang, null);
+            }
+
+            @JavascriptInterface
+            public void showStyledPopupWithSound(String template, String title, String body, int target, String lang, String soundId) {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
                     runOnUiThread(() -> Toast.makeText(
                             MainActivity.this,
@@ -554,6 +733,9 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("body", body);
                 i.putExtra("target", target);
                 i.putExtra("lang", resolvedLang);
+                if (soundId != null && !soundId.trim().isEmpty()) {
+                    i.putExtra("soundId", soundId.trim());
+                }
                 i.putExtra("isPreview", true);
                 i.putExtra("requireForeground", false);
                 startService(i);
@@ -643,17 +825,65 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public boolean hasCustomAudio(String keyOrSoundId) {
+                return AlertSoundPlayer.hasCustomAudioFile(MainActivity.this, keyOrSoundId);
+            }
+
+            @JavascriptInterface
             public void setCategoryCustomAudio(String categoryKey, String base64Data) {
                 String filename = AlertSoundPlayer.getCategoryCustomFileName(categoryKey);
                 if (filename == null || base64Data == null || base64Data.isEmpty()) return;
+                if ("__CLEAR__".equals(base64Data)) {
+                    File existing = new File(getFilesDir(), filename);
+                    if (existing.exists()) {
+                        existing.delete();
+                    }
+                    return;
+                }
                 try {
-                    byte[] decoded = Base64.decode(base64Data, Base64.DEFAULT);
-                    File f = new File(getFilesDir(), filename);
-                    try (FileOutputStream fos = new FileOutputStream(f, false)) {
+                    String cleanBase64 = base64Data;
+                    int commaIdx = cleanBase64.indexOf(',');
+                    if (commaIdx >= 0) {
+                        cleanBase64 = cleanBase64.substring(commaIdx + 1);
+                    }
+                    byte[] decoded = Base64.decode(cleanBase64, Base64.DEFAULT);
+                    if (decoded == null || decoded.length == 0) return;
+                    File tmpFile = new File(getFilesDir(), filename + ".tmp");
+                    try (FileOutputStream fos = new FileOutputStream(tmpFile, false)) {
                         fos.write(decoded);
                         fos.flush();
                     }
+                    File targetFile = new File(getFilesDir(), filename);
+                    if (targetFile.exists()) {
+                        targetFile.delete();
+                    }
+                    tmpFile.renameTo(targetFile);
                 } catch (Exception ignored) {
+                }
+            }
+
+            @JavascriptInterface
+            public void cancelExactAlarmRange(int startId, int count) {
+                AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                if (am == null || count <= 0) return;
+                int safeCount = Math.min(count, 200);
+                int flags = Build.VERSION.SDK_INT >= 23
+                        ? (PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE)
+                        : PendingIntent.FLAG_NO_CREATE;
+                for (int offset = 0; offset < safeCount; offset++) {
+                    int reqCode = startId + offset;
+                    Intent intent = new Intent(MainActivity.this, ExactAlarmReceiver.class);
+                    PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, reqCode, intent, flags);
+                    if (pi != null) {
+                        try {
+                            am.cancel(pi);
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            pi.cancel();
+                        } catch (Exception ignored) {
+                        }
+                    }
                 }
             }
 
@@ -709,19 +939,33 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleTileLaunchIntent(intent);
+        handleAuthCallbackIntent(intent);
+    }
+
+    @Override
+    public void onPause() {
+        activityPausedForSettings = true;
+        super.onPause();
     }
 
     @Override
     public void onResume() {
+        activityPausedForSettings = false;
         super.onResume();
         dispatchPermissionsChangedEvent();
         dispatchPendingTasbihEvent();
+        boolean liveActive = FloatingTasbihService.isCurrentlyActive();
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        dispatchFloatingTasbihStateEvent(prefs.getBoolean("floating_tasbih_visible", false));
+        if (!FloatingTasbihService.isServiceRunning() && prefs.getBoolean("floating_tasbih_visible", false)) {
+            prefs.edit().putBoolean("floating_tasbih_visible", false).apply();
+        }
+        dispatchFloatingTasbihStateEvent(liveActive);
+        dispatchTasbihConfigChangedEvent();
     }
 
     @Override
     public void onDestroy() {
+        noticeUiHandler.removeCallbacksAndMessages(null);
         if (overlaySyncReceiver != null) {
             try {
                 unregisterReceiver(overlaySyncReceiver);

@@ -34,7 +34,7 @@ export const NATIVE_TASBIH_ACTION_ID = 'tasbih_plus_one';
 const MAX_PRE_SCHEDULED_COUNT = 32;
 const SCHEDULE_ID_OFFSET = 10000;
 const SUNNAH_SCHEDULE_OFFSET = 20000;
-const MAX_SUNNAH_PRE_SCHEDULED = 20;
+const MAX_SUNNAH_PRE_SCHEDULED = 28;
 const FASTING_SCHEDULE_OFFSET = 30000;
 const MAX_FASTING_PRE_SCHEDULED = 14;
 
@@ -68,6 +68,75 @@ export function hasHisnNativeBridge(): boolean {
     isAndroidNative ||
     (typeof window !== 'undefined' && Boolean((window as any).HisnNative))
   );
+}
+
+export interface NativeTasbihState {
+  visible: boolean;
+  count: number;
+  target: number;
+  presetId: string;
+  dhikr: string;
+}
+
+/**
+ * Checks whether Android system overlay permission ("Display over other apps") is granted.
+ */
+export function canDrawNativeOverlays(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as any).HisnNative;
+  if (!bridge?.checkPermissionsStatus) return false;
+  try {
+    const parsed = JSON.parse(String(bridge.checkPermissionsStatus()));
+    return Boolean(parsed?.overlay);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads current floating tasbih state (visibility, count, target, presetId, dhikr) from Android SharedPreferences.
+ */
+export function getNativeTasbihState(): NativeTasbihState | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as any).HisnNative;
+  if (!bridge?.getTasbihState) return null;
+  try {
+    const parsed = JSON.parse(String(bridge.getTasbihState()));
+    return {
+      visible: Boolean(parsed?.visible),
+      count: Math.max(0, Math.floor(Number(parsed?.count) || 0)),
+      target: Math.max(0, Math.floor(Number(parsed?.target ?? 33) || 0)),
+      presetId: typeof parsed?.presetId === 'string' && parsed.presetId ? parsed.presetId : 'free',
+      dhikr: typeof parsed?.dhikr === 'string' ? parsed.dhikr : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pushes updated floating tasbih configuration/count from the in-app orb to Android native preferences & active overlay.
+ */
+export function syncNativeTasbihState(state: {
+  count: number;
+  target: number;
+  presetId: string;
+  dhikr: string;
+}): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as any).HisnNative;
+  if (!bridge?.setTasbihState) return false;
+  try {
+    bridge.setTasbihState(
+      Math.max(0, Math.floor(Number(state.count) || 0)),
+      Math.max(0, Math.floor(Number(state.target) || 0)),
+      state.presetId || 'free',
+      state.dhikr || ''
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -143,20 +212,39 @@ export function showNativeStyledPopup(
   title: string,
   body: string,
   targetCount: number,
-  language: LanguageCode = 'ar'
+  language: LanguageCode = 'ar',
+  soundId?: string
 ): boolean {
-  if (typeof window !== 'undefined' && (window as any).HisnNative?.showStyledPopup) {
-    try {
-      (window as any).HisnNative.showStyledPopup(
-        template,
-        title,
-        body,
-        Math.max(0, Math.round(targetCount)),
-        language
-      );
-      return true;
-    } catch {
-      return false;
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (soundId && typeof bridge?.showStyledPopupWithSound === 'function') {
+      try {
+        bridge.showStyledPopupWithSound(
+          template,
+          title,
+          body,
+          Math.max(0, Math.round(targetCount)),
+          language,
+          soundId
+        );
+        return true;
+      } catch {
+        // Fallback below
+      }
+    }
+    if (bridge?.showStyledPopup) {
+      try {
+        bridge.showStyledPopup(
+          template,
+          title,
+          body,
+          Math.max(0, Math.round(targetCount)),
+          language
+        );
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
   return false;
@@ -509,7 +597,22 @@ function getInitialFireTimestamp(rule: ReminderRule, nowMs: number): number {
   return nowMs + getFrequencyIntervalMs(rule.frequency);
 }
 
+export function cancelNativeExactAlarmRanges(): void {
+  if (typeof window === 'undefined') return;
+  const bridge = (window as any).HisnNative;
+  if (typeof bridge?.cancelExactAlarmRange === 'function') {
+    try {
+      bridge.cancelExactAlarmRange(SCHEDULE_ID_OFFSET, MAX_PRE_SCHEDULED_COUNT);
+      bridge.cancelExactAlarmRange(SUNNAH_SCHEDULE_OFFSET, MAX_SUNNAH_PRE_SCHEDULED);
+      bridge.cancelExactAlarmRange(FASTING_SCHEDULE_OFFSET, MAX_FASTING_PRE_SCHEDULED);
+    } catch {
+      // Ignore AlarmManager cancel errors
+    }
+  }
+}
+
 export async function cancelAllScheduledNativeReminders(): Promise<void> {
+  cancelNativeExactAlarmRanges();
   if (!isNativePlatform()) return;
   try {
     const pending = await LocalNotifications.getPending();
@@ -541,9 +644,7 @@ export async function scheduleNativeReminders(
   const isBridge = hasHisnNativeBridge();
   if (!isCapacitor && !isBridge) return;
 
-  if (isCapacitor) {
-    await cancelAllScheduledNativeReminders();
-  }
+  await cancelAllScheduledNativeReminders();
 
   const notifications: LocalNotificationSchema[] = [];
   const activeRules = reminders.filter((r) => r.enabled);

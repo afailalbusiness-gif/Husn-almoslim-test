@@ -12,6 +12,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.Random;
 
 /**
@@ -27,6 +29,7 @@ public final class AlertSoundPlayer {
     private static AudioTrack activeTrack;
     private static MediaPlayer activeMediaPlayer;
     private static Runnable stopTimerRunnable;
+    private static long playbackToken = 0L;
 
     private AlertSoundPlayer() {}
 
@@ -47,6 +50,16 @@ public final class AlertSoundPlayer {
         if ("duha-custom".equals(soundId)) return "duha_custom.dat";
         if ("rawatib-custom".equals(soundId)) return "rawatib_custom.dat";
         return null;
+    }
+
+    public static boolean hasCustomAudioFile(Context context, String keyOrSoundId) {
+        if (context == null || keyOrSoundId == null) return false;
+        String filename = "custom".equals(keyOrSoundId)
+                ? CUSTOM_SOUND_FILENAME
+                : getCategoryCustomFileName(keyOrSoundId);
+        if (filename == null) return false;
+        File f = new File(context.getApplicationContext().getFilesDir(), filename);
+        return f.exists() && f.length() > 0;
     }
 
     private static String getDefaultFallbackForCustom(String soundId) {
@@ -87,38 +100,42 @@ public final class AlertSoundPlayer {
         stop();
         if ("silent".equals(soundId) || soundId.endsWith("-silent")) return;
 
+        final long token;
+        synchronized (LOCK) {
+            token = ++playbackToken;
+        }
+
         Context appCtx = context.getApplicationContext();
 
         if ("custom".equals(soundId)) {
-            if (playCustomFile(appCtx, CUSTOM_SOUND_FILENAME)) {
+            if (playCustomFile(appCtx, CUSTOM_SOUND_FILENAME, token)) {
                 return;
             }
             soundId = "waterdrop";
         } else if (soundId.endsWith("-custom")) {
             String customFile = getCategoryCustomFileName(soundId);
-            if (customFile != null && playCustomFile(appCtx, customFile)) {
+            if (customFile != null && playCustomFile(appCtx, customFile, token)) {
                 return;
             }
             soundId = getDefaultFallbackForCustom(soundId);
         }
 
         String assetFile = getAssetSoundFileName(soundId);
-        if (assetFile != null && playAssetSound(appCtx, assetFile)) {
+        if (assetFile != null && playAssetSound(appCtx, assetFile, token)) {
             return;
         }
 
         final String resolvedId = soundId;
-        new Thread(() -> playSynthesizedPcm(resolvedId), "HisnAlertAudio").start();
+        new Thread(() -> playSynthesizedPcm(resolvedId, token), "HisnAlertAudio").start();
     }
 
     public static void stop() {
-        MAIN_HANDLER.post(() -> {
+        synchronized (LOCK) {
+            playbackToken++;
             if (stopTimerRunnable != null) {
                 MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
                 stopTimerRunnable = null;
             }
-        });
-        synchronized (LOCK) {
             if (activeMediaPlayer != null) {
                 try {
                     if (activeMediaPlayer.isPlaying()) {
@@ -147,7 +164,26 @@ public final class AlertSoundPlayer {
         }
     }
 
-    private static boolean playCustomFile(Context context, String filename) {
+    private static void scheduleMediaStopTimeout(final MediaPlayer created, final long token) {
+        synchronized (LOCK) {
+            if (token != playbackToken || activeMediaPlayer != created) {
+                return;
+            }
+            if (stopTimerRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+            }
+            stopTimerRunnable = () -> {
+                synchronized (LOCK) {
+                    if (token == playbackToken && activeMediaPlayer == created) {
+                        stop();
+                    }
+                }
+            };
+            MAIN_HANDLER.postDelayed(stopTimerRunnable, 12000L);
+        }
+    }
+
+    private static boolean playCustomFile(Context context, String filename, long token) {
         File audioFile = new File(context.getFilesDir(), filename);
         if (!audioFile.exists() || audioFile.length() <= 0) {
             return false;
@@ -173,6 +209,10 @@ public final class AlertSoundPlayer {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {
                         activeMediaPlayer = null;
+                        if (stopTimerRunnable != null) {
+                            MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+                            stopTimerRunnable = null;
+                        }
                     }
                 }
                 try {
@@ -184,6 +224,10 @@ public final class AlertSoundPlayer {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {
                         activeMediaPlayer = null;
+                        if (stopTimerRunnable != null) {
+                            MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+                            stopTimerRunnable = null;
+                        }
                     }
                 }
                 try {
@@ -194,23 +238,17 @@ public final class AlertSoundPlayer {
             });
 
             synchronized (LOCK) {
+                if (token != playbackToken) {
+                    try {
+                        created.release();
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                }
                 activeMediaPlayer = created;
             }
             created.start();
-
-            MAIN_HANDLER.post(() -> {
-                if (stopTimerRunnable != null) {
-                    MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
-                }
-                stopTimerRunnable = () -> {
-                    synchronized (LOCK) {
-                        if (activeMediaPlayer == created) {
-                            stop();
-                        }
-                    }
-                };
-                MAIN_HANDLER.postDelayed(stopTimerRunnable, 12000L);
-            });
+            scheduleMediaStopTimeout(created, token);
             return true;
         } catch (Exception ignored) {
             if (mp != null) {
@@ -223,15 +261,67 @@ public final class AlertSoundPlayer {
         }
     }
 
-    private static boolean playAssetSound(Context context, String assetFileName) {
+    private static File ensureCachedAssetAudioFile(Context context, String assetFileName) {
+        File outFile = new File(context.getCacheDir(), "hisn_asset_" + assetFileName);
+        if (outFile.exists() && outFile.length() > 0) {
+            return outFile;
+        }
+        String[] candidatePaths = new String[] {
+                "public/sounds/" + assetFileName,
+                "sounds/" + assetFileName
+        };
+        for (String path : candidatePaths) {
+            File tempFile = new File(context.getCacheDir(), "hisn_asset_" + assetFileName + ".tmp");
+            InputStream in = null;
+            FileOutputStream out = null;
+            try {
+                in = context.getAssets().open(path);
+                out = new FileOutputStream(tempFile, false);
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+                out.close();
+                out = null;
+                in.close();
+                in = null;
+                if (tempFile.length() > 0) {
+                    if (outFile.exists()) {
+                        outFile.delete();
+                    }
+                    if (tempFile.renameTo(outFile) && outFile.exists() && outFile.length() > 0) {
+                        return outFile;
+                    }
+                    return tempFile;
+                }
+            } catch (Exception ignored) {
+                if (tempFile.exists()) {
+                    tempFile.delete();
+                }
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (Exception ignoredClose) {
+                    }
+                }
+                if (out != null) {
+                    try {
+                        out.close();
+                    } catch (Exception ignoredClose) {
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean playAssetSound(Context context, String assetFileName, long token) {
         MediaPlayer mp = null;
         AssetFileDescriptor afd = null;
         try {
-            try {
-                afd = context.getAssets().openFd("public/sounds/" + assetFileName);
-            } catch (Exception ignored) {
-                afd = context.getAssets().openFd("sounds/" + assetFileName);
-            }
             mp = new MediaPlayer();
             if (Build.VERSION.SDK_INT >= 21) {
                 mp.setAudioAttributes(
@@ -243,9 +333,38 @@ public final class AlertSoundPlayer {
             } else {
                 mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
             }
-            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
-            afd = null;
+
+            boolean dataSourceSet = false;
+            try {
+                try {
+                    afd = context.getAssets().openFd("public/sounds/" + assetFileName);
+                } catch (Exception ignoredFirst) {
+                    afd = context.getAssets().openFd("sounds/" + assetFileName);
+                }
+                mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                afd.close();
+                afd = null;
+                dataSourceSet = true;
+            } catch (Exception openFdException) {
+                if (afd != null) {
+                    try {
+                        afd.close();
+                    } catch (Exception ignoredClose) {
+                    }
+                    afd = null;
+                }
+                File cachedAsset = ensureCachedAssetAudioFile(context, assetFileName);
+                if (cachedAsset != null && cachedAsset.exists() && cachedAsset.length() > 0) {
+                    mp.setDataSource(cachedAsset.getAbsolutePath());
+                    dataSourceSet = true;
+                }
+            }
+
+            if (!dataSourceSet) {
+                mp.release();
+                return false;
+            }
+
             mp.prepare();
 
             final MediaPlayer created = mp;
@@ -253,6 +372,10 @@ public final class AlertSoundPlayer {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {
                         activeMediaPlayer = null;
+                        if (stopTimerRunnable != null) {
+                            MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+                            stopTimerRunnable = null;
+                        }
                     }
                 }
                 try {
@@ -264,6 +387,10 @@ public final class AlertSoundPlayer {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {
                         activeMediaPlayer = null;
+                        if (stopTimerRunnable != null) {
+                            MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+                            stopTimerRunnable = null;
+                        }
                     }
                 }
                 try {
@@ -274,23 +401,17 @@ public final class AlertSoundPlayer {
             });
 
             synchronized (LOCK) {
+                if (token != playbackToken) {
+                    try {
+                        created.release();
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                }
                 activeMediaPlayer = created;
             }
             created.start();
-
-            MAIN_HANDLER.post(() -> {
-                if (stopTimerRunnable != null) {
-                    MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
-                }
-                stopTimerRunnable = () -> {
-                    synchronized (LOCK) {
-                        if (activeMediaPlayer == created) {
-                            stop();
-                        }
-                    }
-                };
-                MAIN_HANDLER.postDelayed(stopTimerRunnable, 12000L);
-            });
+            scheduleMediaStopTimeout(created, token);
             return true;
         } catch (Exception ignored) {
             if (afd != null) {
@@ -309,7 +430,10 @@ public final class AlertSoundPlayer {
         }
     }
 
-    private static void playSynthesizedPcm(String soundId) {
+    private static void playSynthesizedPcm(String soundId, long token) {
+        synchronized (LOCK) {
+            if (token != playbackToken) return;
+        }
         short[] samples = synthesizeSamples(soundId);
         if (samples == null || samples.length == 0) return;
 
@@ -346,6 +470,13 @@ public final class AlertSoundPlayer {
 
             track.write(samples, 0, samples.length);
             synchronized (LOCK) {
+                if (token != playbackToken) {
+                    try {
+                        track.release();
+                    } catch (Exception ignored) {
+                    }
+                    return;
+                }
                 activeTrack = track;
             }
             track.play();

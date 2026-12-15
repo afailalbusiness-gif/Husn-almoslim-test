@@ -321,13 +321,15 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 e.stopPropagation();
                 setIsPanelOpen(true);
               }}
-              className="absolute z-20 w-7 h-7 rounded-full glass-strong border flex items-center justify-center cursor-pointer shadow-lg transition-transform hover:scale-110 active:scale-95"
+              className="absolute z-20 w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shadow-md transition-transform hover:scale-110 active:scale-95"
               style={{
                 ...(orb.edge === 'left' ? { right: '-14px' } : { left: '-14px' }),
                 top: '6px',
                 borderColor: 'var(--border-luminous)',
                 color: 'var(--accent)',
-                backgroundColor: 'var(--bg-surface-strong)',
+                backgroundColor: 'var(--bg-orb-glass)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
               }}
               aria-label={t.floatingTasbihExpandPanel}
               title={t.floatingTasbihExpandPanel}
@@ -340,17 +342,20 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               type="button"
               onPointerDown={orb.handlePointerDown}
               onClick={handleTap}
-              className={`relative w-16 h-16 rounded-full flex items-center justify-center select-none touch-none overflow-visible ${
+              className={`relative w-16 h-16 rounded-full border flex items-center justify-center select-none touch-none overflow-visible ${
                 orb.isDragging
                   ? 'scale-105 cursor-grabbing'
                   : 'cursor-grab transition-transform active:scale-95 hover:scale-105'
-              } shadow-2xl`}
+              } shadow-xl`}
               style={{
+                borderColor: 'rgba(var(--accent-rgb), 0.36)',
                 background:
-                  'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.24), var(--bg-surface-strong) 74%)',
+                  'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.18), var(--bg-orb-glass) 74%)',
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
                 boxShadow: orb.isDragging
-                  ? '0 18px 36px -4px rgba(var(--accent-rgb), 0.55)'
-                  : '0 12px 30px -6px rgba(0, 0, 0, 0.45), 0 0 22px -6px rgba(var(--accent-rgb), 0.42)',
+                  ? '0 14px 30px -6px rgba(var(--accent-rgb), 0.45)'
+                  : '0 8px 22px -6px rgba(0, 0, 0, 0.25), 0 0 18px -6px rgba(var(--accent-rgb), 0.35)',
               }}
               aria-label={`${t.floatingTasbihTitle}: ${state.count}`}
             >
@@ -411,12 +416,12 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-label={t.floatingTasbihTitle}
-            className="pointer-events-auto touch-pan-y box-border w-[min(330px,92vw)] max-w-[92vw] glass-strong rounded-3xl p-4 border shadow-2xl max-h-[76dvh] overflow-y-auto overscroll-contain space-y-3.5"
+            className="pointer-events-auto touch-pan-y box-border w-[min(330px,92vw)] max-w-[92vw] glass-panel rounded-3xl p-4 border shadow-2xl max-h-[76dvh] overflow-y-auto overscroll-contain space-y-3.5"
             style={{
-              backgroundColor: 'var(--bg-surface-strong)',
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-luminous)',
               boxShadow:
-                '0 22px 52px -12px rgba(0, 0, 0, 0.68), 0 0 28px -8px rgba(var(--accent-rgb), 0.35)',
+                '0 22px 52px -12px rgba(0, 0, 0, 0.48), 0 0 28px -8px rgba(var(--accent-rgb), 0.30)',
             }}
           >
             {/* Header */}

@@ -396,7 +396,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       if (detail.ok === false) {
         if (detail.reason === 'not_published') {
           setAuthError(
-            'يتطلب تسجيل الدخول من تطبيق الهاتف نشر التطبيق أولاً في AI Studio (زر Publish) ثم إعادة بناء ملف الـ APK ليعمل رابط التحقق العام بدلاً من النطاق المحلي.'
+            'التطبيق على الويب غير منشور بعد (الرابط العام يرجع 404). اضغط على زر Publish / Share في AI Studio لنشر التطبيق، وبعدها سيعمل تسجيل الدخول في هذا التطبيق مباشرة دون الحاجة لإعادة بناء الـ APK.'
           );
         } else if (detail.reason === 'network') {
           setAuthError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');

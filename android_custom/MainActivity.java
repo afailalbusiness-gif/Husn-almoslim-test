@@ -372,8 +372,8 @@ public class MainActivity extends BridgeActivity {
                         conn = (java.net.HttpURLConnection) url.openConnection();
                         conn.setRequestMethod("GET");
                         conn.setInstanceFollowRedirects(false);
-                        conn.setConnectTimeout(5000);
-                        conn.setReadTimeout(5000);
+                        conn.setConnectTimeout(10000);
+                        conn.setReadTimeout(10000);
                         int status = conn.getResponseCode();
                         String location = conn.getHeaderField("Location");
                         boolean cookieGate = location != null && location.contains("__cookie_check");

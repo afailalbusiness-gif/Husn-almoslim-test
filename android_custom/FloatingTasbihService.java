@@ -866,12 +866,9 @@ public class FloatingTasbihService extends Service {
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 245 : 240));
-        cardBg.setStroke(Math.max(2, Math.round(1.2f * d)), withAlpha(accentColor, 0x59));
+        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 210 : 200));
+        cardBg.setStroke(Math.max(2, Math.round(1.2f * d)), withAlpha(accentColor, 0x6E));
         card.setBackground(cardBg);
-        if (Build.VERSION.SDK_INT >= 21) {
-            card.setElevation(20f * d);
-        }
 
         // --- Header Row ---
         LinearLayout headerRow = new LinearLayout(this);
@@ -1308,7 +1305,7 @@ public class FloatingTasbihService extends Service {
             boolean selected = chipId.equals(activePreset.id);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(selected ? withAlpha(accentColor, 46) : withAlpha(surfaceColor, 235));
+            bg.setColor(selected ? withAlpha(accentColor, 46) : withAlpha(surfaceColor, 175));
             bg.setStroke(
                     Math.max(1, Math.round((selected ? 1.3f : 1f) * d)),
                     selected ? accentColor : withAlpha(secondaryTextColor, 0x33)
@@ -1322,7 +1319,7 @@ public class FloatingTasbihService extends Service {
             boolean active = (targetCount == val);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(active ? withAlpha(goldColor, 51) : withAlpha(surfaceColor, 235));
+            bg.setColor(active ? withAlpha(goldColor, 51) : withAlpha(surfaceColor, 175));
             bg.setStroke(
                     Math.max(1, Math.round((active ? 1.3f : 1f) * d)),
                     active ? goldColor : withAlpha(secondaryTextColor, 0x33)
@@ -1335,7 +1332,7 @@ public class FloatingTasbihService extends Service {
             boolean customActive = !isPresetTarget(targetCount) && targetCount > 0;
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(withAlpha(canvasColor, 240));
+            bg.setColor(withAlpha(canvasColor, 185));
             bg.setStroke(
                     Math.max(1, Math.round((customActive ? 1.4f : 1f) * d)),
                     customActive ? goldColor : withAlpha(secondaryTextColor, 0x33)
@@ -1647,35 +1644,41 @@ public class FloatingTasbihService extends Service {
                 }
             }
 
-            // 2) Soft ambient shadow & luminous aura outside 32dp orb
+            // 2) Soft ambient outer aura outside 32dp orb (keep orb interior crystal-clear translucent)
             int glowColor = reachedTarget ? goldColor : accentColor;
             glowPaint.setShader(new RadialGradient(
                     cx, cy, orbR + 10f * d,
-                    new int[]{withAlpha(glowColor, 95), withAlpha(glowColor, 32), Color.TRANSPARENT},
-                    new float[]{0.62f, 0.84f, 1f},
+                    new int[]{
+                            Color.TRANSPARENT,
+                            withAlpha(glowColor, themeIsLight ? 52 : 76),
+                            withAlpha(glowColor, themeIsLight ? 18 : 26),
+                            Color.TRANSPARENT
+                    },
+                    new float[]{0.68f, 0.78f, 0.90f, 1f},
                     Shader.TileMode.CLAMP
             ));
             canvas.drawCircle(cx, cy, orbR + 10f * d, glowPaint);
 
-            // 3) Radial gradient glass surface inside 32dp orb
-            int topGlow = Color.rgb(
-                    Math.min(255, Math.round(Color.red(surfaceStrongColor) * 0.76f + Color.red(accentColor) * 0.24f)),
-                    Math.min(255, Math.round(Color.green(surfaceStrongColor) * 0.76f + Color.green(accentColor) * 0.24f)),
-                    Math.min(255, Math.round(Color.blue(surfaceStrongColor) * 0.76f + Color.blue(accentColor) * 0.24f))
+            // 3) Translucent frosted radial gradient glass surface inside 32dp orb
+            int topGlowBase = Color.rgb(
+                    Math.min(255, Math.round(Color.red(surfaceStrongColor) * 0.78f + Color.red(accentColor) * 0.22f)),
+                    Math.min(255, Math.round(Color.green(surfaceStrongColor) * 0.78f + Color.green(accentColor) * 0.22f)),
+                    Math.min(255, Math.round(Color.blue(surfaceStrongColor) * 0.78f + Color.blue(accentColor) * 0.22f))
             );
-            int opaqueSurface = withAlpha(surfaceStrongColor, 246);
+            int topGlow = withAlpha(topGlowBase, themeIsLight ? 174 : 168);
+            int glassSurface = withAlpha(surfaceStrongColor, themeIsLight ? 148 : 142);
             fillPaint.setShader(new RadialGradient(
                     cx - orbR * 0.40f,
                     cy - orbR * 0.44f,
                     orbR * 1.55f,
-                    new int[]{topGlow, opaqueSurface},
+                    new int[]{topGlow, glassSurface},
                     new float[]{0f, 0.82f},
                     Shader.TileMode.CLAMP
             ));
             canvas.drawCircle(cx, cy, orbR, fillPaint);
 
             // Crisp perimeter rim
-            borderPaint.setColor(withAlpha(reachedTarget ? goldColor : accentColor, 90));
+            borderPaint.setColor(withAlpha(reachedTarget ? goldColor : accentColor, themeIsLight ? 128 : 110));
             canvas.drawCircle(cx, cy, orbR - 0.6f * d, borderPaint);
 
             // 4) Progress Track & Animated Arc (matches SVG r=26, strokeWidth=5, -90 deg start)
@@ -1688,9 +1691,11 @@ public class FloatingTasbihService extends Service {
                 canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
             }
 
-            // 5) Centered Count + Target Labels
+            // 5) Centered Count + Target Labels with soft contrast halo over translucent glass
             countTextPaint.setColor(reachedTarget ? goldColor : primaryTextColor);
+            countTextPaint.setShadowLayer(2.4f * d, 0f, 0.5f * d, withAlpha(surfaceStrongColor, 185));
             targetTextPaint.setColor(accentColor);
+            targetTextPaint.setShadowLayer(1.8f * d, 0f, 0.5f * d, withAlpha(surfaceStrongColor, 175));
 
             String countStr = String.valueOf(displayCount);
             String targetStr = displayTarget > 0 ? ("/ " + displayTarget) : "∞";
@@ -1725,12 +1730,9 @@ public class FloatingTasbihService extends Service {
 
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(withAlpha(surfaceStrongColor, 248));
-            bg.setStroke(Math.max(1, Math.round(1.1f * d)), withAlpha(accentColor, 0x7A));
+            bg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 168 : 162));
+            bg.setStroke(Math.max(1, Math.round(1.15f * d)), withAlpha(accentColor, 0x99));
             setBackground(bg);
-            if (Build.VERSION.SDK_INT >= 21) {
-                setElevation(6f * d);
-            }
 
             iconPaint.setStyle(Paint.Style.STROKE);
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1738,7 +1740,7 @@ public class FloatingTasbihService extends Service {
             iconPaint.setColor(accentColor);
 
             knobFillPaint.setStyle(Paint.Style.FILL);
-            knobFillPaint.setColor(surfaceStrongColor);
+            knobFillPaint.setColor(withAlpha(surfaceStrongColor, 200));
         }
 
         @Override
@@ -1825,7 +1827,7 @@ public class FloatingTasbihService extends Service {
 
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(11f * d);
-            bg.setColor(withAlpha(surfaceColor, 235));
+            bg.setColor(withAlpha(surfaceColor, 175));
             bg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x26));
             setBackground(bg);
 

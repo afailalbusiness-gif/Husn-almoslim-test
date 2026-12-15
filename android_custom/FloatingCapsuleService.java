@@ -277,7 +277,8 @@ public class FloatingCapsuleService extends Service {
             nm.cancel(9911);
         }
 
-        if (!isForegroundStarted) {
+        boolean requireForeground = intent != null && intent.getBooleanExtra("requireForeground", false);
+        if (requireForeground && !isForegroundStarted) {
             startFgNotif();
             isForegroundStarted = true;
         }

@@ -180,13 +180,53 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void handleTileLaunchIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra("hisn_tile_launch_tasbih", false)) {
+            intent.removeExtra("hisn_tile_launch_tasbih");
+            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+                Intent svc = new Intent(this, FloatingTasbihService.class);
+                svc.setAction("TOGGLE_ON");
+                try {
+                    startService(svc);
+                } catch (Exception ignored) {
+                }
+                moveTaskToBack(true);
+            }
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         registerOverlaySyncReceiver();
+        handleTileLaunchIntent(getIntent());
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            try {
+                android.webkit.WebSettings ws = getBridge().getWebView().getSettings();
+                if (ws != null) {
+                    ws.setJavaScriptCanOpenWindowsAutomatically(true);
+                    ws.setSupportMultipleWindows(true);
+                }
+            } catch (Exception ignored) {
+            }
+        }
 
         getBridge().getWebView().addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void openExternalUrl(String url) {
+                if (url == null || url.trim().isEmpty()) return;
+                runOnUiThread(() -> {
+                    try {
+                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
+                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(browserIntent);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+
             @JavascriptInterface
             public String checkPermissionsStatus() {
                 try {
@@ -244,6 +284,54 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public void openOverlayNoticeSettings() {
+                runOnUiThread(() -> {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        try {
+                            Intent chIntent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android")
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, "ALERT_WINDOW");
+                            startActivity(chIntent);
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "أوقِف خيار (العرض فوق التطبيقات الأخرى) لإخفاء إشعار النظام",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            return;
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            Intent sysNotif = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, "android");
+                            startActivity(sysNotif);
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "اختر (العرض فوق التطبيقات الأخرى) وأوقفه لإخفاء إشعار النظام",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            return;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    try {
+                        Intent sysDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:android"));
+                        startActivity(sysDetails);
+                        Toast.makeText(
+                                MainActivity.this,
+                                "افتح الإشعارات ← أوقف (العرض فوق التطبيقات الأخرى)",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    } catch (Exception e) {
+                        Toast.makeText(
+                                MainActivity.this,
+                                "اضغط مطوّلاً على إشعار النظام نفسه ثم اختر إيقاف الإشعارات",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    }
+                });
+            }
+
+            @JavascriptInterface
             public void launchTasbih() {
                 toggleTasbih();
             }
@@ -261,16 +349,18 @@ public class MainActivity extends BridgeActivity {
                 }
                 Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
                 i.setAction("TOGGLE");
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                else startService(i);
+                startService(i);
             }
 
             @JavascriptInterface
             public void stopTasbih() {
                 Intent i = new Intent(MainActivity.this, FloatingTasbihService.class);
-                i.setAction("TOGGLE_OFF");
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                else startService(i);
+                stopService(i);
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("floating_tasbih_visible", false)
+                        .apply();
+                dispatchFloatingTasbihStateEvent(false);
             }
 
             @JavascriptInterface
@@ -465,8 +555,8 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("target", target);
                 i.putExtra("lang", resolvedLang);
                 i.putExtra("isPreview", true);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                else startService(i);
+                i.putExtra("requireForeground", false);
+                startService(i);
             }
 
             @JavascriptInterface
@@ -506,8 +596,8 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("lang", resolvedLang);
                 i.putExtra("isPreview", true);
                 i.putExtra("previewAutoCloseMs", 1850L);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                else startService(i);
+                i.putExtra("requireForeground", false);
+                startService(i);
             }
 
             @JavascriptInterface
@@ -553,7 +643,27 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public void setCategoryCustomAudio(String categoryKey, String base64Data) {
+                String filename = AlertSoundPlayer.getCategoryCustomFileName(categoryKey);
+                if (filename == null || base64Data == null || base64Data.isEmpty()) return;
+                try {
+                    byte[] decoded = Base64.decode(base64Data, Base64.DEFAULT);
+                    File f = new File(getFilesDir(), filename);
+                    try (FileOutputStream fos = new FileOutputStream(f, false)) {
+                        fos.write(decoded);
+                        fos.flush();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            @JavascriptInterface
             public void scheduleExactPopup(int id, long triggerAtMillis, String template, String title, String body, int target, String lang) {
+                scheduleExactPopupWithSound(id, triggerAtMillis, template, title, body, target, lang, null);
+            }
+
+            @JavascriptInterface
+            public void scheduleExactPopupWithSound(int id, long triggerAtMillis, String template, String title, String body, int target, String lang, String soundId) {
                 AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                 if (am == null) return;
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -569,6 +679,9 @@ public class MainActivity extends BridgeActivity {
                 i.putExtra("body", body);
                 i.putExtra("target", target);
                 i.putExtra("lang", resolvedLang);
+                if (soundId != null && !soundId.trim().isEmpty()) {
+                    i.putExtra("soundId", soundId.trim());
+                }
                 PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
                 else if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
@@ -589,6 +702,13 @@ public class MainActivity extends BridgeActivity {
             }
             dispatchPermissionsChangedEvent();
         }
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleTileLaunchIntent(intent);
     }
 
     @Override

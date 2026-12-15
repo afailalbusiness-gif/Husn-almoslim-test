@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowDownToLine,
   Award,
+  BellOff,
   BellRing,
   BookOpen,
   CalendarClock,
@@ -22,6 +23,7 @@ import {
   Play,
   Radio,
   RefreshCw,
+  Settings,
   ShieldCheck,
   Shuffle,
   Sparkles,
@@ -44,14 +46,19 @@ import type {
   LanguageCode,
   PopupAnimationOption,
   PopupStyleOption,
+  RawatibCustomTimes,
   ReminderFrequency,
   ReminderRule,
   SunnahAlertsConfig,
+  SunnahTimesConfig,
 } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
-import { openNativeAppSettings } from '../services/nativeNotifications';
+import {
+  openNativeAppSettings,
+  openNativeOverlayNoticeSettings,
+} from '../services/nativeNotifications';
 import {
   readNativePermissionsStatus,
   type NativePermissionsStatus,
@@ -60,12 +67,33 @@ import {
   BUILT_IN_ALERT_SOUNDS,
   clearCustomAudioFile,
   loadAlertSoundConfig,
+  loadDuhaSoundConfig,
+  loadFridayHourSoundConfig,
+  loadLastThirdSoundConfig,
+  loadRawatibSoundConfig,
+  loadWitrSoundConfig,
   playAlertSoundById,
   saveAlertSoundConfig,
+  saveDuhaSoundConfig,
+  saveFridayHourSoundConfig,
+  saveLastThirdSoundConfig,
+  saveRawatibSoundConfig,
+  saveWitrSoundConfig,
   stopAlertSoundPlayback,
   uploadCustomAlertAudio,
+  uploadDuhaCustomAudio,
+  uploadFridayCustomAudio,
+  uploadLastThirdCustomAudio,
+  uploadRawatibCustomAudio,
+  uploadSpecialCustomAudio,
+  uploadWitrCustomAudio,
   type AlertSoundConfig,
   type AlertSoundId,
+  type DuhaSoundConfig,
+  type FridayHourSoundConfig,
+  type LastThirdSoundConfig,
+  type RawatibSoundConfig,
+  type WitrSoundConfig,
 } from '../services/alertAudio';
 
 interface RemindMeViewProps {
@@ -85,6 +113,8 @@ interface RemindMeViewProps {
   onTestPopup: (category?: AbsoluteDhikrCategory) => void;
   sunnahAlerts: SunnahAlertsConfig;
   onToggleSunnahAlert: (key: keyof SunnahAlertsConfig) => void;
+  sunnahTimes: SunnahTimesConfig;
+  onUpdateSunnahTimes: (next: SunnahTimesConfig) => void;
   floatingTasbihEnabled: boolean;
   onToggleFloatingTasbih: () => void;
   fastingConfig: FastingReminderConfig;
@@ -527,6 +557,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   onTestPopup,
   sunnahAlerts,
   onToggleSunnahAlert,
+  sunnahTimes,
+  onUpdateSunnahTimes,
   floatingTasbihEnabled,
   onToggleFloatingTasbih,
   fastingConfig,
@@ -542,13 +574,51 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
 
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isAlertSoundOpen, setIsAlertSoundOpen] = useState(false);
+  const [isFastingSoundOpen, setIsFastingSoundOpen] = useState(false);
+  const [isLastThirdSoundOpen, setIsLastThirdSoundOpen] = useState(false);
+  const [isFridaySoundOpen, setIsFridaySoundOpen] = useState(false);
+  const [isWitrSoundOpen, setIsWitrSoundOpen] = useState(false);
+  const [isDuhaSoundOpen, setIsDuhaSoundOpen] = useState(false);
+  const [isRawatibSoundOpen, setIsRawatibSoundOpen] = useState(false);
+  const [activeTimePanel, setActiveTimePanel] = useState<
+    null | 'fasting' | 'lastThird' | 'friday' | 'witr' | 'duha' | 'rawatib'
+  >(null);
+  const [rawatibSlotKey, setRawatibSlotKey] = useState<keyof RawatibCustomTimes>('fajr');
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
   const [soundConfig, setSoundConfig] = useState<AlertSoundConfig>(loadAlertSoundConfig);
+  const [lastThirdSoundConfig, setLastThirdSoundConfig] = useState<LastThirdSoundConfig>(
+    loadLastThirdSoundConfig
+  );
+  const [fridaySoundConfig, setFridaySoundConfig] = useState<FridayHourSoundConfig>(
+    loadFridayHourSoundConfig
+  );
+  const [witrSoundConfig, setWitrSoundConfig] = useState<WitrSoundConfig>(
+    loadWitrSoundConfig
+  );
+  const [duhaSoundConfig, setDuhaSoundConfig] = useState<DuhaSoundConfig>(
+    loadDuhaSoundConfig
+  );
+  const [rawatibSoundConfig, setRawatibSoundConfig] = useState<RawatibSoundConfig>(
+    loadRawatibSoundConfig
+  );
   const [playingSoundId, setPlayingSoundId] = useState<AlertSoundId | null>(null);
   const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
+  const [specialAudioError, setSpecialAudioError] = useState<string | null>(null);
+  const [lastThirdAudioError, setLastThirdAudioError] = useState<string | null>(null);
+  const [fridayAudioError, setFridayAudioError] = useState<string | null>(null);
+  const [witrAudioError, setWitrAudioError] = useState<string | null>(null);
+  const [duhaAudioError, setDuhaAudioError] = useState<string | null>(null);
+  const [rawatibAudioError, setRawatibAudioError] = useState<string | null>(null);
   const [permStatus, setPermStatus] = useState<NativePermissionsStatus>(() => readNativePermissionsStatus());
+  const [overlayNoticeWebFeedback, setOverlayNoticeWebFeedback] = useState(false);
   const audioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const specialAudioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastThirdAudioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const fridayAudioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const witrAudioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const duhaAudioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const rawatibAudioFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isAndroidNative) return;
@@ -699,8 +769,40 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
     onTestPopup('baqiyat');
   };
 
-  useBodyScrollLock(isAdding);
+  useBodyScrollLock(
+    isAdding ||
+      isFastingSoundOpen ||
+      isLastThirdSoundOpen ||
+      isFridaySoundOpen ||
+      isWitrSoundOpen ||
+      isDuhaSoundOpen ||
+      isRawatibSoundOpen
+  );
   useBackCloseHandler(isAdding, () => setIsAdding(false));
+  useBackCloseHandler(isFastingSoundOpen, () => {
+    setIsFastingSoundOpen(false);
+    setActiveTimePanel(null);
+  });
+  useBackCloseHandler(isLastThirdSoundOpen, () => {
+    setIsLastThirdSoundOpen(false);
+    setActiveTimePanel(null);
+  });
+  useBackCloseHandler(isFridaySoundOpen, () => {
+    setIsFridaySoundOpen(false);
+    setActiveTimePanel(null);
+  });
+  useBackCloseHandler(isWitrSoundOpen, () => {
+    setIsWitrSoundOpen(false);
+    setActiveTimePanel(null);
+  });
+  useBackCloseHandler(isDuhaSoundOpen, () => {
+    setIsDuhaSoundOpen(false);
+    setActiveTimePanel(null);
+  });
+  useBackCloseHandler(isRawatibSoundOpen, () => {
+    setIsRawatibSoundOpen(false);
+    setActiveTimePanel(null);
+  });
 
   const intervalOptions: { id: ReminderFrequency; label: string }[] = [
     { id: '10m', label: t.freq10m },
@@ -725,6 +827,297 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
     const { hour12, minute, period } = parse24hTimeExact(hhmm);
     const periodLabel = period === 'am' ? t.amLabel : t.pmLabel;
     return `${String(hour12).padStart(2, '0')}:${minute} ${periodLabel}`;
+  };
+
+  const renderSingleTimePanel = (opts: {
+    panelKey: 'fasting' | 'lastThird' | 'friday' | 'witr' | 'duha';
+    mode: 'auto' | 'custom';
+    customTime: string;
+    onChangeMode: (nextMode: 'auto' | 'custom') => void;
+    onChangeTime: (nextTime: string) => void;
+    tone?: 'accent' | 'gold';
+    autoHint: string;
+    customLabel?: string;
+  }) => {
+    const isGold = opts.tone === 'gold';
+    const toneColor = isGold ? 'var(--accent-gold)' : 'var(--accent)';
+    const toneBg = isGold ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'rgba(var(--accent-rgb), 0.16)';
+    const toneBorder = isGold ? 'rgba(var(--accent-gold-rgb), 0.4)' : 'var(--border-luminous)';
+
+    return (
+      <AnimatePresence initial={false}>
+        {activeTimePanel === opts.panelKey && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <div
+              className="mt-1 p-3.5 rounded-2xl border space-y-3"
+              style={{
+                backgroundColor: 'var(--subtle-inset)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="text-xs font-bold flex items-center gap-1.5"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Clock className="w-3.5 h-3.5" style={{ color: toneColor }} />
+                  <span>توقيت التذكير</span>
+                </span>
+                <span
+                  className="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold tabular-nums"
+                  style={{
+                    backgroundColor: opts.mode === 'custom' ? toneBg : 'var(--bg-surface)',
+                    borderColor: opts.mode === 'custom' ? toneBorder : 'var(--border-subtle)',
+                    color: opts.mode === 'custom' ? toneColor : 'var(--text-secondary)',
+                  }}
+                  dir={opts.mode === 'custom' ? 'ltr' : undefined}
+                >
+                  {opts.mode === 'custom' ? formatDisplayTime(opts.customTime) : 'تلقائي'}
+                </span>
+              </div>
+
+              <div
+                className="relative grid grid-cols-2 gap-2 p-1 rounded-2xl border"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              >
+                {(['auto', 'custom'] as const).map((modeKey) => {
+                  const active = opts.mode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      onClick={() => opts.onChangeMode(modeKey)}
+                      className="touch-pan-y select-none relative py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold leading-snug text-center transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      style={{
+                        color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId={`modalTimeModeGlow-${opts.panelKey}`}
+                          transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                          className="absolute inset-0 rounded-xl pointer-events-none"
+                          style={{
+                            backgroundColor: isGold ? 'var(--accent-gold)' : 'var(--accent)',
+                            boxShadow: isGold
+                              ? '0 0 18px 1px rgba(var(--accent-gold-rgb), 0.45)'
+                              : '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.3)',
+                          }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center justify-center gap-1.5">
+                        {modeKey === 'auto' ? (
+                          <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{modeKey === 'auto' ? 'تلقائي (حسب الفلك)' : 'تخصيص الوقت'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {opts.mode === 'auto' ? (
+                <p className="text-[11px] leading-relaxed px-1" style={{ color: 'var(--text-secondary)' }}>
+                  {opts.autoHint}
+                </p>
+              ) : (
+                <div className="space-y-2.5 pt-1 border-t border-[var(--border-subtle)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      {opts.customLabel || 'وقت التنبيه المخصص'}
+                    </span>
+                    <span className="text-xs font-bold tabular-nums" style={{ color: toneColor }} dir="ltr">
+                      {formatDisplayTime(opts.customTime)}
+                    </span>
+                  </div>
+                  <DigitalTimePicker
+                    value={opts.customTime}
+                    onChange={opts.onChangeTime}
+                    hourLabel={t.hourLabel}
+                    minuteLabel={t.minuteLabel}
+                    amLabel={t.amLabel}
+                    pmLabel={t.pmLabel}
+                    idPrefix={`modal-time-${opts.panelKey}`}
+                    amPmLayoutId={`modal-ampm-${opts.panelKey}`}
+                  />
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  };
+
+  const renderRawatibTimePanel = () => {
+    const rawatibSlots: { key: keyof RawatibCustomTimes; short: string; label: string }[] = [
+      { key: 'fajr', short: 'الفجر', label: 'سنة الفجر القبلية' },
+      { key: 'dhuhrPre', short: 'الظهر ق', label: 'سنة الظهر القبلية' },
+      { key: 'dhuhrPost', short: 'الظهر ب', label: 'سنة الظهر البعدية' },
+      { key: 'maghrib', short: 'المغرب', label: 'سنة المغرب البعدية' },
+      { key: 'isha', short: 'العشاء', label: 'سنة العشاء البعدية' },
+    ];
+    const activeSlot = rawatibSlots.find((s) => s.key === rawatibSlotKey) || rawatibSlots[0];
+    const activeTime = sunnahTimes.rawatibTimes[activeSlot.key];
+
+    return (
+      <AnimatePresence initial={false}>
+        {activeTimePanel === 'rawatib' && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <div
+              className="mt-1 p-3.5 rounded-2xl border space-y-3"
+              style={{
+                backgroundColor: 'var(--subtle-inset)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="text-xs font-bold flex items-center gap-1.5"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Clock className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                  <span>توقيت تذكير السنن الرواتب</span>
+                </span>
+                <span
+                  className="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold"
+                  style={{
+                    backgroundColor:
+                      sunnahTimes.rawatibMode === 'custom'
+                        ? 'rgba(var(--accent-rgb), 0.16)'
+                        : 'var(--bg-surface)',
+                    borderColor:
+                      sunnahTimes.rawatibMode === 'custom'
+                        ? 'var(--border-luminous)'
+                        : 'var(--border-subtle)',
+                    color: sunnahTimes.rawatibMode === 'custom' ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {sunnahTimes.rawatibMode === 'custom' ? 'مخصص (5 أوقات)' : 'تلقائي'}
+                </span>
+              </div>
+
+              <div
+                className="relative grid grid-cols-2 gap-2 p-1 rounded-2xl border"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              >
+                {(['auto', 'custom'] as const).map((modeKey) => {
+                  const active = sunnahTimes.rawatibMode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      onClick={() => onUpdateSunnahTimes({ ...sunnahTimes, rawatibMode: modeKey })}
+                      className="touch-pan-y select-none relative py-2 px-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      style={{
+                        color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="modalTimeModeGlow-rawatib"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                          className="absolute inset-0 rounded-xl pointer-events-none"
+                          style={{
+                            backgroundColor: 'var(--accent)',
+                            boxShadow:
+                              '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.3)',
+                          }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        {modeKey === 'auto' ? (
+                          <CalendarClock className="w-3.5 h-3.5" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5" />
+                        )}
+                        <span>{modeKey === 'auto' ? 'تلقائي (حسب الفلك)' : 'تخصيص الأوقات'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {sunnahTimes.rawatibMode === 'auto' ? (
+                <p className="text-[11px] leading-relaxed px-1" style={{ color: 'var(--text-secondary)' }}>
+                  يُنَبِّهُ تلقائياً لـ 12 ركعة حول مواقيت الفجر والظهر والمغرب والعشاء حسب موقعك.
+                </p>
+              ) : (
+                <div className="space-y-3 pt-1 border-t border-[var(--border-subtle)]">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                    {rawatibSlots.map((slot) => {
+                      const active = rawatibSlotKey === slot.key;
+                      return (
+                        <button
+                          key={slot.key}
+                          type="button"
+                          onClick={() => setRawatibSlotKey(slot.key)}
+                          className="touch-pan-y select-none py-1.5 px-2 rounded-xl border text-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <div className="text-[11px] font-bold leading-tight whitespace-nowrap">{slot.short}</div>
+                          <div className="text-[10px] font-semibold tabular-nums opacity-85 mt-0.5" dir="ltr">
+                            {sunnahTimes.rawatibTimes[slot.key]}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      {activeSlot.label}
+                    </span>
+                    <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--accent)' }} dir="ltr">
+                      {formatDisplayTime(activeTime)}
+                    </span>
+                  </div>
+
+                  <DigitalTimePicker
+                    value={activeTime}
+                    onChange={(nextHhmm) =>
+                      onUpdateSunnahTimes({
+                        ...sunnahTimes,
+                        rawatibTimes: {
+                          ...sunnahTimes.rawatibTimes,
+                          [activeSlot.key]: nextHhmm,
+                        },
+                      })
+                    }
+                    hourLabel={t.hourLabel}
+                    minuteLabel={t.minuteLabel}
+                    amLabel={t.amLabel}
+                    pmLabel={t.pmLabel}
+                    idPrefix={`modal-time-rawatib-${activeSlot.key}`}
+                    amPmLayoutId="modal-ampm-rawatib"
+                  />
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
   };
 
   const getFrequencyLabel = (rule: ReminderRule) => {
@@ -1117,6 +1510,63 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         </button>
       </section>
 
+      {(isAndroidNative || floatingTasbihEnabled) && (
+        <section
+          className="glass-card rounded-2xl p-4 sm:px-5 space-y-3 border"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex items-start gap-3.5">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 mt-0.5"
+              style={{
+                backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--accent)',
+              }}
+            >
+              <BellOff className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1.5 text-start">
+              <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                {t.overlayNoticeGuideTitle}
+              </h2>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {t.overlayNoticeGuideDesc}
+              </p>
+              <div className="space-y-1 pt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                <p>{t.overlayNoticeStep1}</p>
+                <p>{t.overlayNoticeStep2}</p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const opened = openNativeOverlayNoticeSettings();
+              if (!opened) {
+                setOverlayNoticeWebFeedback(true);
+              }
+            }}
+            className="touch-pan-y select-none w-full min-h-[44px] py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
+            style={{
+              backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+              borderColor: 'var(--border-luminous)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Settings className="w-4 h-4 shrink-0" />
+            <span>{t.overlayNoticeOpenBtn}</span>
+          </button>
+
+          {overlayNoticeWebFeedback && !isAndroidNative && (
+            <p className="text-[11px] leading-relaxed text-center" style={{ color: 'var(--text-secondary)' }}>
+              {t.overlayNoticeWebHint}
+            </p>
+          )}
+        </section>
+      )}
+
       {isAndroidNative && (!permStatus.overlay || permStatus.isMiui) && (
         <div className="space-y-2.5">
           <button
@@ -1192,12 +1642,20 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 <VolumeX className="w-5 h-5" />
               )}
             </span>
-            <h2
-              className="text-sm sm:text-base font-bold leading-snug text-start min-w-0 flex-1"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {t.alertSoundSectionTitle}
-            </h2>
+            <div className="min-w-0 flex-1 space-y-0.5 text-start">
+              <h2
+                className="text-sm sm:text-base font-bold leading-snug text-start"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {t.alertSoundSectionTitle}
+              </h2>
+              <p
+                className="text-[11px] sm:text-xs leading-relaxed text-start"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {t.alertSoundSectionSubtitle}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -1664,64 +2122,177 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={sunnahAlerts.rawatib12}
-              aria-label={t.sunnahRawatib12Title}
-              onClick={() => onToggleSunnahAlert('rawatib12')}
-              className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
-                sunnahAlerts.rawatib12 ? 'justify-end' : 'justify-start'
-              }`}
-              style={{
-                backgroundColor: sunnahAlerts.rawatib12 ? 'var(--accent)' : 'var(--switch-off-bg)',
-                boxShadow: sunnahAlerts.rawatib12 ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
-              }}
-            >
-              <motion.span
-                layout
-                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                className="block w-5 h-5 rounded-full bg-white shadow"
-              />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setRawatibAudioError(null);
+                  setActiveTimePanel(null);
+                  setIsRawatibSoundOpen(true);
+                }}
+                className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                style={{
+                  backgroundColor: isRawatibSoundOpen
+                    ? 'rgba(var(--accent-rgb), 0.18)'
+                    : 'var(--bg-surface)',
+                  borderColor: isRawatibSoundOpen
+                    ? 'var(--accent)'
+                    : 'var(--border-subtle)',
+                  color: 'var(--accent)',
+                }}
+                aria-label="إعدادات صوت السنن الرواتب"
+                title="إعدادات صوت السنن الرواتب"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sunnahAlerts.rawatib12}
+                aria-label={t.sunnahRawatib12Title}
+                onClick={() => onToggleSunnahAlert('rawatib12')}
+                className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                  sunnahAlerts.rawatib12 ? 'justify-end' : 'justify-start'
+                }`}
+                style={{
+                  backgroundColor: sunnahAlerts.rawatib12 ? 'var(--accent)' : 'var(--switch-off-bg)',
+                  boxShadow: sunnahAlerts.rawatib12 ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+                }}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                  className="block w-5 h-5 rounded-full bg-white shadow"
+                />
+              </button>
+            </div>
           </div>
 
-          {/* Duha & Witr */}
+          {/* Duha Prayer */}
           <div
             className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
-            style={{ borderColor: sunnahAlerts.duhaAndWitr ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
+            style={{ borderColor: sunnahAlerts.duha ? 'rgba(var(--accent-gold-rgb), 0.4)' : 'var(--border-subtle)' }}
           >
             <div className="flex items-start gap-3 min-w-0 flex-1">
               <Sun className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                  {t.sunnahDuhaWitrTitle}
+                  {t.sunnahDuhaTitle}
                 </div>
                 <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {t.sunnahDuhaWitrDesc}
+                  {t.sunnahDuhaDesc}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={sunnahAlerts.duhaAndWitr}
-              aria-label={t.sunnahDuhaWitrTitle}
-              onClick={() => onToggleSunnahAlert('duhaAndWitr')}
-              className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
-                sunnahAlerts.duhaAndWitr ? 'justify-end' : 'justify-start'
-              }`}
-              style={{
-                backgroundColor: sunnahAlerts.duhaAndWitr ? 'var(--accent)' : 'var(--switch-off-bg)',
-                boxShadow: sunnahAlerts.duhaAndWitr ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
-              }}
-            >
-              <motion.span
-                layout
-                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                className="block w-5 h-5 rounded-full bg-white shadow"
-              />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setDuhaAudioError(null);
+                  setActiveTimePanel(null);
+                  setIsDuhaSoundOpen(true);
+                }}
+                className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                style={{
+                  backgroundColor: isDuhaSoundOpen
+                    ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                    : 'var(--bg-surface)',
+                  borderColor: isDuhaSoundOpen
+                    ? 'var(--accent-gold)'
+                    : 'var(--border-subtle)',
+                  color: 'var(--accent-gold)',
+                }}
+                aria-label="إعدادات صوت صلاة الضحى"
+                title="إعدادات صوت صلاة الضحى"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sunnahAlerts.duha}
+                aria-label={t.sunnahDuhaTitle}
+                onClick={() => onToggleSunnahAlert('duha')}
+                className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                  sunnahAlerts.duha ? 'justify-end' : 'justify-start'
+                }`}
+                style={{
+                  backgroundColor: sunnahAlerts.duha ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
+                  boxShadow: sunnahAlerts.duha ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
+                }}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                  className="block w-5 h-5 rounded-full bg-white shadow"
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Witr Prayer */}
+          <div
+            className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+            style={{ borderColor: sunnahAlerts.witr ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
+          >
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {t.sunnahWitrTitle}
+                </div>
+                <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {t.sunnahWitrDesc}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setWitrAudioError(null);
+                  setActiveTimePanel(null);
+                  setIsWitrSoundOpen(true);
+                }}
+                className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                style={{
+                  backgroundColor: isWitrSoundOpen
+                    ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                    : 'var(--bg-surface)',
+                  borderColor: isWitrSoundOpen
+                    ? 'var(--accent-gold)'
+                    : 'var(--border-subtle)',
+                  color: 'var(--accent-gold)',
+                }}
+                aria-label="إعدادات صوت صلاة الوتر"
+                title="إعدادات صوت صلاة الوتر"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sunnahAlerts.witr}
+                aria-label={t.sunnahWitrTitle}
+                onClick={() => onToggleSunnahAlert('witr')}
+                className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                  sunnahAlerts.witr ? 'justify-end' : 'justify-start'
+                }`}
+                style={{
+                  backgroundColor: sunnahAlerts.witr ? 'var(--accent)' : 'var(--switch-off-bg)',
+                  boxShadow: sunnahAlerts.witr ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+                }}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                  className="block w-5 h-5 rounded-full bg-white shadow"
+                />
+              </button>
+            </div>
           </div>
 
           {/* Golden Windows Group */}
@@ -1748,26 +2319,51 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sunnahAlerts.fridayHour}
-                aria-label={t.sunnahFridayHourTitle}
-                onClick={() => onToggleSunnahAlert('fridayHour')}
-                className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
-                  sunnahAlerts.fridayHour ? 'justify-end' : 'justify-start'
-                }`}
-                style={{
-                  backgroundColor: sunnahAlerts.fridayHour ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
-                  boxShadow: sunnahAlerts.fridayHour ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
-                }}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                  className="block w-5 h-5 rounded-full bg-white shadow"
-                />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFridayAudioError(null);
+                    setActiveTimePanel(null);
+                    setIsFridaySoundOpen(true);
+                  }}
+                  className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                  style={{
+                    backgroundColor: isFridaySoundOpen
+                      ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                      : 'var(--bg-surface)',
+                    borderColor: isFridaySoundOpen
+                      ? 'var(--accent-gold)'
+                      : 'var(--border-subtle)',
+                    color: 'var(--accent-gold)',
+                  }}
+                  aria-label="إعدادات صوت ساعة الاستجابة يوم الجمعة"
+                  title="إعدادات صوت ساعة الاستجابة يوم الجمعة"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sunnahAlerts.fridayHour}
+                  aria-label={t.sunnahFridayHourTitle}
+                  onClick={() => onToggleSunnahAlert('fridayHour')}
+                  className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                    sunnahAlerts.fridayHour ? 'justify-end' : 'justify-start'
+                  }`}
+                  style={{
+                    backgroundColor: sunnahAlerts.fridayHour ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
+                    boxShadow: sunnahAlerts.fridayHour ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
+                  }}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                    className="block w-5 h-5 rounded-full bg-white shadow"
+                  />
+                </button>
+              </div>
             </div>
 
             {/* Last Third of Night */}
@@ -1788,60 +2384,100 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sunnahAlerts.lastThirdNight}
-                aria-label={t.sunnahLastThirdTitle}
-                onClick={() => onToggleSunnahAlert('lastThirdNight')}
-                className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
-                  sunnahAlerts.lastThirdNight ? 'justify-end' : 'justify-start'
-                }`}
-                style={{
-                  backgroundColor: sunnahAlerts.lastThirdNight ? 'var(--accent)' : 'var(--switch-off-bg)',
-                  boxShadow: sunnahAlerts.lastThirdNight ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
-                }}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                  className="block w-5 h-5 rounded-full bg-white shadow"
-                />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastThirdAudioError(null);
+                    setActiveTimePanel(null);
+                    setIsLastThirdSoundOpen(true);
+                  }}
+                  className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                  style={{
+                    backgroundColor: isLastThirdSoundOpen
+                      ? 'rgba(var(--accent-rgb), 0.18)'
+                      : 'var(--bg-surface)',
+                    borderColor: isLastThirdSoundOpen
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                    color: 'var(--accent)',
+                  }}
+                  aria-label="إعدادات صوت الثلث الأخير من الليل"
+                  title="إعدادات صوت الثلث الأخير من الليل"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sunnahAlerts.lastThirdNight}
+                  aria-label={t.sunnahLastThirdTitle}
+                  onClick={() => onToggleSunnahAlert('lastThirdNight')}
+                  className={`touch-pan-y select-none relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer p-1 shrink-0 flex items-center ${
+                    sunnahAlerts.lastThirdNight ? 'justify-end' : 'justify-start'
+                  }`}
+                  style={{
+                    backgroundColor: sunnahAlerts.lastThirdNight ? 'var(--accent)' : 'var(--switch-off-bg)',
+                    boxShadow: sunnahAlerts.lastThirdNight ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+                  }}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                    className="block w-5 h-5 rounded-full bg-white shadow"
+                  />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Voluntary Fasting Reminder (Mon & Thu & White Days) Card */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <span
-              className="w-11 h-11 rounded-2xl flex items-center justify-center border shrink-0"
-              style={{
-                backgroundColor: fastingConfig.enabled
-                  ? 'rgba(var(--accent-rgb), 0.16)'
-                  : 'rgba(var(--accent-gold-rgb), 0.12)',
-                borderColor: fastingConfig.enabled
-                  ? 'var(--border-luminous)'
-                  : 'rgba(var(--accent-gold-rgb), 0.28)',
-                color: fastingConfig.enabled ? 'var(--accent)' : 'var(--accent-gold)',
-              }}
-            >
-              <MoonStar className="w-5 h-5" />
-            </span>
-            <div className="space-y-1 min-w-0">
-              <h2 className="text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                {t.fastingReminderTitle}
-              </h2>
-              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {t.fastingReminderSubtitle}
-              </p>
-            </div>
+      {/* Voluntary Fasting Reminder (Mon & Thu & White Days) Compact Card */}
+      <section
+        className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3 border"
+        style={{
+          borderColor: fastingConfig.enabled ? 'rgba(var(--accent-gold-rgb), 0.4)' : 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
+          <div className="min-w-0 space-y-0.5">
+            <h2 className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {t.fastingReminderTitle}
+            </h2>
+            <p className="text-[11px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.fastingReminderSubtitle}
+            </p>
           </div>
+        </div>
 
-          {/* Toggle Switch */}
+        {/* Settings Icon + Toggle Switch */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSpecialAudioError(null);
+              setActiveTimePanel(null);
+              setIsFastingSoundOpen(true);
+            }}
+            className="touch-pan-y select-none w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+            style={{
+              backgroundColor: isFastingSoundOpen
+                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                : 'var(--bg-surface)',
+              borderColor: isFastingSoundOpen
+                ? 'var(--accent-gold)'
+                : 'var(--border-subtle)',
+              color: 'var(--accent-gold)',
+            }}
+            aria-label="إعدادات تنبيه صيام التطوع"
+            title="إعدادات تنبيه صيام التطوع"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+
           <button
             type="button"
             role="switch"
@@ -1852,8 +2488,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               fastingConfig.enabled ? 'justify-end' : 'justify-start'
             }`}
             style={{
-              backgroundColor: fastingConfig.enabled ? 'var(--accent)' : 'var(--switch-off-bg)',
-              boxShadow: fastingConfig.enabled ? '0 0 14px rgba(var(--accent-rgb), 0.4)' : 'none',
+              backgroundColor: fastingConfig.enabled ? 'var(--accent-gold)' : 'var(--switch-off-bg)',
+              boxShadow: fastingConfig.enabled ? '0 0 14px rgba(var(--accent-gold-rgb), 0.4)' : 'none',
             }}
           >
             <motion.span
@@ -1863,141 +2499,2430 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             />
           </button>
         </div>
+      </section>
 
-        {fastingConfig.enabled && (
-          <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
-            {/* Mode Switch: Auto vs Custom with Sliding Glow */}
-            <div className="space-y-2">
-              <div
-                className="relative grid grid-cols-2 gap-2 p-1 rounded-2xl border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+      {/* Fasting & Sunnah Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isFastingSoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsFastingSoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه الصيام والسنن"
               >
-                {(['auto', 'custom'] as const).map((modeKey) => {
-                  const active = fastingConfig.mode === modeKey;
-                  return (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      onClick={() => onUpdateFastingConfig({ mode: modeKey })}
-                      className="touch-pan-y select-none relative py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                      style={{
-                        color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="fastingModeGlow"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
-                          className="absolute inset-0 rounded-xl pointer-events-none"
-                          style={{
-                            backgroundColor: 'var(--accent)',
-                            boxShadow:
-                              '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
-                          }}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center gap-1.5">
-                        {modeKey === 'auto' ? (
-                          <CalendarClock className="w-3.5 h-3.5" />
-                        ) : (
-                          <Clock className="w-3.5 h-3.5" />
-                        )}
-                        <span>{modeKey === 'auto' ? t.fastingModeAuto : t.fastingModeCustom}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Custom Mode Details */}
-            {fastingConfig.mode === 'custom' && (
-              <div className="space-y-3.5 p-4 rounded-2xl border" style={{ backgroundColor: 'var(--subtle-inset)', borderColor: 'var(--border-subtle)' }}>
-                {/* Custom Themed Digital Time Picker */}
-                <div className="space-y-3 pb-3 border-b border-[var(--border-subtle)]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                      <Clock className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
-                      {t.fastingNotifyTimeLabel}
-                    </span>
-                    <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--accent-gold)' }} dir="ltr">
-                      {formatDisplayTime(fastingConfig.notifyTime)}
-                    </span>
-                  </div>
-                  <DigitalTimePicker
-                    value={fastingConfig.notifyTime}
-                    onChange={(nextHhmm) => onUpdateFastingConfig({ notifyTime: nextHhmm })}
-                    hourLabel={t.hourLabel}
-                    minuteLabel={t.minuteLabel}
-                    amLabel={t.amLabel}
-                    pmLabel={t.pmLabel}
-                    idPrefix="fasting-time"
-                    amPmLayoutId="fastingTimePeriodGlow"
-                  />
-                </div>
-
-                {/* Day Toggles */}
-                <div className="space-y-2">
-                  {[
-                    { key: 'monday', label: t.fastingDayMonday },
-                    { key: 'thursday', label: t.fastingDayThursday },
-                    { key: 'whiteDays', label: t.fastingDayWhiteDays },
-                  ].map(({ key, label }) => {
-                    const active = fastingConfig.days[key as keyof typeof fastingConfig.days];
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() =>
-                          onUpdateFastingConfig({
-                            days: { ...fastingConfig.days, [key]: !active },
-                          })
-                        }
-                        className="touch-pan-y select-none w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
                         style={{
-                          backgroundColor: active ? 'rgba(var(--accent-rgb), 0.12)' : 'var(--bg-surface)',
-                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                          backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                          borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                          color: 'var(--accent-gold)',
                         }}
                       >
-                        <span>{label}</span>
-                        <span
-                          className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                        <MoonStar className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          إعدادات تنبيه الصيام
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          الصوت، أيام الصيام، وتوقيت التذكير
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFastingSoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: Sound Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'special' as const, title: 'تَذْكِيرٌ بِمَوْعِدِ الْغَدِ' },
+                        { id: 'special2' as const, title: 'اسْتَعِدَّ لِلْغَدِ' },
+                        { id: 'special3' as const, title: 'غَدٌ مُخْتَلِفٌ' },
+                      ].map((sOpt) => {
+                        const active = (fastingConfig.soundId || 'special') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              onUpdateFastingConfig({ soundId: sOpt.id });
+                              setSpecialAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onUpdateFastingConfig({ soundId: sOpt.id });
+                                setSpecialAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'transparent',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {fastingConfig.soundId === 'special-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {fastingConfig.soundId === 'special-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'special-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('special-custom');
+                                  void playAlertSoundById('special-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'special-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'special-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'special-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'special-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'special-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {fastingConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {fastingConfig.mode === 'custom' &&
+                          fastingConfig.soundId !== 'special-custom' &&
+                          fastingConfig.soundId !== 'special-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: 'var(--accent)' }}
+                              dir="ltr"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatDisplayTime(fastingConfig.notifyTime)}
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'fasting' ? null : 'fasting'))
+                          }
+                          aria-expanded={activeTimePanel === 'fasting'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
                           style={{
-                            backgroundColor: active ? 'var(--accent)' : 'transparent',
-                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                            color: 'var(--accent-contrast)',
+                            backgroundColor:
+                              activeTimePanel === 'fasting' || fastingConfig.mode === 'custom'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'fasting' || fastingConfig.mode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'fasting' || fastingConfig.mode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص وقت التذكير"
+                          title="تخصيص وقت التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setSpecialAudioError(null);
+                            onUpdateFastingConfig({ soundId: 'special-silent' });
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              fastingConfig.soundId === 'special-silent'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              fastingConfig.soundId === 'special-silent'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              fastingConfig.soundId === 'special-silent'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => specialAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              fastingConfig.soundId === 'special-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              fastingConfig.soundId === 'special-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              fastingConfig.soundId === 'special-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Compact Fasting Days Selector */}
+                    <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                          أيام التذكير بصيام التطوع
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onTestFastingAlert}
+                          className="touch-pan-y select-none px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-transform active:scale-95"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
+                            borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                            color: 'var(--accent-gold)',
                           }}
                         >
-                          {active && <Check className="w-3.5 h-3.5" />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+                          <Eye className="w-3 h-3" />
+                          <span>{t.previewBtnLabel}</span>
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[
+                          { key: 'monday', short: 'الإثنين', full: t.fastingDayMonday },
+                          { key: 'thursday', short: 'الخميس', full: t.fastingDayThursday },
+                          { key: 'whiteDays', short: 'الأيام البيض', full: t.fastingDayWhiteDays },
+                        ].map(({ key, short, full }) => {
+                          const active = fastingConfig.days[key as keyof typeof fastingConfig.days];
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() =>
+                                onUpdateFastingConfig({
+                                  days: { ...fastingConfig.days, [key]: !active },
+                                })
+                              }
+                              aria-label={full}
+                              title={full}
+                              className="touch-pan-y select-none flex-1 min-w-fit py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
+                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'transparent',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-2.5 h-2.5" />}
+                              </span>
+                              <span>{short}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-            {/* Test Fasting Alert Button */}
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={onTestFastingAlert}
-                className="touch-pan-y select-none px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
-                style={{
-                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
-                  borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
-                  color: 'var(--accent-gold)',
-                }}
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{t.fastingTestNotificationBtn}</span>
-              </button>
-            </div>
-          </div>
+                    {renderSingleTimePanel({
+                      panelKey: 'fasting',
+                      mode: fastingConfig.mode,
+                      customTime: fastingConfig.notifyTime,
+                      onChangeMode: (nextMode) => onUpdateFastingConfig({ mode: nextMode }),
+                      onChangeTime: (nextTime) => onUpdateFastingConfig({ notifyTime: nextTime }),
+                      tone: 'accent',
+                      autoHint: 'يُنَبِّهُ تلقائياً ليلة الإثنين والخميس والأيام البيض بعد المغرب حسب موقعك.',
+                      customLabel: t.fastingNotifyTimeLabel,
+                    })}
+
+                    {specialAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {specialAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={specialAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setSpecialAudioError(null);
+                      const res = await uploadSpecialCustomAudio(file);
+                      if (!res.ok) {
+                        setSpecialAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      onUpdateFastingConfig({ soundId: 'special-custom', customFileName: res.fileName });
+                      setPlayingSoundId('special-custom');
+                      void playAlertSoundById('special-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'special-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </section>
+
+      {/* Last Third of Night Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isLastThirdSoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsLastThirdSoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه الثلث الأخير من الليل"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                          borderColor: 'var(--border-luminous)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <MoonStar className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          {t.sunnahLastThirdTitle}
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          صوت تنبيه الثلث الأخير من الليل
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsLastThirdSoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: 4 Last Third Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'last-third-1' as const, title: 'سُكُونُ الْأَسْحَارِ' },
+                        { id: 'last-third-2' as const, title: 'خَلْوَةٌ هَادِئَةٌ' },
+                        { id: 'last-third-3' as const, title: 'مَوْعِدٌ خَاصٌّ' },
+                        { id: 'last-third-4' as const, title: 'نَسَمَاتُ السَّحَرِ' },
+                      ].map((sOpt) => {
+                        const active = (lastThirdSoundConfig.soundId || 'last-third-1') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const next: LastThirdSoundConfig = {
+                                ...lastThirdSoundConfig,
+                                soundId: sOpt.id,
+                              };
+                              setLastThirdSoundConfig(next);
+                              saveLastThirdSoundConfig(next);
+                              setLastThirdAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const next: LastThirdSoundConfig = {
+                                  ...lastThirdSoundConfig,
+                                  soundId: sOpt.id,
+                                };
+                                setLastThirdSoundConfig(next);
+                                saveLastThirdSoundConfig(next);
+                                setLastThirdAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'transparent',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {lastThirdSoundConfig.soundId === 'last-third-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {lastThirdSoundConfig.soundId === 'last-third-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'last-third-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('last-third-custom');
+                                  void playAlertSoundById('last-third-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'last-third-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'last-third-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'last-third-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'last-third-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'last-third-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {lastThirdSoundConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {sunnahTimes.lastThirdNight.mode === 'custom' &&
+                          lastThirdSoundConfig.soundId !== 'last-third-custom' &&
+                          lastThirdSoundConfig.soundId !== 'last-third-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: 'var(--accent)' }}
+                              dir="ltr"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatDisplayTime(sunnahTimes.lastThirdNight.customTime)}
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'lastThird' ? null : 'lastThird'))
+                          }
+                          aria-expanded={activeTimePanel === 'lastThird'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              activeTimePanel === 'lastThird' || sunnahTimes.lastThirdNight.mode === 'custom'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'lastThird' || sunnahTimes.lastThirdNight.mode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'lastThird' || sunnahTimes.lastThirdNight.mode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص وقت التذكير"
+                          title="تخصيص وقت التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setLastThirdAudioError(null);
+                            const next: LastThirdSoundConfig = {
+                              ...lastThirdSoundConfig,
+                              soundId: 'last-third-silent',
+                            };
+                            setLastThirdSoundConfig(next);
+                            saveLastThirdSoundConfig(next);
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              lastThirdSoundConfig.soundId === 'last-third-silent'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              lastThirdSoundConfig.soundId === 'last-third-silent'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              lastThirdSoundConfig.soundId === 'last-third-silent'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => lastThirdAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              lastThirdSoundConfig.soundId === 'last-third-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              lastThirdSoundConfig.soundId === 'last-third-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              lastThirdSoundConfig.soundId === 'last-third-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderSingleTimePanel({
+                      panelKey: 'lastThird',
+                      mode: sunnahTimes.lastThirdNight.mode,
+                      customTime: sunnahTimes.lastThirdNight.customTime,
+                      onChangeMode: (nextMode) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          lastThirdNight: { ...sunnahTimes.lastThirdNight, mode: nextMode },
+                        }),
+                      onChangeTime: (nextTime) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          lastThirdNight: { ...sunnahTimes.lastThirdNight, customTime: nextTime },
+                        }),
+                      tone: 'accent',
+                      autoHint: 'يُحسَب تلقائياً في بداية الثلث الأخير من الليل بين المغرب والفجر حسب موقعك.',
+                      customLabel: 'وقت تذكير الثلث الأخير',
+                    })}
+
+                    {lastThirdAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {lastThirdAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={lastThirdAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setLastThirdAudioError(null);
+                      const res = await uploadLastThirdCustomAudio(file);
+                      if (!res.ok) {
+                        setLastThirdAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      const next: LastThirdSoundConfig = {
+                        soundId: 'last-third-custom',
+                        customFileName: res.fileName,
+                      };
+                      setLastThirdSoundConfig(next);
+                      saveLastThirdSoundConfig(next);
+                      setPlayingSoundId('last-third-custom');
+                      void playAlertSoundById('last-third-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'last-third-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* Friday Hour Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isFridaySoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsFridaySoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه ساعة الاستجابة يوم الجمعة"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                          borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                          color: 'var(--accent-gold)',
+                        }}
+                      >
+                        <Clock className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          {t.sunnahFridayHourTitle}
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          صوت تنبيه ساعة الاستجابة يوم الجمعة
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFridaySoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: 4 Friday Hour Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'friday-hour-1' as const, title: 'أَبْوَابٌ مَفْتُوحَةٌ' },
+                        { id: 'friday-hour-2' as const, title: 'لَحْظَةُ قُرْبٍ' },
+                        { id: 'friday-hour-3' as const, title: 'سَاعَةُ الْأُمْنِيَاتِ' },
+                        { id: 'friday-hour-4' as const, title: 'اغْتَنِمْ هَذِهِ السَّاعَةَ' },
+                      ].map((sOpt) => {
+                        const active = (fridaySoundConfig.soundId || 'friday-hour-1') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const next: FridayHourSoundConfig = {
+                                ...fridaySoundConfig,
+                                soundId: sOpt.id,
+                              };
+                              setFridaySoundConfig(next);
+                              saveFridayHourSoundConfig(next);
+                              setFridayAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const next: FridayHourSoundConfig = {
+                                  ...fridaySoundConfig,
+                                  soundId: sOpt.id,
+                                };
+                                setFridaySoundConfig(next);
+                                saveFridayHourSoundConfig(next);
+                                setFridayAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent-gold)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {fridaySoundConfig.soundId === 'friday-hour-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {fridaySoundConfig.soundId === 'friday-hour-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'friday-hour-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('friday-hour-custom');
+                                  void playAlertSoundById('friday-hour-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'friday-hour-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'friday-hour-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'friday-hour-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'friday-hour-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'friday-hour-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {fridaySoundConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {sunnahTimes.fridayHour.mode === 'custom' &&
+                          fridaySoundConfig.soundId !== 'friday-hour-custom' &&
+                          fridaySoundConfig.soundId !== 'friday-hour-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: 'var(--accent-gold)' }}
+                              dir="ltr"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatDisplayTime(sunnahTimes.fridayHour.customTime)}
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'friday' ? null : 'friday'))
+                          }
+                          aria-expanded={activeTimePanel === 'friday'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              activeTimePanel === 'friday' || sunnahTimes.fridayHour.mode === 'custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'friday' || sunnahTimes.fridayHour.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'friday' || sunnahTimes.fridayHour.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص وقت التذكير"
+                          title="تخصيص وقت التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setFridayAudioError(null);
+                            const next: FridayHourSoundConfig = {
+                              ...fridaySoundConfig,
+                              soundId: 'friday-hour-silent',
+                            };
+                            setFridaySoundConfig(next);
+                            saveFridayHourSoundConfig(next);
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              fridaySoundConfig.soundId === 'friday-hour-silent'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              fridaySoundConfig.soundId === 'friday-hour-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              fridaySoundConfig.soundId === 'friday-hour-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => fridayAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              fridaySoundConfig.soundId === 'friday-hour-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              fridaySoundConfig.soundId === 'friday-hour-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              fridaySoundConfig.soundId === 'friday-hour-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderSingleTimePanel({
+                      panelKey: 'friday',
+                      mode: sunnahTimes.fridayHour.mode,
+                      customTime: sunnahTimes.fridayHour.customTime,
+                      onChangeMode: (nextMode) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          fridayHour: { ...sunnahTimes.fridayHour, mode: nextMode },
+                        }),
+                      onChangeTime: (nextTime) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          fridayHour: { ...sunnahTimes.fridayHour, customTime: nextTime },
+                        }),
+                      tone: 'gold',
+                      autoHint: 'يُنَبِّهُ تلقائياً كل جمعة قبل أذان المغرب بساعة حسب موقعك.',
+                      customLabel: 'وقت تذكير ساعة الاستجابة',
+                    })}
+
+                    {fridayAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {fridayAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={fridayAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setFridayAudioError(null);
+                      const res = await uploadFridayCustomAudio(file);
+                      if (!res.ok) {
+                        setFridayAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      const next: FridayHourSoundConfig = {
+                        soundId: 'friday-hour-custom',
+                        customFileName: res.fileName,
+                      };
+                      setFridaySoundConfig(next);
+                      saveFridayHourSoundConfig(next);
+                      setPlayingSoundId('friday-hour-custom');
+                      void playAlertSoundById('friday-hour-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'friday-hour-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* Witr Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isWitrSoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsWitrSoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه صلاة الوتر"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                          borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                          color: 'var(--accent-gold)',
+                        }}
+                      >
+                        <MoonStar className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          صلاة الوتر
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          صوت تنبيه صلاة الوتر
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsWitrSoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: 2 Witr Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'witr-1' as const, title: 'مِسْكُ الْخِتَامِ' },
+                        { id: 'witr-2' as const, title: 'خِتَامُ يَوْمِكَ' },
+                      ].map((sOpt) => {
+                        const active = (witrSoundConfig.soundId || 'witr-1') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const next: WitrSoundConfig = {
+                                ...witrSoundConfig,
+                                soundId: sOpt.id,
+                              };
+                              setWitrSoundConfig(next);
+                              saveWitrSoundConfig(next);
+                              setWitrAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const next: WitrSoundConfig = {
+                                  ...witrSoundConfig,
+                                  soundId: sOpt.id,
+                                };
+                                setWitrSoundConfig(next);
+                                saveWitrSoundConfig(next);
+                                setWitrAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent-gold)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {witrSoundConfig.soundId === 'witr-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {witrSoundConfig.soundId === 'witr-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'witr-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('witr-custom');
+                                  void playAlertSoundById('witr-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'witr-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'witr-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'witr-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'witr-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'witr-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {witrSoundConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {sunnahTimes.witr.mode === 'custom' &&
+                          witrSoundConfig.soundId !== 'witr-custom' &&
+                          witrSoundConfig.soundId !== 'witr-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: 'var(--accent-gold)' }}
+                              dir="ltr"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatDisplayTime(sunnahTimes.witr.customTime)}
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'witr' ? null : 'witr'))
+                          }
+                          aria-expanded={activeTimePanel === 'witr'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              activeTimePanel === 'witr' || sunnahTimes.witr.mode === 'custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'witr' || sunnahTimes.witr.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'witr' || sunnahTimes.witr.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص وقت التذكير"
+                          title="تخصيص وقت التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setWitrAudioError(null);
+                            const next: WitrSoundConfig = {
+                              ...witrSoundConfig,
+                              soundId: 'witr-silent',
+                            };
+                            setWitrSoundConfig(next);
+                            saveWitrSoundConfig(next);
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              witrSoundConfig.soundId === 'witr-silent'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              witrSoundConfig.soundId === 'witr-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              witrSoundConfig.soundId === 'witr-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => witrAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              witrSoundConfig.soundId === 'witr-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              witrSoundConfig.soundId === 'witr-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              witrSoundConfig.soundId === 'witr-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderSingleTimePanel({
+                      panelKey: 'witr',
+                      mode: sunnahTimes.witr.mode,
+                      customTime: sunnahTimes.witr.customTime,
+                      onChangeMode: (nextMode) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          witr: { ...sunnahTimes.witr, mode: nextMode },
+                        }),
+                      onChangeTime: (nextTime) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          witr: { ...sunnahTimes.witr, customTime: nextTime },
+                        }),
+                      tone: 'gold',
+                      autoHint: 'يُنَبِّهُ تلقائياً بعد صلاة العشاء بساعتين حسب موقعك.',
+                      customLabel: 'وقت تذكير صلاة الوتر',
+                    })}
+
+                    {witrAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {witrAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={witrAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setWitrAudioError(null);
+                      const res = await uploadWitrCustomAudio(file);
+                      if (!res.ok) {
+                        setWitrAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      const next: WitrSoundConfig = {
+                        soundId: 'witr-custom',
+                        customFileName: res.fileName,
+                      };
+                      setWitrSoundConfig(next);
+                      saveWitrSoundConfig(next);
+                      setPlayingSoundId('witr-custom');
+                      void playAlertSoundById('witr-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'witr-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* Duha Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isDuhaSoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsDuhaSoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه صلاة الضحى"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                          borderColor: 'rgba(var(--accent-gold-rgb), 0.35)',
+                          color: 'var(--accent-gold)',
+                        }}
+                      >
+                        <Sun className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          {t.sunnahDuhaTitle}
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          صوت تنبيه صلاة الضحى
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDuhaSoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: 2 Duha Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'duha-1' as const, title: 'إِشْرَاقَةُ الصَّبَاحِ' },
+                        { id: 'duha-2' as const, title: 'نُورُ الصَّبَاحِ' },
+                      ].map((sOpt) => {
+                        const active = (duhaSoundConfig.soundId || 'duha-1') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const next: DuhaSoundConfig = {
+                                ...duhaSoundConfig,
+                                soundId: sOpt.id,
+                              };
+                              setDuhaSoundConfig(next);
+                              saveDuhaSoundConfig(next);
+                              setDuhaAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const next: DuhaSoundConfig = {
+                                  ...duhaSoundConfig,
+                                  soundId: sOpt.id,
+                                };
+                                setDuhaSoundConfig(next);
+                                saveDuhaSoundConfig(next);
+                                setDuhaAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent-gold)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
+                                  borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {duhaSoundConfig.soundId === 'duha-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {duhaSoundConfig.soundId === 'duha-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'duha-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('duha-custom');
+                                  void playAlertSoundById('duha-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'duha-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'duha-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'duha-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'duha-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'duha-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {duhaSoundConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {sunnahTimes.duha.mode === 'custom' &&
+                          duhaSoundConfig.soundId !== 'duha-custom' &&
+                          duhaSoundConfig.soundId !== 'duha-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: 'var(--accent-gold)' }}
+                              dir="ltr"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatDisplayTime(sunnahTimes.duha.customTime)}
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'duha' ? null : 'duha'))
+                          }
+                          aria-expanded={activeTimePanel === 'duha'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              activeTimePanel === 'duha' || sunnahTimes.duha.mode === 'custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'duha' || sunnahTimes.duha.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'duha' || sunnahTimes.duha.mode === 'custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص وقت التذكير"
+                          title="تخصيص وقت التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setDuhaAudioError(null);
+                            const next: DuhaSoundConfig = {
+                              ...duhaSoundConfig,
+                              soundId: 'duha-silent',
+                            };
+                            setDuhaSoundConfig(next);
+                            saveDuhaSoundConfig(next);
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              duhaSoundConfig.soundId === 'duha-silent'
+                                ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              duhaSoundConfig.soundId === 'duha-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              duhaSoundConfig.soundId === 'duha-silent'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => duhaAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              duhaSoundConfig.soundId === 'duha-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              duhaSoundConfig.soundId === 'duha-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              duhaSoundConfig.soundId === 'duha-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderSingleTimePanel({
+                      panelKey: 'duha',
+                      mode: sunnahTimes.duha.mode,
+                      customTime: sunnahTimes.duha.customTime,
+                      onChangeMode: (nextMode) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          duha: { ...sunnahTimes.duha, mode: nextMode },
+                        }),
+                      onChangeTime: (nextTime) =>
+                        onUpdateSunnahTimes({
+                          ...sunnahTimes,
+                          duha: { ...sunnahTimes.duha, customTime: nextTime },
+                        }),
+                      tone: 'gold',
+                      autoHint: 'يُنَبِّهُ تلقائياً بعد شروق الشمس بنصف ساعة حسب موقعك.',
+                      customLabel: 'وقت تذكير صلاة الضحى',
+                    })}
+
+                    {duhaAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {duhaAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={duhaAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setDuhaAudioError(null);
+                      const res = await uploadDuhaCustomAudio(file);
+                      if (!res.ok) {
+                        setDuhaAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      const next: DuhaSoundConfig = {
+                        soundId: 'duha-custom',
+                        customFileName: res.fileName,
+                      };
+                      setDuhaSoundConfig(next);
+                      saveDuhaSoundConfig(next);
+                      setPlayingSoundId('duha-custom');
+                      void playAlertSoundById('duha-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'duha-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* Rawatib 12 Alert Sound Settings Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isRawatibSoundOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => {
+                  setIsRawatibSoundOpen(false);
+                  setActiveTimePanel(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label="إعدادات صوت تنبيه السنن الرواتب"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-[92vw] max-w-md overflow-hidden glass-strong rounded-3xl border shadow-2xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Modal Header */}
+                  <div
+                    className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                          borderColor: 'var(--border-luminous)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <BookOpen className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                          {t.sunnahRawatib12Title}
+                        </h3>
+                        <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                          صوت تنبيه السنن الرواتب الـ 12
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRawatibSoundOpen(false);
+                        setActiveTimePanel(null);
+                      }}
+                      className="touch-pan-y select-none min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.cancelLabel}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Modal Body: 4 Rawatib Tracks + Compact Time, Mute & Upload Icon Buttons */}
+                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                    <div className="space-y-2.5">
+                      {[
+                        { id: 'rawatib-1' as const, title: 'لَحْظَةُ سَكِينَةٍ' },
+                        { id: 'rawatib-2' as const, title: 'فَاصِلٌ لِرُوحِكَ' },
+                        { id: 'rawatib-3' as const, title: 'دَقِيقَتَانِ لِنَفْسِكَ' },
+                        { id: 'rawatib-4' as const, title: 'مَوْعِدُكَ الْمُعْتَادُ' },
+                      ].map((sOpt) => {
+                        const active = (rawatibSoundConfig.soundId || 'rawatib-1') === sOpt.id;
+                        const isPlaying = playingSoundId === sOpt.id;
+                        return (
+                          <div
+                            key={sOpt.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const next: RawatibSoundConfig = {
+                                ...rawatibSoundConfig,
+                                soundId: sOpt.id,
+                              };
+                              setRawatibSoundConfig(next);
+                              saveRawatibSoundConfig(next);
+                              setRawatibAudioError(null);
+                              setPlayingSoundId(sOpt.id);
+                              void playAlertSoundById(sOpt.id, () => {
+                                setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const next: RawatibSoundConfig = {
+                                  ...rawatibSoundConfig,
+                                  soundId: sOpt.id,
+                                };
+                                setRawatibSoundConfig(next);
+                                saveRawatibSoundConfig(next);
+                                setRawatibAudioError(null);
+                                setPlayingSoundId(sOpt.id);
+                                void playAlertSoundById(sOpt.id, () => {
+                                  setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                });
+                              }
+                            }}
+                            className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 border cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'rgba(var(--accent-rgb), 0.2)' : 'var(--bg-surface-strong)',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                <FileAudio className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                  {sOpt.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isPlaying) {
+                                    stopAlertSoundPlayback();
+                                    setPlayingSoundId(null);
+                                  } else {
+                                    setPlayingSoundId(sOpt.id);
+                                    void playAlertSoundById(sOpt.id, () => {
+                                      setPlayingSoundId((curr) => (curr === sOpt.id ? null : curr));
+                                    });
+                                  }
+                                }}
+                                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                                style={{
+                                  backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bg-surface-strong)',
+                                  borderColor: isPlaying ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: isPlaying ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                                }}
+                                aria-label={isPlaying ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                              >
+                                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                              </button>
+
+                              <span
+                                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'transparent',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                {active && <Check className="w-3.5 h-3.5" />}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {rawatibSoundConfig.soundId === 'rawatib-silent' && (
+                          <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                            بدون صوت (صامت)
+                          </span>
+                        )}
+                        {rawatibSoundConfig.soundId === 'rawatib-custom' && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playingSoundId === 'rawatib-custom') {
+                                  stopAlertSoundPlayback();
+                                  setPlayingSoundId(null);
+                                } else {
+                                  setPlayingSoundId('rawatib-custom');
+                                  void playAlertSoundById('rawatib-custom', () => {
+                                    setPlayingSoundId((curr) => (curr === 'rawatib-custom' ? null : curr));
+                                  });
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: playingSoundId === 'rawatib-custom' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                                borderColor: 'rgba(var(--accent-gold-rgb), 0.38)',
+                                color: playingSoundId === 'rawatib-custom' ? 'var(--accent-contrast)' : 'var(--accent-gold)',
+                              }}
+                              aria-label={playingSoundId === 'rawatib-custom' ? t.alertSoundStopBtn : t.alertSoundPreviewBtn}
+                            >
+                              {playingSoundId === 'rawatib-custom' ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                            </button>
+                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                              {rawatibSoundConfig.customFileName || 'ملف صوتي مخصص'}
+                            </span>
+                          </div>
+                        )}
+                        {sunnahTimes.rawatibMode === 'custom' &&
+                          rawatibSoundConfig.soundId !== 'rawatib-custom' &&
+                          rawatibSoundConfig.soundId !== 'rawatib-silent' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold truncate"
+                              style={{ color: 'var(--accent)' }}
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              أوقات مخصصة (5)
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTimePanel((prev) => (prev === 'rawatib' ? null : 'rawatib'))
+                          }
+                          aria-expanded={activeTimePanel === 'rawatib'}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              activeTimePanel === 'rawatib' || sunnahTimes.rawatibMode === 'custom'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              activeTimePanel === 'rawatib' || sunnahTimes.rawatibMode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              activeTimePanel === 'rawatib' || sunnahTimes.rawatibMode === 'custom'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="تخصيص أوقات التذكير"
+                          title="تخصيص أوقات التذكير"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSoundPlayback();
+                            setPlayingSoundId(null);
+                            setRawatibAudioError(null);
+                            const next: RawatibSoundConfig = {
+                              ...rawatibSoundConfig,
+                              soundId: 'rawatib-silent',
+                            };
+                            setRawatibSoundConfig(next);
+                            saveRawatibSoundConfig(next);
+                          }}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              rawatibSoundConfig.soundId === 'rawatib-silent'
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              rawatibSoundConfig.soundId === 'rawatib-silent'
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                            color:
+                              rawatibSoundConfig.soundId === 'rawatib-silent'
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="بدون صوت"
+                          title="بدون صوت"
+                        >
+                          <VolumeX className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => rawatibAudioFileInputRef.current?.click()}
+                          className="touch-pan-y select-none w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                          style={{
+                            backgroundColor:
+                              rawatibSoundConfig.soundId === 'rawatib-custom'
+                                ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                                : 'var(--bg-surface)',
+                            borderColor:
+                              rawatibSoundConfig.soundId === 'rawatib-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color:
+                              rawatibSoundConfig.soundId === 'rawatib-custom'
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                          }}
+                          aria-label="رفع ملف صوتي من الجهاز"
+                          title="رفع ملف صوتي من الجهاز"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderRawatibTimePanel()}
+
+                    {rawatibAudioError && (
+                      <div
+                        className="px-3.5 py-2 rounded-xl border text-xs font-medium text-start"
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        {rawatibAudioError}
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={rawatibAudioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setRawatibAudioError(null);
+                      const res = await uploadRawatibCustomAudio(file);
+                      if (!res.ok) {
+                        setRawatibAudioError(
+                          res.reason === 'too_large' ? t.alertSoundErrorTooLarge : t.alertSoundErrorInvalid
+                        );
+                        return;
+                      }
+                      const next: RawatibSoundConfig = {
+                        soundId: 'rawatib-custom',
+                        customFileName: res.fileName,
+                      };
+                      setRawatibSoundConfig(next);
+                      saveRawatibSoundConfig(next);
+                      setPlayingSoundId('rawatib-custom');
+                      void playAlertSoundById('rawatib-custom', () => {
+                        setPlayingSoundId((curr) => (curr === 'rawatib-custom' ? null : curr));
+                      });
+                    }}
+                    className="hidden"
+                    aria-label="رفع ملف صوتي"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
       {/* Scheduled Reminders Header + Prominent Add Reminder CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">

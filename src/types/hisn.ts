@@ -73,9 +73,32 @@ export interface ReminderRule {
 
 export interface SunnahAlertsConfig {
   rawatib12: boolean;
-  duhaAndWitr: boolean;
+  duha: boolean;
+  witr: boolean;
   fridayHour: boolean;
   lastThirdNight: boolean;
+}
+
+export interface SunnahCardTimeSetting {
+  mode: 'auto' | 'custom';
+  customTime: string; // HH:mm (24h)
+}
+
+export interface RawatibCustomTimes {
+  fajr: string;
+  dhuhrPre: string;
+  dhuhrPost: string;
+  maghrib: string;
+  isha: string;
+}
+
+export interface SunnahTimesConfig {
+  rawatibMode: 'auto' | 'custom';
+  rawatibTimes: RawatibCustomTimes;
+  duha: SunnahCardTimeSetting;
+  witr: SunnahCardTimeSetting;
+  fridayHour: SunnahCardTimeSetting;
+  lastThirdNight: SunnahCardTimeSetting;
 }
 
 export interface FastingReminderDays {
@@ -89,6 +112,8 @@ export interface FastingReminderConfig {
   mode: 'auto' | 'custom';
   notifyTime: string; // HH:mm (24h)
   days: FastingReminderDays;
+  soundId: 'special' | 'special2' | 'special3' | 'special-silent' | 'special-custom';
+  customFileName?: string | null;
 }
 
 export interface DailyTasbihLog {

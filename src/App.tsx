@@ -17,6 +17,7 @@ import {
   type ReminderFrequency,
   type ReminderRule,
   type SunnahAlertsConfig,
+  type SunnahTimesConfig,
   type FastingReminderConfig,
 } from './types/hisn';
 import { TRANSLATIONS } from './data/i18n';
@@ -70,8 +71,10 @@ import {
   getLocalDateKey,
   loadSunnahAlertsConfig,
   loadSunnahHistory,
+  loadSunnahTimesConfig,
   saveSunnahAlertsConfig,
   saveSunnahHistory,
+  saveSunnahTimesConfig,
   type DailySunnahRecord,
   type SunnahCheckKey,
   type SunnahHistoryMap,
@@ -99,6 +102,12 @@ import {
 import { attachGlobalTactileRipples } from './utils/tactileRipple';
 import {
   loadAlertSoundConfig,
+  loadDuhaSoundConfig,
+  loadFridayHourSoundConfig,
+  loadLastThirdSoundConfig,
+  loadRawatibSoundConfig,
+  loadWitrSoundConfig,
+  playAlertSoundById,
   playConfiguredAlertSound,
   saveAlertSoundConfig,
 } from './services/alertAudio';
@@ -395,6 +404,7 @@ export default function App() {
   const [startupSweepDone, setStartupSweepDone] = useState(false);
   const [sunnahHistory, setSunnahHistory] = useState<SunnahHistoryMap>(loadSunnahHistory);
   const [sunnahAlerts, setSunnahAlerts] = useState<SunnahAlertsConfig>(loadSunnahAlertsConfig);
+  const [sunnahTimes, setSunnahTimes] = useState<SunnahTimesConfig>(loadSunnahTimesConfig);
   const [fastingConfig, setFastingConfig] = useState<FastingReminderConfig>(loadFastingConfig);
   const [location, setLocation] = useState<LocationSelection>(
     () => loadSavedLocation() ?? detectLocationByTimezoneSync() ?? DEFAULT_LOCATION
@@ -419,6 +429,13 @@ export default function App() {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return Notification.permission;
   });
+  const [sunnahSoundRevision, setSunnahSoundRevision] = useState(0);
+
+  useEffect(() => {
+    const onSunnahSoundUpdated = () => setSunnahSoundRevision((r) => r + 1);
+    window.addEventListener('hisn-sunnah-sound-updated', onSunnahSoundUpdated);
+    return () => window.removeEventListener('hisn-sunnah-sound-updated', onSunnahSoundUpdated);
+  }, []);
 
   const t = TRANSLATIONS[settings.language];
   const barsVisible = useAutoHideBars(
@@ -1053,6 +1070,25 @@ export default function App() {
                 completed: payload.currentCount >= payload.targetCount,
               }
         );
+
+        const alertId = payload.alertId || '';
+        if (payload.soundId) {
+          void playAlertSoundById(payload.soundId as any);
+        } else if (alertId.startsWith('sunnah-last-third')) {
+          void playAlertSoundById(loadLastThirdSoundConfig().soundId);
+        } else if (alertId.startsWith('sunnah-friday-hour')) {
+          void playAlertSoundById(loadFridayHourSoundConfig().soundId);
+        } else if (alertId.startsWith('sunnah-witr')) {
+          void playAlertSoundById(loadWitrSoundConfig().soundId);
+        } else if (alertId.startsWith('sunnah-duha')) {
+          void playAlertSoundById(loadDuhaSoundConfig().soundId);
+        } else if (alertId.startsWith('sunnah-rawatib')) {
+          void playAlertSoundById(loadRawatibSoundConfig().soundId);
+        } else if (alertId.startsWith('fasting-')) {
+          void playAlertSoundById(loadFastingConfig().soundId || 'special');
+        } else {
+          void playConfiguredAlertSound();
+        }
       },
     });
 
@@ -1197,11 +1233,19 @@ export default function App() {
     saveSunnahAlertsConfig(sunnahAlerts);
   }, [sunnahAlerts]);
 
+  useEffect(() => {
+    saveSunnahTimesConfig(sunnahTimes);
+  }, [sunnahTimes]);
+
   const handleToggleSunnahAlert = useCallback((key: keyof SunnahAlertsConfig) => {
     setSunnahAlerts((prev) => ({
       ...prev,
       [key]: !prev[key],
     }));
+  }, []);
+
+  const handleUpdateSunnahTimes = useCallback((next: SunnahTimesConfig) => {
+    setSunnahTimes(next);
   }, []);
 
   const fireAbsoluteNotification = useCallback(
@@ -1328,9 +1372,10 @@ export default function App() {
       sunnahAlerts,
       coords,
       fastingConfig,
-      settings.popupStyle
+      settings.popupStyle,
+      sunnahTimes
     );
-  }, [reminders, sunnahAlerts, coords, settings.language, settings.popupStyle, settings.popupAnimation, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
+  }, [reminders, sunnahAlerts, sunnahTimes, sunnahSoundRevision, coords, settings.language, settings.popupStyle, settings.popupAnimation, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
 
   // Auto-dismiss banner: 2.2s after completion, custom preview duration, or 25s if untouched
   useEffect(() => {
@@ -1409,7 +1454,8 @@ export default function App() {
         coords,
         sunnahAlerts,
         settings.language,
-        1
+        1,
+        sunnahTimes
       );
       if (events.length > 0) {
         let firedMap: Record<string, boolean> = {};
@@ -1441,7 +1487,19 @@ export default function App() {
                 currentCount: 0,
                 completed: false,
               });
-              void playConfiguredAlertSound();
+              const sunnahSoundId =
+                ev.category === 'last-third'
+                  ? loadLastThirdSoundConfig().soundId
+                  : ev.category === 'friday-hour'
+                  ? loadFridayHourSoundConfig().soundId
+                  : ev.category === 'witr'
+                  ? loadWitrSoundConfig().soundId
+                  : ev.category === 'duha'
+                  ? loadDuhaSoundConfig().soundId
+                  : ev.category.startsWith('rawatib-')
+                  ? loadRawatibSoundConfig().soundId
+                  : fastingConfig.soundId || 'special';
+              void playAlertSoundById(sunnahSoundId);
               if (
                 typeof window !== 'undefined' &&
                 'Notification' in window &&
@@ -1497,7 +1555,7 @@ export default function App() {
                   currentCount: 0,
                   completed: false,
                 });
-                void playConfiguredAlertSound();
+                void playAlertSoundById(fastingConfig.soundId || 'special');
                 if (
                   typeof window !== 'undefined' &&
                   'Notification' in window &&
@@ -1529,7 +1587,7 @@ export default function App() {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [reminders, sunnahAlerts, fastingConfig, coords, settings.language, fireAbsoluteNotification]);
+  }, [reminders, sunnahAlerts, sunnahTimes, fastingConfig, coords, settings.language, fireAbsoluteNotification]);
 
   const morningEveningChapter = useMemo(
     () =>
@@ -1628,7 +1686,8 @@ export default function App() {
           sunnahAlerts,
           coords,
           fastingConfig,
-          settings.popupStyle
+          settings.popupStyle,
+          sunnahTimes
         );
       }
       return res;
@@ -1840,14 +1899,23 @@ export default function App() {
 
   const handleTestFastingAlert = useCallback(() => {
     const copy = FASTING_EVENT_COPY.monday[settings.language] ?? FASTING_EVENT_COPY.monday.ar;
+    const fastingSound = fastingConfig.soundId || 'special';
     if (isAndroidNative || hasHisnNativeBridge()) {
-      (window as any).HisnNative?.showStyledPopup?.(
+      const bridge = (window as any).HisnNative;
+      bridge?.showStyledPopup?.(
         settings.popupStyle,
         copy.title,
         copy.dhikrArabic,
         1,
         settings.language
       );
+      if (fastingSound !== 'special-silent') {
+        if (typeof bridge?.previewAlertSound === 'function') {
+          bridge.previewAlertSound(fastingSound);
+        } else {
+          void playAlertSoundById(fastingSound);
+        }
+      }
       return;
     }
     setBannerAlert({
@@ -1859,8 +1927,8 @@ export default function App() {
       currentCount: 0,
       completed: false,
     });
-    void playConfiguredAlertSound();
-  }, [settings.language, settings.popupStyle]);
+    void playAlertSoundById(fastingSound);
+  }, [fastingConfig.soundId, settings.language, settings.popupStyle]);
 
   return (
     <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]">
@@ -2028,6 +2096,8 @@ export default function App() {
                 onTestPopup={handleTestPopup}
                 sunnahAlerts={sunnahAlerts}
                 onToggleSunnahAlert={handleToggleSunnahAlert}
+                sunnahTimes={sunnahTimes}
+                onUpdateSunnahTimes={handleUpdateSunnahTimes}
                 floatingTasbihEnabled={
                   isAndroidNative ? nativeFloatingTasbihVisible : floatingTasbih.enabled
                 }

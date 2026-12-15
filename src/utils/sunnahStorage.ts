@@ -1,3 +1,5 @@
+import type { SunnahTimesConfig } from '../types/hisn';
+
 export type SunnahCheckKey =
   | 'fajr'
   | 'dhuhrPre'
@@ -157,28 +159,51 @@ export function getRawatibRakats(record?: Partial<DailySunnahRecord> | null): nu
 
 export interface SunnahAlertsState {
   rawatib12: boolean;
-  duhaAndWitr: boolean;
+  duha: boolean;
+  witr: boolean;
   fridayHour: boolean;
   lastThirdNight: boolean;
 }
 
 export const SUNNAH_ALERTS_STORAGE_KEY = 'hisn_sunnah_alerts_v1';
+const SUNNAH_ALERTS_ALL_ENABLED_MIGRATION_KEY = 'hisn_sunnah_all_enabled_v2';
 
 export const DEFAULT_SUNNAH_ALERTS: SunnahAlertsState = {
   rawatib12: true,
-  duhaAndWitr: true,
+  duha: true,
+  witr: true,
   fridayHour: true,
-  lastThirdNight: false,
+  lastThirdNight: true,
 };
 
 export function loadSunnahAlertsConfig(): SunnahAlertsState {
   try {
     const raw = localStorage.getItem(SUNNAH_ALERTS_STORAGE_KEY);
-    if (!raw) return DEFAULT_SUNNAH_ALERTS;
-    const parsed = JSON.parse(raw) as Partial<SunnahAlertsState>;
+    const migrated = localStorage.getItem(SUNNAH_ALERTS_ALL_ENABLED_MIGRATION_KEY) === '1';
+    if (!raw) {
+      if (!migrated) {
+        localStorage.setItem(SUNNAH_ALERTS_ALL_ENABLED_MIGRATION_KEY, '1');
+        saveSunnahAlertsConfig(DEFAULT_SUNNAH_ALERTS);
+      }
+      return DEFAULT_SUNNAH_ALERTS;
+    }
+    const parsed = JSON.parse(raw) as Partial<SunnahAlertsState> & { duhaAndWitr?: boolean };
+    if (!migrated) {
+      const activated: SunnahAlertsState = {
+        rawatib12: true,
+        duha: true,
+        witr: true,
+        fridayHour: true,
+        lastThirdNight: true,
+      };
+      localStorage.setItem(SUNNAH_ALERTS_ALL_ENABLED_MIGRATION_KEY, '1');
+      saveSunnahAlertsConfig(activated);
+      return activated;
+    }
     return {
       rawatib12: parsed.rawatib12 ?? DEFAULT_SUNNAH_ALERTS.rawatib12,
-      duhaAndWitr: parsed.duhaAndWitr ?? DEFAULT_SUNNAH_ALERTS.duhaAndWitr,
+      duha: parsed.duha ?? parsed.duhaAndWitr ?? DEFAULT_SUNNAH_ALERTS.duha,
+      witr: parsed.witr ?? parsed.duhaAndWitr ?? DEFAULT_SUNNAH_ALERTS.witr,
       fridayHour: parsed.fridayHour ?? DEFAULT_SUNNAH_ALERTS.fridayHour,
       lastThirdNight: parsed.lastThirdNight ?? DEFAULT_SUNNAH_ALERTS.lastThirdNight,
     };
@@ -190,6 +215,72 @@ export function loadSunnahAlertsConfig(): SunnahAlertsState {
 export function saveSunnahAlertsConfig(config: SunnahAlertsState): void {
   try {
     localStorage.setItem(SUNNAH_ALERTS_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export const SUNNAH_TIMES_STORAGE_KEY = 'hisn_sunnah_times_v1';
+
+export const DEFAULT_SUNNAH_TIMES: SunnahTimesConfig = {
+  rawatibMode: 'auto',
+  rawatibTimes: {
+    fajr: '05:15',
+    dhuhrPre: '12:10',
+    dhuhrPost: '12:45',
+    maghrib: '18:20',
+    isha: '19:45',
+  },
+  duha: { mode: 'auto', customTime: '08:30' },
+  witr: { mode: 'auto', customTime: '22:00' },
+  fridayHour: { mode: 'auto', customTime: '17:00' },
+  lastThirdNight: { mode: 'auto', customTime: '03:00' },
+};
+
+function sanitizeHhmm(raw: unknown, fallback: string): string {
+  return typeof raw === 'string' && /^\d{2}:\d{2}$/.test(raw) ? raw : fallback;
+}
+
+function sanitizeCardTime(
+  raw: unknown,
+  fallback: { mode: 'auto' | 'custom'; customTime: string }
+): { mode: 'auto' | 'custom'; customTime: string } {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as { mode?: unknown; customTime?: unknown };
+  return {
+    mode: obj.mode === 'custom' ? 'custom' : 'auto',
+    customTime: sanitizeHhmm(obj.customTime, fallback.customTime),
+  };
+}
+
+export function loadSunnahTimesConfig(): SunnahTimesConfig {
+  try {
+    const raw = localStorage.getItem(SUNNAH_TIMES_STORAGE_KEY);
+    if (!raw) return DEFAULT_SUNNAH_TIMES;
+    const parsed = JSON.parse(raw) as Partial<SunnahTimesConfig>;
+    const rt = parsed.rawatibTimes;
+    return {
+      rawatibMode: parsed.rawatibMode === 'custom' ? 'custom' : 'auto',
+      rawatibTimes: {
+        fajr: sanitizeHhmm(rt?.fajr, DEFAULT_SUNNAH_TIMES.rawatibTimes.fajr),
+        dhuhrPre: sanitizeHhmm(rt?.dhuhrPre, DEFAULT_SUNNAH_TIMES.rawatibTimes.dhuhrPre),
+        dhuhrPost: sanitizeHhmm(rt?.dhuhrPost, DEFAULT_SUNNAH_TIMES.rawatibTimes.dhuhrPost),
+        maghrib: sanitizeHhmm(rt?.maghrib, DEFAULT_SUNNAH_TIMES.rawatibTimes.maghrib),
+        isha: sanitizeHhmm(rt?.isha, DEFAULT_SUNNAH_TIMES.rawatibTimes.isha),
+      },
+      duha: sanitizeCardTime(parsed.duha, DEFAULT_SUNNAH_TIMES.duha),
+      witr: sanitizeCardTime(parsed.witr, DEFAULT_SUNNAH_TIMES.witr),
+      fridayHour: sanitizeCardTime(parsed.fridayHour, DEFAULT_SUNNAH_TIMES.fridayHour),
+      lastThirdNight: sanitizeCardTime(parsed.lastThirdNight, DEFAULT_SUNNAH_TIMES.lastThirdNight),
+    };
+  } catch {
+    return DEFAULT_SUNNAH_TIMES;
+  }
+}
+
+export function saveSunnahTimesConfig(config: SunnahTimesConfig): void {
+  try {
+    localStorage.setItem(SUNNAH_TIMES_STORAGE_KEY, JSON.stringify(config));
   } catch {
     // Ignore storage quota errors
   }

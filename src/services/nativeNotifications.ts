@@ -11,11 +11,19 @@ import type {
   ReminderFrequency,
   ReminderRule,
   SunnahAlertsConfig,
+  SunnahTimesConfig,
 } from '../types/hisn';
 import { pickAbsoluteDhikr, pickRandomTargetCount } from '../data/absoluteAdhkar';
 import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { getUpcomingSunnahScheduleEvents } from '../utils/solarTime';
 import { getUpcomingFastingEvents } from './fastingService';
+import {
+  loadDuhaSoundConfig,
+  loadFridayHourSoundConfig,
+  loadLastThirdSoundConfig,
+  loadRawatibSoundConfig,
+  loadWitrSoundConfig,
+} from './alertAudio';
 import type { FastingReminderConfig } from '../types/hisn';
 import type { NativeThemePalette } from '../utils/themePalette';
 
@@ -38,6 +46,7 @@ export interface NativeNotificationPayload {
   reference?: string;
   targetCount: number;
   currentCount: number;
+  soundId?: string;
 }
 
 export function isNativePlatform(): boolean {
@@ -203,6 +212,46 @@ export function openNativeAppSettings(): boolean {
 }
 
 /**
+ * Opens Android System notification settings for the "Displaying over other apps" banner.
+ */
+export function openNativeOverlayNoticeSettings(): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.openOverlayNoticeSettings) {
+    try {
+      (window as any).HisnNative.openOverlayNoticeSettings();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Opens a URL in the user's default external browser (e.g. Chrome) from Android Native bridge
+ */
+export function openExternalBrowser(url: string): boolean {
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (bridge && typeof bridge.openExternalUrl === 'function') {
+      try {
+        bridge.openExternalUrl(url);
+        return true;
+      } catch {
+        // Fall back to window.open
+      }
+    }
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+
+/**
  * Atomically reads and resets pending background/overlay tasbih counts from Android SharedPreferences
  */
 export function consumeNativePendingTasbih(): number {
@@ -279,22 +328,43 @@ export function scheduleExactPopupBridge(
   title: string,
   body: string,
   targetCount: number,
-  language: LanguageCode = 'ar'
+  language: LanguageCode = 'ar',
+  soundId?: string
 ): boolean {
-  if (typeof window !== 'undefined' && (window as any).HisnNative?.scheduleExactPopup) {
-    try {
-      (window as any).HisnNative.scheduleExactPopup(
-        Math.floor(id),
-        Math.floor(targetTimestamp),
-        template,
-        title,
-        body,
-        Math.max(0, Math.round(targetCount)),
-        language
-      );
-      return true;
-    } catch {
-      return false;
+  if (typeof window !== 'undefined') {
+    const bridge = (window as any).HisnNative;
+    if (soundId && typeof bridge?.scheduleExactPopupWithSound === 'function') {
+      try {
+        bridge.scheduleExactPopupWithSound(
+          Math.floor(id),
+          Math.floor(targetTimestamp),
+          template,
+          title,
+          body,
+          Math.max(0, Math.round(targetCount)),
+          language,
+          soundId
+        );
+        return true;
+      } catch {
+        // Fallback below
+      }
+    }
+    if (bridge?.scheduleExactPopup) {
+      try {
+        bridge.scheduleExactPopup(
+          Math.floor(id),
+          Math.floor(targetTimestamp),
+          template,
+          title,
+          body,
+          Math.max(0, Math.round(targetCount)),
+          language
+        );
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
   return scheduleExactCapsuleBridge(id, targetTimestamp, title);
@@ -464,7 +534,8 @@ export async function scheduleNativeReminders(
   sunnahAlerts?: SunnahAlertsConfig,
   coords?: { lat: number; lng: number } | null,
   fastingConfig?: FastingReminderConfig,
-  popupStyle: PopupStyleOption = 'dynamic-island'
+  popupStyle: PopupStyleOption = 'dynamic-island',
+  sunnahTimes?: SunnahTimesConfig
 ): Promise<void> {
   const isCapacitor = isNativePlatform();
   const isBridge = hasHisnNativeBridge();
@@ -554,13 +625,32 @@ export async function scheduleNativeReminders(
       coords,
       sunnahAlerts,
       language,
-      3
+      3,
+      sunnahTimes
     ).slice(0, MAX_SUNNAH_PRE_SCHEDULED);
+
+    const lastThirdSound = loadLastThirdSoundConfig().soundId;
+    const fridaySound = loadFridayHourSoundConfig().soundId;
+    const witrSound = loadWitrSoundConfig().soundId;
+    const duhaSound = loadDuhaSoundConfig().soundId;
+    const rawatibSound = loadRawatibSoundConfig().soundId;
 
     sunnahEvents.forEach((ev, idx) => {
       const notifId = SUNNAH_SCHEDULE_OFFSET + idx;
       const meaning = getDhikrMeaning(ev.dhikrArabic, language) ?? undefined;
       const alertId = `sunnah-${ev.idKey}`;
+      const dedicatedSoundId =
+        ev.category === 'last-third'
+          ? lastThirdSound
+          : ev.category === 'friday-hour'
+          ? fridaySound
+          : ev.category === 'witr'
+          ? witrSound
+          : ev.category === 'duha'
+          ? duhaSound
+          : ev.category.startsWith('rawatib-')
+          ? rawatibSound
+          : 'rawatib-1';
 
       // Parallel Android Exact AlarmManager scheduling for Sunnah Rawatib, Duha, Witr, etc.
       scheduleExactPopupBridge(
@@ -570,7 +660,8 @@ export async function scheduleNativeReminders(
         ev.title,
         ev.dhikrArabic,
         3,
-        language
+        language,
+        dedicatedSoundId
       );
 
       const extra: NativeNotificationPayload = {
@@ -581,6 +672,7 @@ export async function scheduleNativeReminders(
         reference: ev.body,
         targetCount: 3,
         currentCount: 0,
+        soundId: dedicatedSoundId,
       };
 
       notifications.push({
@@ -608,6 +700,7 @@ export async function scheduleNativeReminders(
       language,
       14
     ).slice(0, MAX_FASTING_PRE_SCHEDULED);
+    const fastingSoundId = fastingConfig.soundId || 'special';
 
     fastingEvents.forEach((ev, idx) => {
       const notifId = FASTING_SCHEDULE_OFFSET + idx;
@@ -621,7 +714,8 @@ export async function scheduleNativeReminders(
         ev.title,
         ev.dhikrArabic,
         1,
-        language
+        language,
+        fastingSoundId
       );
 
       const extra: NativeNotificationPayload = {
@@ -631,6 +725,7 @@ export async function scheduleNativeReminders(
         reference: ev.body,
         targetCount: 1,
         currentCount: 0,
+        soundId: fastingSoundId,
       };
 
       notifications.push({
@@ -811,6 +906,7 @@ export function attachNativeActionListener(callbacks: {
       reference: rawExtra.reference,
       targetCount: Number(rawExtra.targetCount) || 10,
       currentCount: Number(rawExtra.currentCount) || 0,
+      soundId: typeof rawExtra.soundId === 'string' ? rawExtra.soundId : undefined,
     };
   };
 

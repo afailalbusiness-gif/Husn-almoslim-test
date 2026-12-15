@@ -2,8 +2,8 @@ import { FALLBACK_CHAPTERS } from '../data/fallbackHisn';
 import type { Chapter, DhikrItem } from '../types/hisn';
 import { classifyChapterGroup, normalizeArabic } from '../utils/arabicText';
 
-const CACHE_KEY = 'hisn_almuslim_dataset_v1';
-const CACHE_TIME_KEY = 'hisn_almuslim_dataset_time_v1';
+const CACHE_KEY = 'hisn_almuslim_dataset_v3';
+const CACHE_TIME_KEY = 'hisn_almuslim_dataset_time_v3';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 const GT_HISN_URL =
@@ -91,6 +91,58 @@ function findBestReference(
   return hadithNotes[itemIndex % Math.max(1, hadithNotes.length)] ?? notes[0];
 }
 
+export function sanitizeDhikrItem(item: DhikrItem): DhikrItem {
+  const text = item.text || '';
+  const norm = normalizeArabic(text);
+  let count = Math.max(1, Number(item.count) || 1);
+
+  if (norm.includes('سبع مرات') || norm.includes('سبع مرار') || norm.includes('(سبع)')) {
+    count = 7;
+  } else if (norm.includes('اربع مرات') || norm.includes('اربع مرار')) {
+    count = 4;
+  } else if (
+    norm.includes('مائه مره') ||
+    norm.includes('مئه مره') ||
+    norm.includes('مائه في اليوم') ||
+    norm.includes('مائه تسبيحه')
+  ) {
+    count = 100;
+  } else if (
+    norm.includes('ثلاث مرات') ||
+    norm.includes('ثلاث مرار') ||
+    norm.includes('(ثلاثا)') ||
+    norm.includes('ثلاثا)') ||
+    norm.includes('(ثلاث)')
+  ) {
+    count = 3;
+  } else if (norm.includes('عشر مرات') || norm.includes('عشر مرار')) {
+    count = 10;
+  }
+
+  return {
+    ...item,
+    count,
+  };
+}
+
+export function sanitizeChapter(ch: Chapter): Chapter {
+  // Enforce authentic 24 items for Morning & Evening Adhkar (Chapter 1)
+  if (ch.id === 1 || normalizeArabic(ch.title).includes('الصباح والمساء')) {
+    const fallbackCh1 = FALLBACK_CHAPTERS.find((c) => c.id === 1);
+    if (fallbackCh1 && fallbackCh1.items.length >= 24) {
+      return {
+        ...ch,
+        items: fallbackCh1.items,
+      };
+    }
+  }
+
+  return {
+    ...ch,
+    items: (ch.items || []).map(sanitizeDhikrItem),
+  };
+}
+
 function parseGtDataset(
   gtChapters: RawGtChapter[],
   rnData: RawRnDataset | null
@@ -108,12 +160,12 @@ function parseGtDataset(
       audio: entry.audio,
     }));
 
-    return {
+    return sanitizeChapter({
       id: raw.id,
       title: raw.category.trim(),
       categoryGroup: classifyChapterGroup(raw.category),
       items,
-    };
+    });
   });
 }
 
@@ -131,22 +183,22 @@ function parseRnOnlyDataset(rnData: RawRnDataset): Chapter[] {
       reference: findBestReference(itemIdx, texts.length, data),
     }));
 
-    return {
+    return sanitizeChapter({
       id: idx + 1,
       title: title.trim(),
       categoryGroup: classifyChapterGroup(title),
       items,
-    };
+    });
   });
 }
 
 function inferCountFromText(text: string): number {
   const norm = normalizeArabic(text);
-  if (norm.includes('مائه مره') || norm.includes('مئه مره')) return 100;
-  if (norm.includes('سبع مرات')) return 7;
-  if (norm.includes('اربع مرات')) return 4;
-  if (norm.includes('ثلاث مرات')) return 3;
-  if (norm.includes('عشر مرات')) return 10;
+  if (norm.includes('مائه مره') || norm.includes('مئه مره') || norm.includes('مائه في اليوم') || norm.includes('مائه تسبيحه')) return 100;
+  if (norm.includes('سبع مرات') || norm.includes('سبع مرار') || norm.includes('(سبع)')) return 7;
+  if (norm.includes('اربع مرات') || norm.includes('اربع مرار')) return 4;
+  if (norm.includes('ثلاث مرات') || norm.includes('ثلاث مرار') || norm.includes('(ثلاثا)') || norm.includes('ثلاثا)')) return 3;
+  if (norm.includes('عشر مرات') || norm.includes('عشر مرار')) return 10;
   return 1;
 }
 
@@ -155,23 +207,31 @@ export function getCachedChapters(): {
   isComplete: boolean;
 } {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Chapter[];
-      if (Array.isArray(parsed) && parsed.length >= 130) {
-        return { chapters: parsed, isComplete: true };
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('hisn_almuslim_dataset_v1');
+      localStorage.removeItem('hisn_almuslim_dataset_v2');
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Chapter[];
+        if (Array.isArray(parsed) && parsed.length >= 130) {
+          const sanitized = parsed.map(sanitizeChapter);
+          return { chapters: sanitized, isComplete: true };
+        }
       }
     }
   } catch {
     // Ignore cache read error
   }
+  const fallbackSanitized = FALLBACK_CHAPTERS.map(sanitizeChapter);
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(FALLBACK_CHAPTERS));
-    localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(fallbackSanitized));
+      localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+    }
   } catch {
     // Ignore
   }
-  return { chapters: FALLBACK_CHAPTERS, isComplete: true };
+  return { chapters: fallbackSanitized, isComplete: true };
 }
 
 export const HISN_DATASET_URLS = [GT_HISN_URL, RN0X_HISN_URL];
@@ -181,14 +241,19 @@ export async function fetchAndCacheHisnChapters(): Promise<{
   isComplete: boolean;
 }> {
   try {
-    const cachedRaw = localStorage.getItem(CACHE_KEY);
-    const cachedTime = Number(localStorage.getItem(CACHE_TIME_KEY) || '0');
-    if (cachedRaw) {
-      const parsed = JSON.parse(cachedRaw) as Chapter[];
-      const isFresh = Date.now() - cachedTime < CACHE_TTL_MS;
-      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-      if (Array.isArray(parsed) && parsed.length >= 132 && (isFresh || isOffline)) {
-        return { chapters: parsed, isComplete: true };
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('hisn_almuslim_dataset_v1');
+      localStorage.removeItem('hisn_almuslim_dataset_v2');
+      const cachedRaw = localStorage.getItem(CACHE_KEY);
+      const cachedTime = Number(localStorage.getItem(CACHE_TIME_KEY) || '0');
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw) as Chapter[];
+        const isFresh = Date.now() - cachedTime < CACHE_TTL_MS;
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (Array.isArray(parsed) && parsed.length >= 132 && (isFresh || isOffline)) {
+          const sanitized = parsed.map(sanitizeChapter);
+          return { chapters: sanitized, isComplete: true };
+        }
       }
     }
   } catch {
@@ -224,13 +289,16 @@ export async function fetchAndCacheHisnChapters(): Promise<{
     }
 
     if (chapters && chapters.length > 0) {
+      const sanitized = chapters.map(sanitizeChapter);
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(chapters));
-        localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(sanitized));
+          localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+        }
       } catch {
         // Storage quota fallback
       }
-      return { chapters, isComplete: chapters.length >= 132 };
+      return { chapters: sanitized, isComplete: sanitized.length >= 132 };
     }
   } catch {
     // Offline fallback

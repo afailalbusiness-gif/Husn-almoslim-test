@@ -105,6 +105,10 @@ export interface Translations {
   sunnahRawatib12Desc: string;
   sunnahDuhaWitrTitle: string;
   sunnahDuhaWitrDesc: string;
+  sunnahDuhaTitle: string;
+  sunnahDuhaDesc: string;
+  sunnahWitrTitle: string;
+  sunnahWitrDesc: string;
   sunnahGoldenWindowsGroup: string;
   sunnahFridayHourTitle: string;
   sunnahFridayHourDesc: string;
@@ -197,19 +201,7 @@ export interface Translations {
   alertSoundStopBtn: string;
   alertSoundErrorInvalid: string;
   alertSoundErrorTooLarge: string;
-  alertSoundOptions: Record<
-    | 'waterdrop'
-    | 'double-dew'
-    | 'wood-tap'
-    | 'bamboo-knock'
-    | 'soft-pulse'
-    | 'crisp-signal'
-    | 'clear-ping'
-    | 'breeze'
-    | 'rain-stream'
-    | 'silent',
-    { title: string; desc: string }
-  >;
+  alertSoundOptions: Record<string, { title: string; desc: string }>;
   previewBtnLabel: string;
   popupStyleLabel: string;
   popupAnimationStyleLabel: string;
@@ -314,6 +306,12 @@ export interface Translations {
   floatingTasbihTargetLabel: string;
   floatingTasbihExpandPanel: string;
   orbMinimizeLabel: string;
+  overlayNoticeGuideTitle: string;
+  overlayNoticeGuideDesc: string;
+  overlayNoticeStep1: string;
+  overlayNoticeStep2: string;
+  overlayNoticeOpenBtn: string;
+  overlayNoticeWebHint: string;
   // Fasting Reminder
   fastingReminderTitle: string;
   fastingReminderSubtitle: string;
@@ -477,6 +475,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'تذكير لطيف في أوقات سُنة الفجر، الظهر القبلية والبعدية، المغرب، والعشاء.',
     sunnahDuhaWitrTitle: 'صلاة الضحى وصلاة الوتر',
     sunnahDuhaWitrDesc: 'تذكير بوقت صلاة الضحى صباحاً، وتذكير بصلاة الوتر ختام الليل.',
+    sunnahDuhaTitle: 'صلاة الضحى',
+    sunnahDuhaDesc: 'تذكير لطيف عند دخول وقت صلاة الضحى صباحاً.',
+    sunnahWitrTitle: 'صلاة الوتر',
+    sunnahWitrDesc: 'تذكير بصلاة الوتر ختاماً ليومك بعد العشاء.',
     sunnahGoldenWindowsGroup: 'أوقات استجابة الدعاء',
     sunnahFridayHourTitle: 'ساعة الاستجابة يوم الجمعة',
     sunnahFridayHourDesc: 'تنبيه خاص عند دخول آخر ساعة قبل غروب شمس يوم الجمعة.',
@@ -571,8 +573,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'تفعيل أو إيقاف الاهتزاز اللطيف عند ظهور النافذة المنبثقة وعند النقر على التسبيح.',
     lockscreenAlertTitle: 'الظهور فوق شاشة القفل وإضاءة الشاشة تلقائياً',
     lockscreenAlertDesc: 'تشغيل المسبحة ونوافذ الأذكار المنبثقة فوق شاشة القفل، وإضاءة الشاشة تلقائياً حتى عندما تكون سوداء أو في وضع السكون.',
-    alertSoundSectionTitle: 'صوت التنبيهات والأذكار',
-    alertSoundSectionSubtitle: 'اختر نغمة هادئة خالية تماماً من الموسيقى والبيانو أو حمّل صوتاً من هاتفك.',
+    alertSoundSectionTitle: 'صوت النوافذ المنبثقة للأذكار',
+    alertSoundSectionSubtitle: 'خاص بأصوات النوافذ المنبثقة للأذكار فقط (خالية من الموسيقى، أو حمّل صوتاً من هاتفك).',
     alertSoundNoMusicNote: 'نغمات طبيعية نقية · بدون موسيقى أو بيانو',
     alertSoundUploadBtn: 'تحميل صوت من الهاتف',
     alertSoundUploadSub: 'اختر ملفاً صوتياً (MP3 · WAV · M4A · OGG) من ذاكرة جهازك.',
@@ -715,6 +717,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'الهدف',
     floatingTasbihExpandPanel: 'خيارات المسبحة',
     orbMinimizeLabel: 'طيّ',
+    overlayNoticeGuideTitle: 'إخفاء إشعار النظام (العرض فوق التطبيقات)',
+    overlayNoticeGuideDesc: 'تمت إزالة إشعار المسبحة من التطبيق تلقائياً مع بقائها ظاهرة. لإخفاء إشعار نظام أندرويد نفسه:',
+    overlayNoticeStep1: '1. اضغط مطوّلاً على إشعار «يتم عرض حِصْنُ الْمُسْلِمِ فوق التطبيقات الأخرى» في لوحة الإشعارات.',
+    overlayNoticeStep2: '2. اختر إيقاف الإشعار أو افتح إعدادات إشعارات النظام من الزر أدناه لإطفائه مرة واحدة.',
+    overlayNoticeOpenBtn: 'فتح إعدادات إشعارات النظام',
+    overlayNoticeWebHint: 'على هاتف أندرويد، سيفتح هذا الزر إعدادات إشعارات النظام لإخفاء تنبيه العرض فوق التطبيقات.',
     fastingReminderTitle: 'التذكير بصيام التطوع (الإثنين والخميس)',
     fastingReminderSubtitle: 'تنبيه مسائي في الليلة السابقة لصيام الإثنين والخميس والأيام البيض 13-14-15',
     fastingModeAuto: 'تلقائي (الأحد والأربعاء 08:30 م)',
@@ -871,6 +879,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'Reminders at Fajr Sunnah, Dhuhr pre & post, Maghrib, and Isha Sunnah times.',
     sunnahDuhaWitrTitle: 'Duha & Witr Prayers',
     sunnahDuhaWitrDesc: 'Morning Duha reminder after sunrise and evening Witr reminder at night.',
+    sunnahDuhaTitle: 'Duha Prayer',
+    sunnahDuhaDesc: 'Gentle morning reminder after sunrise for Duha prayer.',
+    sunnahWitrTitle: 'Witr Prayer',
+    sunnahWitrDesc: 'Evening reminder for Witr prayer to conclude your day.',
     sunnahGoldenWindowsGroup: 'Answered-Dua Golden Windows',
     sunnahFridayHourTitle: 'Friday Hour of Response',
     sunnahFridayHourDesc: 'Special alert entering the final hour before sunset on Friday.',
@@ -965,8 +977,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'Enable or disable gentle vibration when pop-ups appear and on tasbih taps.',
     lockscreenAlertTitle: 'Show on Lock Screen & Wake Screen',
     lockscreenAlertDesc: 'Display the floating tasbih and reminder pop-ups over the lock screen, automatically waking the screen when off.',
-    alertSoundSectionTitle: 'Reminder & Dhikr Alert Sound',
-    alertSoundSectionSubtitle: 'Choose a calm non-musical tone (zero music or piano) or upload audio from your phone.',
+    alertSoundSectionTitle: 'Dhikr Pop-up Alert Sound',
+    alertSoundSectionSubtitle: 'Dedicated exclusively to Dhikr pop-up alerts (calm non-musical tones or upload your own audio).',
     alertSoundNoMusicNote: 'Pure natural signals · No music or piano',
     alertSoundUploadBtn: 'Upload Audio from Phone',
     alertSoundUploadSub: 'Pick an audio file (MP3, WAV, M4A, OGG) from your device storage.',
@@ -1109,6 +1121,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'Target',
     floatingTasbihExpandPanel: 'Tasbih Controls',
     orbMinimizeLabel: 'Minimize',
+    overlayNoticeGuideTitle: 'Hide Android System Overlay Notice',
+    overlayNoticeGuideDesc: 'The app tasbih notification is removed while keeping the Floating Tasbih visible. To hide the Android system banner:',
+    overlayNoticeStep1: '1. Long-press the "Displaying over other apps" system notification in your shade.',
+    overlayNoticeStep2: '2. Turn off that notification category, or open system notification settings below once.',
+    overlayNoticeOpenBtn: 'Open System Notification Settings',
+    overlayNoticeWebHint: 'On Android APK, this opens Android system notification settings to silence the overlay banner.',
     fastingReminderTitle: 'Voluntary Fasting Reminder (Mon & Thu)',
     fastingReminderSubtitle: 'Evening alert the night before Monday, Thursday, and the White Days (13-15)',
     fastingModeAuto: 'Automatic (Sun & Wed 08:30 PM)',
@@ -1265,6 +1283,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'Rappels aux heures du Fajr, Dhuhr (avant/après), Maghrib et Isha.',
     sunnahDuhaWitrTitle: 'Prières de Douha & Witr',
     sunnahDuhaWitrDesc: 'Rappel pour Douha le matin et la prière du Witr la nuit.',
+    sunnahDuhaTitle: 'Prière de Douha',
+    sunnahDuhaDesc: 'Rappel doux le matin après le lever du soleil pour Douha.',
+    sunnahWitrTitle: 'Prière du Witr',
+    sunnahWitrDesc: 'Rappel du soir pour clôturer votre journée par le Witr.',
     sunnahGoldenWindowsGroup: 'Heures d’Exaucement',
     sunnahFridayHourTitle: 'Heure du Vendredi',
     sunnahFridayHourDesc: 'Alerte spéciale à la dernière heure avant le coucher du soleil le vendredi.',
@@ -1359,8 +1381,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'Activer ou désactiver la vibration douce à l’apparition des pop-ups et lors du tasbih.',
     lockscreenAlertTitle: 'Afficher sur l’écran de verrouillage et allumer l’écran',
     lockscreenAlertDesc: 'Afficher le tasbih flottant et les popups sur l’écran verrouillé, et allumer automatiquement l’écran en veille.',
-    alertSoundSectionTitle: 'Son des Alertes et Invocations',
-    alertSoundSectionSubtitle: 'Choisissez un son doux sans musique ni piano ou importez un audio depuis votre téléphone.',
+    alertSoundSectionTitle: 'Son des fenêtres de Dhikr',
+    alertSoundSectionSubtitle: 'Réservé uniquement aux fenêtres contextuelles de Dhikr (sons doux sans musique ou audio importé).',
     alertSoundNoMusicNote: 'Signaux naturels purs · Sans musique ni piano',
     alertSoundUploadBtn: 'Importer un son du téléphone',
     alertSoundUploadSub: 'Choisissez un fichier audio (MP3, WAV, M4A, OGG) depuis votre appareil.',
@@ -1503,6 +1525,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'Objectif',
     floatingTasbihExpandPanel: 'Options Tasbih',
     orbMinimizeLabel: 'Réduire',
+    overlayNoticeGuideTitle: 'Masquer l’avis système Android',
+    overlayNoticeGuideDesc: 'La notification du Tasbih de l’application est supprimée tout en gardant le Tasbih flottant visible. Pour masquer la bannière système :',
+    overlayNoticeStep1: '1. Appuyez longuement sur la notification système « Affichage par-dessus d’autres applis ».',
+    overlayNoticeStep2: '2. Désactivez cette catégorie de notification ou ouvrez les paramètres système ci-dessous.',
+    overlayNoticeOpenBtn: 'Paramètres de notification système',
+    overlayNoticeWebHint: 'Sur l’application Android, ce bouton ouvre les paramètres système pour masquer cet avis.',
     fastingReminderTitle: 'Rappel de jeûne surérogatoire (Lun & Jeu)',
     fastingReminderSubtitle: 'Alerte en soirée la veille du lundi, jeudi et des jours blancs (13-15)',
     fastingModeAuto: 'Automatique (Dim & Mer 20:30)',
@@ -1659,6 +1687,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'Avisos en Fajr, Dhuhr (antes y después), Maghrib e Isha.',
     sunnahDuhaWitrTitle: 'Oraciones de Duha y Witr',
     sunnahDuhaWitrDesc: 'Recordatorio de Duha por la mañana y Witr por la noche.',
+    sunnahDuhaTitle: 'Oración de Duha',
+    sunnahDuhaDesc: 'Recordatorio matutino tras el amanecer para la oración de Duha.',
+    sunnahWitrTitle: 'Oración de Witr',
+    sunnahWitrDesc: 'Recordatorio nocturno para cerrar tu día con la oración de Witr.',
     sunnahGoldenWindowsGroup: 'Horas de Respuesta al Dua',
     sunnahFridayHourTitle: 'Hora Bendita del Viernes',
     sunnahFridayHourDesc: 'Aviso especial al iniciar la última hora antes del atardecer del viernes.',
@@ -1753,8 +1785,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'Activa o desactiva la vibración suave al aparecer la ventana emergente y al pulsar tasbih.',
     lockscreenAlertTitle: 'Mostrar en pantalla de bloqueo y encender pantalla',
     lockscreenAlertDesc: 'Mostrar el tasbih flotante y ventanas emergentes sobre la pantalla de bloqueo, encendiendo la pantalla apagada.',
-    alertSoundSectionTitle: 'Sonido de Alertas y Recuerdos',
-    alertSoundSectionSubtitle: 'Elige un tono sereno sin música ni piano o sube un audio desde tu teléfono.',
+    alertSoundSectionTitle: 'Sonido de ventanas de Dhikr',
+    alertSoundSectionSubtitle: 'Exclusivo para las ventanas emergentes de Dhikr (tonos serenos sin música o audio propio).',
     alertSoundNoMusicNote: 'Señales naturales puras · Sin música ni piano',
     alertSoundUploadBtn: 'Subir audio del teléfono',
     alertSoundUploadSub: 'Elige un archivo de audio (MP3, WAV, M4A, OGG) de tu dispositivo.',
@@ -1897,6 +1929,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'Meta',
     floatingTasbihExpandPanel: 'Opciones de Tasbih',
     orbMinimizeLabel: 'Minimizar',
+    overlayNoticeGuideTitle: 'Ocultar aviso del sistema Android',
+    overlayNoticeGuideDesc: 'La notificación del Tasbih de la app se ha eliminado manteniendo visible el Tasbih flotante. Para ocultar el aviso del sistema:',
+    overlayNoticeStep1: '1. Mantén pulsada la notificación del sistema «Mostrando sobre otras apps».',
+    overlayNoticeStep2: '2. Desactiva esa categoría de notificación o abre los ajustes del sistema abajo.',
+    overlayNoticeOpenBtn: 'Abrir ajustes de notificaciones del sistema',
+    overlayNoticeWebHint: 'En Android APK, este botón abre los ajustes del sistema para ocultar ese aviso.',
     fastingReminderTitle: 'Recordatorio de ayuno voluntario (Lun y Jue)',
     fastingReminderSubtitle: 'Alerta vespertina la noche anterior a lunes, jueves y días blancos (13-15)',
     fastingModeAuto: 'Automático (Dom y Mié 20:30)',
@@ -2053,6 +2091,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'Sabah, Öğle (ilk ve son), Akşam ve Yatsı sünnet vakitlerinde hatırlatma.',
     sunnahDuhaWitrTitle: 'Kuşluk (Duha) & Vitir Namazları',
     sunnahDuhaWitrDesc: 'Sabah Duha vakti ve gece Vitir namazı hatırlatması.',
+    sunnahDuhaTitle: 'Kuşluk (Duha) Namazı',
+    sunnahDuhaDesc: 'Sabah güneş doğduktan sonra Duha vakti için nazik hatırlatma.',
+    sunnahWitrTitle: 'Vitir Namazı',
+    sunnahWitrDesc: 'Günü Vitir namazı ile tamamlamak için gece hatırlatması.',
     sunnahGoldenWindowsGroup: 'Duanın Kabul Vakitleri',
     sunnahFridayHourTitle: 'Cuma İcabet Saati',
     sunnahFridayHourDesc: 'Cuma günü günbatımından önceki son saat girdiğinde özel uyarı.',
@@ -2147,8 +2189,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'Açılır pencere göründüğünde ve tesbihe dokunulduğunda hafif titreşimi açın veya kapatın.',
     lockscreenAlertTitle: 'Kilit Ekranında Göster ve Ekranı Uyandır',
     lockscreenAlertDesc: 'Yüzen tesbihi ve zikir pencerelerini kilit ekranı üzerinde gösterin ve ekran kapalıyken otomatik uyandırın.',
-    alertSoundSectionTitle: 'Uyarı ve Zikir Sesi',
-    alertSoundSectionSubtitle: 'Müzik ve piyano içermeyen sakin bir ton seçin veya telefonunuzdan ses yükleyin.',
+    alertSoundSectionTitle: 'Zikir Açılır Pencere Sesi',
+    alertSoundSectionSubtitle: 'Yalnızca Zikir açılır pencereleri içindir (müziksiz sakin tonlar veya telefonunuzdan özel ses).',
     alertSoundNoMusicNote: 'Saf doğal sinyaller · Müzik ve piyano yok',
     alertSoundUploadBtn: 'Telefondan Ses Yükle',
     alertSoundUploadSub: 'Cihazınızdan bir ses dosyası (MP3, WAV, M4A, OGG) seçin.',
@@ -2291,6 +2333,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'Hedef',
     floatingTasbihExpandPanel: 'Tesbih Ayarları',
     orbMinimizeLabel: 'Küçült',
+    overlayNoticeGuideTitle: 'Android Sistem Bildirimini Gizle',
+    overlayNoticeGuideDesc: 'Yüzen Tesbih görünür kalırken uygulama bildirimi kaldırıldı. Sistem uyarısını gizlemek için:',
+    overlayNoticeStep1: '1. Bildirim panelinde "Diğer uygulamaların üzerinde gösteriliyor" uyarısına basılı tutun.',
+    overlayNoticeStep2: '2. İlgili bildirim kategorisini kapatın veya aşağıdaki sistem ayarları düğmesini kullanın.',
+    overlayNoticeOpenBtn: 'Sistem Bildirim Ayarlarını Aç',
+    overlayNoticeWebHint: 'Android APK sürümünde bu düğme sistem bildirim ayarlarını doğrudan açar.',
     fastingReminderTitle: 'Nafile Oruç Hatırlatıcısı (Pzt ve Per)',
     fastingReminderSubtitle: 'Pazartesi, Perşembe ve Eyyam-ı Bîz (13-15) öncesi akşam bildirimi',
     fastingModeAuto: 'Otomatik (Paz ve Çar 20:30)',
@@ -2447,6 +2495,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'فجر، ظہر (قبل و بعد)، مغرب اور عشاء کی سنتوں کے اوقات میں یاد دہانی۔',
     sunnahDuhaWitrTitle: 'نمازِ چاشت (ضحیٰ) اور وتر',
     sunnahDuhaWitrDesc: 'صبح نمازِ ضحیٰ اور رات کو نمازِ وتر کی یاد دہانی۔',
+    sunnahDuhaTitle: 'نمازِ چاشت (ضحیٰ)',
+    sunnahDuhaDesc: 'صبح طلوعِ آفتاب کے بعد نمازِ ضحیٰ کی یاد دہانی۔',
+    sunnahWitrTitle: 'نمازِ وتر',
+    sunnahWitrDesc: 'رات کو دن کے اختتام پر نمازِ وتر کی یاد دہانی۔',
     sunnahGoldenWindowsGroup: 'قبولیتِ دعا کے اوقات',
     sunnahFridayHourTitle: 'جمعہ کی قبولیت کی گھڑی',
     sunnahFridayHourDesc: 'جمعہ کے دن غروبِ آفتاب سے آخری گھنٹہ پہلے خصوصی اطلاع۔',
@@ -2541,8 +2593,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'پاپ اپ ونڈو ظاہر ہونے اور تسبیح پر ٹیپ کرنے کے وقت ہلکی وائبریشن آن یا آف کریں۔',
     lockscreenAlertTitle: 'لاک اسکرین پر دکھائیں اور اسکرین روشن کریں',
     lockscreenAlertDesc: 'تسبیح اور دعائیہ پاپ اپس کو لاک اسکرین پر چلائیں اور اسکرین بند ہونے پر بھی خودکار روشن کریں۔',
-    alertSoundSectionTitle: 'تنبیہ اور ذکر کی آواز',
-    alertSoundSectionSubtitle: 'موسیقی اور پیانو سے پاک پرسکون آواز منتخب کریں یا فون سے آڈیو اپلوڈ کریں۔',
+    alertSoundSectionTitle: 'ذکر پاپ اپ ونڈو کی آواز',
+    alertSoundSectionSubtitle: 'صرف ذکر کی پاپ اپ ونڈوز کے لیے مخصوص (موسیقی سے پاک پرسکون آوازیں یا فون سے آڈیو اپلوڈ کریں)۔',
     alertSoundNoMusicNote: 'خالص قدرتی آوازیں · موسیقی اور پیانو کے بغیر',
     alertSoundUploadBtn: 'فون سے آواز لوڈ کریں',
     alertSoundUploadSub: 'اپنے فون سے آڈیو فائل (MP3, WAV, M4A, OGG) منتخب کریں۔',
@@ -2685,6 +2737,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'ہدف',
     floatingTasbihExpandPanel: 'تسبیح کی ترتیبات',
     orbMinimizeLabel: 'چھوٹا کریں',
+    overlayNoticeGuideTitle: 'اینڈرائیڈ سسٹم نوٹیفکیشن چھپائیں',
+    overlayNoticeGuideDesc: 'فلوٹنگ تسبیح کو اسکرین پر برقرار رکھتے ہوئے ایپ کا نوٹیفکیشن ختم کر دیا گیا ہے۔ سسٹم کا نوٹیفکیشن چھپانے کے لیے:',
+    overlayNoticeStep1: '1. نوٹیفکیشن پینل میں «دیگر ایپس کے اوپر دکھایا جا رہا ہے» پر دیر تک دبائے رکھیں۔',
+    overlayNoticeStep2: '2. اس نوٹیفکیشن کی کیٹیگری بند کر دیں یا نیچے دیے گئے بٹن سے سسٹم سیٹنگز کھولیں۔',
+    overlayNoticeOpenBtn: 'سسٹم نوٹیفکیشن سیٹنگز کھولیں',
+    overlayNoticeWebHint: 'اینڈرائیڈ ایپ میں یہ بٹن سسٹم نوٹیفکیشن سیٹنگز کھولتا ہے۔',
     fastingReminderTitle: 'نفلی روزوں کی یاد دہانی (پیر اور جمعرات)',
     fastingReminderSubtitle: 'پیر، جمعرات اور ایامِ بیض (13-15) سے ایک رات پہلے شام کا تنبیہ',
     fastingModeAuto: 'خودکار (اتوار اور بدھ 08:30 شام)',
@@ -2841,6 +2899,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     sunnahRawatib12Desc: 'Pengingat waktu sunnah Subuh, Dzuhur (sebelum/sesudah), Maghrib, dan Isya.',
     sunnahDuhaWitrTitle: 'Shalat Dhuha & Shalat Witir',
     sunnahDuhaWitrDesc: 'Pengingat shalat Dhuha di pagi hari dan shalat Witir di malam hari.',
+    sunnahDuhaTitle: 'Shalat Dhuha',
+    sunnahDuhaDesc: 'Pengingat lembut di pagi hari saat masuk waktu shalat Dhuha.',
+    sunnahWitrTitle: 'Shalat Witir',
+    sunnahWitrDesc: 'Pengingat malam hari untuk menutup hari dengan shalat Witir.',
     sunnahGoldenWindowsGroup: 'Waktu Mustajab Berdoa',
     sunnahFridayHourTitle: 'Waktu Mustajab Hari Jumat',
     sunnahFridayHourDesc: 'Pengingat khusus memasuki jam terakhir sebelum Maghrib hari Jumat.',
@@ -2935,8 +2997,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     vibrationAlertDesc: 'Aktifkan atau nonaktifkan getaran lembut saat pop-up muncul dan saat mengetuk tasbih.',
     lockscreenAlertTitle: 'Tampilkan di Layar Kunci & Bangunkan Layar',
     lockscreenAlertDesc: 'Tampilkan tasbih melayang dan jendela pengingat di atas layar kunci, serta nyalakan layar saat mati.',
-    alertSoundSectionTitle: 'Suara Pengingat & Dzikir',
-    alertSoundSectionSubtitle: 'Pilih suara tenang tanpa musik atau piano, atau unggah audio dari ponsel Anda.',
+    alertSoundSectionTitle: 'Suara Pop-up Dzikir',
+    alertSoundSectionSubtitle: 'Khusus untuk jendela pop-up Dzikir saja (suara tenang tanpa musik atau unggah audio sendiri).',
     alertSoundNoMusicNote: 'Sinyal alami murni · Tanpa musik atau piano',
     alertSoundUploadBtn: 'Unggah Audio dari Ponsel',
     alertSoundUploadSub: 'Pilih berkas audio (MP3, WAV, M4A, OGG) dari penyimpanan perangkat Anda.',
@@ -3079,6 +3141,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihTargetLabel: 'Target',
     floatingTasbihExpandPanel: 'Pengaturan Tasbih',
     orbMinimizeLabel: 'Perkecil',
+    overlayNoticeGuideTitle: 'Sembunyikan Notifikasi Sistem Android',
+    overlayNoticeGuideDesc: 'Notifikasi tasbih aplikasi sudah dihapus sementara Tasbih Mengambang tetap tampil. Untuk menyembunyikan notifikasi sistem:',
+    overlayNoticeStep1: '1. Tekan lama notifikasi sistem "Ditampilkan di atas aplikasi lain" pada panel notifikasi.',
+    overlayNoticeStep2: '2. Matikan kategori notifikasi tersebut atau buka pengaturan sistem melalui tombol di bawah.',
+    overlayNoticeOpenBtn: 'Buka Pengaturan Notifikasi Sistem',
+    overlayNoticeWebHint: 'Pada aplikasi Android, tombol ini membuka pengaturan notifikasi sistem secara langsung.',
     fastingReminderTitle: 'Pengingat Puasa Sunnah (Senin & Kamis)',
     fastingReminderSubtitle: 'Pemberitahuan malam sebelum puasa Senin, Kamis, dan Ayyamul Bidh (13-15)',
     fastingModeAuto: 'Otomatis (Minggu & Rabu 20:30)',

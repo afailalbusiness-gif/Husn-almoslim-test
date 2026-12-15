@@ -9,7 +9,99 @@ export type AlertSoundId =
   | 'clear-ping'
   | 'breeze'
   | 'rain-stream'
+  | 'special'
+  | 'special2'
+  | 'special3'
+  | 'special-silent'
+  | 'special-custom'
+  | 'last-third-1'
+  | 'last-third-2'
+  | 'last-third-3'
+  | 'last-third-4'
+  | 'last-third-silent'
+  | 'last-third-custom'
+  | 'friday-hour-1'
+  | 'friday-hour-2'
+  | 'friday-hour-3'
+  | 'friday-hour-4'
+  | 'friday-hour-silent'
+  | 'friday-hour-custom'
+  | 'witr-1'
+  | 'witr-2'
+  | 'witr-silent'
+  | 'witr-custom'
+  | 'duha-1'
+  | 'duha-2'
+  | 'duha-silent'
+  | 'duha-custom'
+  | 'rawatib-1'
+  | 'rawatib-2'
+  | 'rawatib-3'
+  | 'rawatib-4'
+  | 'rawatib-silent'
+  | 'rawatib-custom'
   | 'custom';
+
+export type LastThirdSoundId =
+  | 'last-third-1'
+  | 'last-third-2'
+  | 'last-third-3'
+  | 'last-third-4'
+  | 'last-third-silent'
+  | 'last-third-custom';
+
+export interface LastThirdSoundConfig {
+  soundId: LastThirdSoundId;
+  customFileName: string | null;
+}
+
+export type FridayHourSoundId =
+  | 'friday-hour-1'
+  | 'friday-hour-2'
+  | 'friday-hour-3'
+  | 'friday-hour-4'
+  | 'friday-hour-silent'
+  | 'friday-hour-custom';
+
+export interface FridayHourSoundConfig {
+  soundId: FridayHourSoundId;
+  customFileName: string | null;
+}
+
+export type WitrSoundId =
+  | 'witr-1'
+  | 'witr-2'
+  | 'witr-silent'
+  | 'witr-custom';
+
+export interface WitrSoundConfig {
+  soundId: WitrSoundId;
+  customFileName: string | null;
+}
+
+export type DuhaSoundId =
+  | 'duha-1'
+  | 'duha-2'
+  | 'duha-silent'
+  | 'duha-custom';
+
+export interface DuhaSoundConfig {
+  soundId: DuhaSoundId;
+  customFileName: string | null;
+}
+
+export type RawatibSoundId =
+  | 'rawatib-1'
+  | 'rawatib-2'
+  | 'rawatib-3'
+  | 'rawatib-4'
+  | 'rawatib-silent'
+  | 'rawatib-custom';
+
+export interface RawatibSoundConfig {
+  soundId: RawatibSoundId;
+  customFileName: string | null;
+}
 
 export interface AlertSoundConfig {
   enabled: boolean;
@@ -35,6 +127,17 @@ const CONFIG_STORAGE_KEY = 'hisn_alert_sound_config_v1';
 const DB_NAME = 'hisn_alert_audio_db';
 const DB_STORE = 'sounds';
 const CUSTOM_SOUND_KEY = 'custom_alert';
+const SPECIAL_CUSTOM_SOUND_KEY = 'special_custom_alert';
+const LAST_THIRD_CUSTOM_SOUND_KEY = 'last_third_custom_alert';
+const LAST_THIRD_CONFIG_KEY = 'hisn_last_third_sound_v1';
+const FRIDAY_CUSTOM_SOUND_KEY = 'friday_hour_custom_alert';
+const FRIDAY_CONFIG_KEY = 'hisn_friday_hour_sound_v1';
+const WITR_CUSTOM_SOUND_KEY = 'witr_custom_alert';
+const WITR_CONFIG_KEY = 'hisn_witr_sound_v1';
+const DUHA_CUSTOM_SOUND_KEY = 'duha_custom_alert';
+const DUHA_CONFIG_KEY = 'hisn_duha_sound_v1';
+const RAWATIB_CUSTOM_SOUND_KEY = 'rawatib_custom_alert';
+const RAWATIB_CONFIG_KEY = 'hisn_rawatib_sound_v1';
 const MAX_CUSTOM_AUDIO_BYTES = 8 * 1024 * 1024; // 8 MB
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -142,11 +245,11 @@ function openAudioDb(): Promise<IDBDatabase> {
   });
 }
 
-async function saveCustomAudioBlob(blob: Blob): Promise<void> {
+async function saveCustomAudioBlob(blob: Blob, key: string = CUSTOM_SOUND_KEY): Promise<void> {
   const db = await openAudioDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(DB_STORE, 'readwrite');
-    tx.objectStore(DB_STORE).put(blob, CUSTOM_SOUND_KEY);
+    tx.objectStore(DB_STORE).put(blob, key);
     tx.oncomplete = () => {
       db.close();
       resolve();
@@ -158,12 +261,12 @@ async function saveCustomAudioBlob(blob: Blob): Promise<void> {
   });
 }
 
-async function loadCustomAudioBlob(): Promise<Blob | null> {
+async function loadCustomAudioBlob(key: string = CUSTOM_SOUND_KEY): Promise<Blob | null> {
   try {
     const db = await openAudioDb();
     return await new Promise((resolve) => {
       const tx = db.transaction(DB_STORE, 'readonly');
-      const req = tx.objectStore(DB_STORE).get(CUSTOM_SOUND_KEY);
+      const req = tx.objectStore(DB_STORE).get(key);
       req.onsuccess = () => {
         const res = req.result;
         db.close();
@@ -256,6 +359,368 @@ export async function uploadCustomAlertAudio(
   }
 }
 
+function dispatchSunnahSoundUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hisn-sunnah-sound-updated'));
+  }
+}
+
+async function syncCategoryCustomAudioToNative(categoryKey: string, file: Blob): Promise<void> {
+  if (
+    typeof window !== 'undefined' &&
+    typeof (window as any).HisnNative?.setCategoryCustomAudio === 'function'
+  ) {
+    try {
+      const base64 = await fileToBase64Payload(file);
+      (window as any).HisnNative.setCategoryCustomAudio(categoryKey, base64);
+    } catch {
+      // Ignore native bridge sync error
+    }
+  }
+}
+
+export async function uploadSpecialCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, SPECIAL_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('special-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const VALID_LAST_THIRD_SOUND_IDS: readonly LastThirdSoundId[] = [
+  'last-third-1',
+  'last-third-2',
+  'last-third-3',
+  'last-third-4',
+  'last-third-silent',
+  'last-third-custom',
+];
+
+export function loadLastThirdSoundConfig(): LastThirdSoundConfig {
+  try {
+    const raw = localStorage.getItem(LAST_THIRD_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LastThirdSoundConfig>;
+      const soundId = VALID_LAST_THIRD_SOUND_IDS.includes(parsed.soundId as LastThirdSoundId)
+        ? (parsed.soundId as LastThirdSoundId)
+        : 'last-third-1';
+      const customFileName =
+        typeof parsed.customFileName === 'string' && parsed.customFileName.trim()
+          ? parsed.customFileName.trim()
+          : null;
+      return {
+        soundId: soundId === 'last-third-custom' && !customFileName ? 'last-third-1' : soundId,
+        customFileName,
+      };
+    }
+  } catch {
+    // Fallback to default
+  }
+  return {
+    soundId: 'last-third-1',
+    customFileName: null,
+  };
+}
+
+export function saveLastThirdSoundConfig(config: LastThirdSoundConfig): void {
+  try {
+    localStorage.setItem(LAST_THIRD_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage error
+  }
+  dispatchSunnahSoundUpdated();
+}
+
+export async function uploadLastThirdCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, LAST_THIRD_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('last-third-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const VALID_FRIDAY_SOUND_IDS: readonly FridayHourSoundId[] = [
+  'friday-hour-1',
+  'friday-hour-2',
+  'friday-hour-3',
+  'friday-hour-4',
+  'friday-hour-silent',
+  'friday-hour-custom',
+];
+
+export function loadFridayHourSoundConfig(): FridayHourSoundConfig {
+  try {
+    const raw = localStorage.getItem(FRIDAY_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<FridayHourSoundConfig>;
+      const soundId = VALID_FRIDAY_SOUND_IDS.includes(parsed.soundId as FridayHourSoundId)
+        ? (parsed.soundId as FridayHourSoundId)
+        : 'friday-hour-1';
+      const customFileName =
+        typeof parsed.customFileName === 'string' && parsed.customFileName.trim()
+          ? parsed.customFileName.trim()
+          : null;
+      return {
+        soundId: soundId === 'friday-hour-custom' && !customFileName ? 'friday-hour-1' : soundId,
+        customFileName,
+      };
+    }
+  } catch {
+    // Fallback to default
+  }
+  return {
+    soundId: 'friday-hour-1',
+    customFileName: null,
+  };
+}
+
+export function saveFridayHourSoundConfig(config: FridayHourSoundConfig): void {
+  try {
+    localStorage.setItem(FRIDAY_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage error
+  }
+  dispatchSunnahSoundUpdated();
+}
+
+export async function uploadFridayCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, FRIDAY_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('friday-hour-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const VALID_WITR_SOUND_IDS: readonly WitrSoundId[] = [
+  'witr-1',
+  'witr-2',
+  'witr-silent',
+  'witr-custom',
+];
+
+export function loadWitrSoundConfig(): WitrSoundConfig {
+  try {
+    const raw = localStorage.getItem(WITR_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<WitrSoundConfig>;
+      const soundId = VALID_WITR_SOUND_IDS.includes(parsed.soundId as WitrSoundId)
+        ? (parsed.soundId as WitrSoundId)
+        : 'witr-1';
+      const customFileName =
+        typeof parsed.customFileName === 'string' && parsed.customFileName.trim()
+          ? parsed.customFileName.trim()
+          : null;
+      return {
+        soundId: soundId === 'witr-custom' && !customFileName ? 'witr-1' : soundId,
+        customFileName,
+      };
+    }
+  } catch {
+    // Fallback to default
+  }
+  return {
+    soundId: 'witr-1',
+    customFileName: null,
+  };
+}
+
+export function saveWitrSoundConfig(config: WitrSoundConfig): void {
+  try {
+    localStorage.setItem(WITR_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage error
+  }
+  dispatchSunnahSoundUpdated();
+}
+
+export async function uploadWitrCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, WITR_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('witr-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const VALID_DUHA_SOUND_IDS: readonly DuhaSoundId[] = [
+  'duha-1',
+  'duha-2',
+  'duha-silent',
+  'duha-custom',
+];
+
+export function loadDuhaSoundConfig(): DuhaSoundConfig {
+  try {
+    const raw = localStorage.getItem(DUHA_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DuhaSoundConfig>;
+      const soundId = VALID_DUHA_SOUND_IDS.includes(parsed.soundId as DuhaSoundId)
+        ? (parsed.soundId as DuhaSoundId)
+        : 'duha-1';
+      const customFileName =
+        typeof parsed.customFileName === 'string' && parsed.customFileName.trim()
+          ? parsed.customFileName.trim()
+          : null;
+      return {
+        soundId: soundId === 'duha-custom' && !customFileName ? 'duha-1' : soundId,
+        customFileName,
+      };
+    }
+  } catch {
+    // Fallback to default
+  }
+  return {
+    soundId: 'duha-1',
+    customFileName: null,
+  };
+}
+
+export function saveDuhaSoundConfig(config: DuhaSoundConfig): void {
+  try {
+    localStorage.setItem(DUHA_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage error
+  }
+  dispatchSunnahSoundUpdated();
+}
+
+export async function uploadDuhaCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, DUHA_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('duha-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const VALID_RAWATIB_SOUND_IDS: readonly RawatibSoundId[] = [
+  'rawatib-1',
+  'rawatib-2',
+  'rawatib-3',
+  'rawatib-4',
+  'rawatib-silent',
+  'rawatib-custom',
+];
+
+export function loadRawatibSoundConfig(): RawatibSoundConfig {
+  try {
+    const raw = localStorage.getItem(RAWATIB_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<RawatibSoundConfig>;
+      const soundId = VALID_RAWATIB_SOUND_IDS.includes(parsed.soundId as RawatibSoundId)
+        ? (parsed.soundId as RawatibSoundId)
+        : 'rawatib-1';
+      const customFileName =
+        typeof parsed.customFileName === 'string' && parsed.customFileName.trim()
+          ? parsed.customFileName.trim()
+          : null;
+      return {
+        soundId: soundId === 'rawatib-custom' && !customFileName ? 'rawatib-1' : soundId,
+        customFileName,
+      };
+    }
+  } catch {
+    // Fallback to default
+  }
+  return {
+    soundId: 'rawatib-1',
+    customFileName: null,
+  };
+}
+
+export function saveRawatibSoundConfig(config: RawatibSoundConfig): void {
+  try {
+    localStorage.setItem(RAWATIB_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage error
+  }
+  dispatchSunnahSoundUpdated();
+}
+
+export async function uploadRawatibCustomAudio(
+  file: File
+): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'invalid' | 'too_large' | 'failed' }> {
+  const isAudioMime = file.type.startsWith('audio/');
+  const hasAudioExt = /\.(mp3|wav|ogg|m4a|aac|opus|flac|webm|3gp|amr)$/i.test(file.name);
+  if (!isAudioMime && !hasAudioExt) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (file.size <= 0 || file.size > MAX_CUSTOM_AUDIO_BYTES) {
+    return { ok: false, reason: 'too_large' };
+  }
+
+  try {
+    await saveCustomAudioBlob(file, RAWATIB_CUSTOM_SOUND_KEY);
+    await syncCategoryCustomAudioToNative('rawatib-custom', file);
+    return { ok: true, fileName: file.name };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
 export function stopAlertSoundPlayback(): void {
   if (activeStopTimer !== null) {
     window.clearTimeout(activeStopTimer);
@@ -290,7 +755,7 @@ export function stopAlertSoundPlayback(): void {
 /**
  * Pure non-musical Web Audio synthesis (zero piano, zero instruments, zero musical melodies).
  */
-function playSynthesizedPreset(soundId: Exclude<AlertSoundId, 'custom' | 'silent'>): boolean {
+function playSynthesizedPreset(soundId: AlertSoundId): boolean {
   const ctx = getAudioContext();
   if (!ctx) return false;
   const now = ctx.currentTime + 0.015;
@@ -524,6 +989,437 @@ export async function playAlertSoundById(
   stopAlertSoundPlayback();
   if (soundId === 'silent') {
     onEnded?.();
+    return;
+  }
+
+  if (soundId === 'special-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (soundId === 'special' || soundId === 'special2' || soundId === 'special3') {
+    try {
+      const src =
+        soundId === 'special3'
+          ? '/sounds/special_reminder_3.wav'
+          : soundId === 'special2'
+          ? '/sounds/special_reminder_2.wav'
+          : '/sounds/special_reminder.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'special-custom') {
+    const blob = await loadCustomAudioBlob(SPECIAL_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('special', onEnded);
+    return;
+  }
+
+  if (soundId === 'last-third-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (
+    soundId === 'last-third-1' ||
+    soundId === 'last-third-2' ||
+    soundId === 'last-third-3' ||
+    soundId === 'last-third-4'
+  ) {
+    try {
+      const src =
+        soundId === 'last-third-4'
+          ? '/sounds/last_third_4.wav'
+          : soundId === 'last-third-3'
+          ? '/sounds/last_third_3.wav'
+          : soundId === 'last-third-2'
+          ? '/sounds/last_third_2.wav'
+          : '/sounds/last_third_1.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'last-third-custom') {
+    const blob = await loadCustomAudioBlob(LAST_THIRD_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('last-third-1', onEnded);
+    return;
+  }
+
+  if (soundId === 'friday-hour-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (
+    soundId === 'friday-hour-1' ||
+    soundId === 'friday-hour-2' ||
+    soundId === 'friday-hour-3' ||
+    soundId === 'friday-hour-4'
+  ) {
+    try {
+      const src =
+        soundId === 'friday-hour-4'
+          ? '/sounds/friday_hour_4.wav'
+          : soundId === 'friday-hour-3'
+          ? '/sounds/friday_hour_3.wav'
+          : soundId === 'friday-hour-2'
+          ? '/sounds/friday_hour_2.wav'
+          : '/sounds/friday_hour_1.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'friday-hour-custom') {
+    const blob = await loadCustomAudioBlob(FRIDAY_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('friday-hour-1', onEnded);
+    return;
+  }
+
+  if (soundId === 'witr-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (soundId === 'witr-1' || soundId === 'witr-2') {
+    try {
+      const src = soundId === 'witr-2' ? '/sounds/witr_2.wav' : '/sounds/witr_1.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'witr-custom') {
+    const blob = await loadCustomAudioBlob(WITR_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('witr-1', onEnded);
+    return;
+  }
+
+  if (soundId === 'duha-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (soundId === 'duha-1' || soundId === 'duha-2') {
+    try {
+      const src = soundId === 'duha-2' ? '/sounds/duha_2.wav' : '/sounds/duha_1.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'duha-custom') {
+    const blob = await loadCustomAudioBlob(DUHA_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('duha-1', onEnded);
+    return;
+  }
+
+  if (soundId === 'rawatib-silent') {
+    onEnded?.();
+    return;
+  }
+
+  if (
+    soundId === 'rawatib-1' ||
+    soundId === 'rawatib-2' ||
+    soundId === 'rawatib-3' ||
+    soundId === 'rawatib-4'
+  ) {
+    try {
+      const src =
+        soundId === 'rawatib-4'
+          ? '/sounds/rawatib_4.wav'
+          : soundId === 'rawatib-3'
+          ? '/sounds/rawatib_3.wav'
+          : soundId === 'rawatib-2'
+          ? '/sounds/rawatib_2.wav'
+          : '/sounds/rawatib_1.wav';
+      const audio = new Audio(src);
+      activeHtmlAudio = audio;
+      audio.volume = 0.95;
+      const cleanup = () => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+        }
+        onEnded?.();
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      activeStopTimer = window.setTimeout(() => {
+        if (activeHtmlAudio === audio) {
+          stopAlertSoundPlayback();
+          onEnded?.();
+        }
+      }, 10000);
+      return;
+    } catch {
+      stopAlertSoundPlayback();
+    }
+  }
+
+  if (soundId === 'rawatib-custom') {
+    const blob = await loadCustomAudioBlob(RAWATIB_CUSTOM_SOUND_KEY);
+    if (blob) {
+      try {
+        const url = URL.createObjectURL(blob);
+        activeObjectUrl = url;
+        const audio = new Audio(url);
+        activeHtmlAudio = audio;
+        audio.volume = 0.9;
+        const cleanup = () => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+          }
+          onEnded?.();
+        };
+        audio.onended = cleanup;
+        audio.onerror = cleanup;
+        await audio.play();
+        activeStopTimer = window.setTimeout(() => {
+          if (activeHtmlAudio === audio) {
+            stopAlertSoundPlayback();
+            onEnded?.();
+          }
+        }, 12000);
+        return;
+      } catch {
+        stopAlertSoundPlayback();
+      }
+    }
+    await playAlertSoundById('rawatib-1', onEnded);
     return;
   }
 

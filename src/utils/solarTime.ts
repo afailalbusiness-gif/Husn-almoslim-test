@@ -4,6 +4,8 @@ import {
   resolveValidTz,
   type GeoCoords,
 } from '../services/prayerTimes';
+import type { SunnahTimesConfig } from '../types/hisn';
+import { loadSunnahTimesConfig } from './sunnahStorage';
 
 export type { GeoCoords };
 
@@ -700,9 +702,25 @@ const SUNNAH_ALERT_COPY: Record<
 
 export interface SunnahAlertToggles {
   rawatib12: boolean;
-  duhaAndWitr: boolean;
+  duha: boolean;
+  witr: boolean;
   fridayHour: boolean;
   lastThirdNight: boolean;
+}
+
+function makeCustomDayMs(baseDate: Date, offsetDays: number, hhmm: string): number {
+  const [hStr, mStr] = (hhmm || '08:00').split(':');
+  const h = Math.min(23, Math.max(0, Number(hStr) || 0));
+  const m = Math.min(59, Math.max(0, Number(mStr) || 0));
+  return new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate() + offsetDays,
+    h,
+    m,
+    0,
+    0
+  ).getTime();
 }
 
 export function getUpcomingSunnahScheduleEvents(
@@ -710,7 +728,8 @@ export function getUpcomingSunnahScheduleEvents(
   coords: GeoCoords | null | undefined,
   toggles: SunnahAlertToggles,
   language: 'ar' | 'en' | 'fr' | 'es' | 'tr' | 'ur' | 'id',
-  daysAhead = 3
+  daysAhead = 3,
+  customTimes: SunnahTimesConfig = loadSunnahTimesConfig()
 ): ScheduledSunnahEvent[] {
   const events: ScheduledSunnahEvent[] = [];
   const nowMs = now.getTime();
@@ -745,25 +764,56 @@ export function getUpcomingSunnahScheduleEvents(
       maghribMs + Math.round(((nextDayPrayers.fajr.getTime() - maghribMs) * 2) / 3);
 
     if (toggles.rawatib12) {
-      pushIfUpcoming('rawatib-fajr', fajrMs + 5 * 60 * 1000);
-      pushIfUpcoming('rawatib-dhuhr-pre', dhuhrMs - 10 * 60 * 1000);
-      pushIfUpcoming('rawatib-dhuhr-post', dhuhrMs + 22 * 60 * 1000);
-      pushIfUpcoming('rawatib-maghrib', maghribMs + 15 * 60 * 1000);
-      pushIfUpcoming('rawatib-isha', ishaMs + 15 * 60 * 1000);
+      if (customTimes.rawatibMode === 'custom') {
+        pushIfUpcoming('rawatib-fajr', makeCustomDayMs(now, offset, customTimes.rawatibTimes.fajr));
+        pushIfUpcoming('rawatib-dhuhr-pre', makeCustomDayMs(now, offset, customTimes.rawatibTimes.dhuhrPre));
+        pushIfUpcoming('rawatib-dhuhr-post', makeCustomDayMs(now, offset, customTimes.rawatibTimes.dhuhrPost));
+        pushIfUpcoming('rawatib-maghrib', makeCustomDayMs(now, offset, customTimes.rawatibTimes.maghrib));
+        pushIfUpcoming('rawatib-isha', makeCustomDayMs(now, offset, customTimes.rawatibTimes.isha));
+      } else {
+        pushIfUpcoming('rawatib-fajr', fajrMs + 5 * 60 * 1000);
+        pushIfUpcoming('rawatib-dhuhr-pre', dhuhrMs - 10 * 60 * 1000);
+        pushIfUpcoming('rawatib-dhuhr-post', dhuhrMs + 22 * 60 * 1000);
+        pushIfUpcoming('rawatib-maghrib', maghribMs + 15 * 60 * 1000);
+        pushIfUpcoming('rawatib-isha', ishaMs + 15 * 60 * 1000);
+      }
     }
 
-    if (toggles.duhaAndWitr) {
-      pushIfUpcoming('duha', sunriseMs + 22 * 60 * 1000);
-      pushIfUpcoming('witr', ishaMs + 45 * 60 * 1000);
+    if (toggles.duha) {
+      pushIfUpcoming(
+        'duha',
+        customTimes.duha.mode === 'custom'
+          ? makeCustomDayMs(now, offset, customTimes.duha.customTime)
+          : sunriseMs + 22 * 60 * 1000
+      );
+    }
+
+    if (toggles.witr) {
+      pushIfUpcoming(
+        'witr',
+        customTimes.witr.mode === 'custom'
+          ? makeCustomDayMs(now, offset, customTimes.witr.customTime)
+          : ishaMs + 45 * 60 * 1000
+      );
     }
 
     const dayCheck = new Date(now.getTime() + offset * 86400000);
     if (toggles.fridayHour && getLocalClockInTz(dayCheck, geo.tz).isFriday) {
-      pushIfUpcoming('friday-hour', maghribMs - 60 * 60 * 1000);
+      pushIfUpcoming(
+        'friday-hour',
+        customTimes.fridayHour.mode === 'custom'
+          ? makeCustomDayMs(now, offset, customTimes.fridayHour.customTime)
+          : maghribMs - 60 * 60 * 1000
+      );
     }
 
     if (toggles.lastThirdNight) {
-      pushIfUpcoming('last-third', nightLastThirdMs);
+      pushIfUpcoming(
+        'last-third',
+        customTimes.lastThirdNight.mode === 'custom'
+          ? makeCustomDayMs(now, offset, customTimes.lastThirdNight.customTime)
+          : nightLastThirdMs
+      );
     }
   }
 

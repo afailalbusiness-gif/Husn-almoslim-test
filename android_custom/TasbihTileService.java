@@ -13,8 +13,7 @@ import android.service.quicksettings.TileService;
 
 /**
  * Android Quick Settings Tile for the Floating Tasbih.
- * Accurately reflects live active/inactive state and toggles Tasbih ON/OFF
- * with immediate tile color and subtitle updates.
+ * Starts/stops FloatingTasbihService without posting any persistent foreground notification.
  */
 public class TasbihTileService extends TileService {
 
@@ -72,14 +71,31 @@ public class TasbihTileService extends TileService {
         renderTileState(nextActive, prefs.getInt("floating_count", 0));
 
         Intent serviceIntent = new Intent(this, FloatingTasbihService.class);
-        serviceIntent.setAction(nextActive ? "TOGGLE_ON" : "TOGGLE_OFF");
-        try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                startForegroundService(serviceIntent);
-            } else {
-                startService(serviceIntent);
+        if (!nextActive) {
+            try {
+                stopService(serviceIntent);
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
+            return;
+        }
+
+        serviceIntent.setAction("TOGGLE_ON");
+        try {
+            startService(serviceIntent);
+        } catch (Exception blocked) {
+            // Android 12+ fallback if background service start is restricted while screen/QS shade is active
+            Intent launch = new Intent(this, MainActivity.class);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            launch.putExtra("hisn_tile_launch_tasbih", true);
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startActivityAndCollapse(PendingIntent.getActivity(
+                            this, 2, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                } else {
+                    startActivityAndCollapse(launch);
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 }

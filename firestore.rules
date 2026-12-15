@@ -87,9 +87,9 @@ service cloud.firestore {
     }
 
     match /challengeParticipants/{userId} {
-      // Public non-PII leaderboard readable by verified signed-in participants
-      allow get: if isVerifiedUser() && isValidId(userId);
-      allow list: if isVerifiedUser();
+      // Public non-PII leaderboard readable by all visitors; writes strictly owner-only
+      allow get: if isValidId(userId);
+      allow list: if true;
 
       allow create: if isOwner(userId)
         && isValidId(userId)

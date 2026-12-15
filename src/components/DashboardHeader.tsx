@@ -913,78 +913,83 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Illuminated Horizontal Progress Track (Always Originates at Sunrise Edge -> Dark Remaining Side Toward Sunset) */}
+            {/* Illuminated Horizontal Progress Track: Day originates at Sunrise -> Sunset; Night originates at Sunset -> Sunrise */}
             <div className="space-y-2" dir={isRtl ? 'rtl' : 'ltr'}>
               <div className="relative py-2">
-                <div
-                  className="relative h-2.5 w-full rounded-full overflow-visible border"
-                  style={{
-                    backgroundColor: 'var(--track-bg)',
-                    borderColor: 'var(--border-subtle)',
-                    boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14)',
-                  }}
-                >
-                  {/* Glowing lit portion starting strictly at Sunrise edge */}
-                  <div
-                    className="absolute inset-y-0 rounded-full"
-                    style={{
-                      ...(isRtl ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
-                      width: `${displaySolarPercent}%`,
-                      transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
-                      background: solar.isDaylight
-                        ? `linear-gradient(${isRtl ? '270deg' : '90deg'}, var(--accent), var(--accent-gold))`
-                        : `linear-gradient(${isRtl ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.55), var(--accent))`,
-                      boxShadow: solar.isDaylight
-                        ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.58 + sweepGlow * 0.35).toFixed(2)})`
-                        : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.52 + sweepGlow * 0.35).toFixed(2)})`,
-                    }}
-                  />
+                {(() => {
+                  const startsFromRight = isRtl ? solar.isDaylight : !solar.isDaylight;
+                  return (
+                    <div
+                      className="relative h-2.5 w-full rounded-full overflow-visible border"
+                      style={{
+                        backgroundColor: 'var(--track-bg)',
+                        borderColor: 'var(--border-subtle)',
+                        boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14)',
+                      }}
+                    >
+                      {/* Glowing lit portion originating at Sunrise (day) or Sunset (night) */}
+                      <div
+                        className="absolute inset-y-0 rounded-full"
+                        style={{
+                          ...(startsFromRight ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
+                          width: `${displaySolarPercent}%`,
+                          transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
+                          background: solar.isDaylight
+                            ? `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, var(--accent), var(--accent-gold))`
+                            : `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.55), var(--accent))`,
+                          boxShadow: solar.isDaylight
+                            ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.58 + sweepGlow * 0.35).toFixed(2)})`
+                            : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.52 + sweepGlow * 0.35).toFixed(2)})`,
+                        }}
+                      />
 
-                  {/* Moving glowing Sun (daylight) / Moon (night) indicator orb */}
-                  <div
-                    className="absolute top-1/2 w-7 h-7 rounded-full flex items-center justify-center border-[1.5px] z-10"
-                    style={{
-                      ...(isRtl
-                        ? {
-                            right: `${displaySolarPercent}%`,
-                            left: 'auto',
-                            transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
-                          }
-                        : {
-                            left: `${displaySolarPercent}%`,
-                            right: 'auto',
-                            transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
-                          }),
-                      transition:
-                        sweepPhase !== 'done'
-                          ? 'none'
-                          : `${isRtl ? 'right' : 'left'} 700ms ease, transform 300ms ease`,
-                      backgroundColor: 'var(--bg-surface-strong)',
-                      borderColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
-                      color: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
-                      boxShadow: solar.isDaylight
-                        ? `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.62 + sweepGlow * 0.32).toFixed(2)})`
-                        : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
-                    }}
-                    aria-label={solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
-                  >
-                    {solar.isDaylight ? (
-                      <Sun
-                        className="w-4 h-4"
-                        fill="currentColor"
-                        fillOpacity={0.28}
-                        strokeWidth={2.2}
-                      />
-                    ) : (
-                      <Moon
-                        className="w-4 h-4"
-                        fill="currentColor"
-                        fillOpacity={0.32}
-                        strokeWidth={2.1}
-                      />
-                    )}
-                  </div>
-                </div>
+                      {/* Moving glowing Sun (daylight) / Moon (night) indicator orb */}
+                      <div
+                        className="absolute top-1/2 w-7 h-7 rounded-full flex items-center justify-center border-[1.5px] z-10"
+                        style={{
+                          ...(startsFromRight
+                            ? {
+                                right: `${displaySolarPercent}%`,
+                                left: 'auto',
+                                transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
+                              }
+                            : {
+                                left: `${displaySolarPercent}%`,
+                                right: 'auto',
+                                transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
+                              }),
+                          transition:
+                            sweepPhase !== 'done'
+                              ? 'none'
+                              : `${startsFromRight ? 'right' : 'left'} 700ms ease, transform 300ms ease`,
+                          backgroundColor: 'var(--bg-surface-strong)',
+                          borderColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
+                          color: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
+                          boxShadow: solar.isDaylight
+                            ? `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.62 + sweepGlow * 0.32).toFixed(2)})`
+                            : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
+                        }}
+                        aria-label={solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
+                      >
+                        {solar.isDaylight ? (
+                          <Sun
+                            className="w-4 h-4"
+                            fill="currentColor"
+                            fillOpacity={0.28}
+                            strokeWidth={2.2}
+                          />
+                        ) : (
+                          <Moon
+                            className="w-4 h-4"
+                            fill="currentColor"
+                            fillOpacity={0.32}
+                            strokeWidth={2.1}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div

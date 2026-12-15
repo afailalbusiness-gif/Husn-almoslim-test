@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Crown,
+  ExternalLink,
+  Globe,
   Link2,
   LogIn,
   LogOut,
@@ -13,7 +16,14 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -36,6 +46,11 @@ import {
   computeChallengeStats,
   saveChallengeProfileCache,
 } from '../services/challengeSync';
+import {
+  hasHisnNativeBridge,
+  isAndroidNative,
+  openExternalBrowser,
+} from '../services/nativeNotifications';
 import { useBackCloseHandler } from '../utils/backNavigation';
 
 interface ChallengeProfileDoc {
@@ -65,8 +80,12 @@ interface ChallengeViewProps {
   allLogs: Record<string, number>;
 }
 
-const SHARED_APP_URL =
-  'https://ais-pre-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
+const DEV_APP_URL =
+  'https://ais-dev-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
+const CANONICAL_APP_URL =
+  'https://aistudio.google.com/apps/f90626df-9ae3-4202-9583-82a77e703f4d';
+const DEFAULT_FALLBACK_URL = DEV_APP_URL;
+
 const ENV_PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
 const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
 
@@ -90,7 +109,7 @@ function isPublicProductionOrigin(origin: string, hostname: string): boolean {
     lowerHost !== '127.0.0.1' &&
     lowerHost !== '0.0.0.0' &&
     !lowerHost.endsWith('.local') &&
-    !lowerHost.startsWith('ais-dev-')
+    !lowerHost.startsWith('capacitor')
   );
 }
 
@@ -116,7 +135,31 @@ function getDefaultPublicBaseUrl(): string {
     }
   }
 
-  return SHARED_APP_URL;
+  return DEFAULT_FALLBACK_URL;
+}
+
+function formatAuthErrorMessage(err: unknown): string {
+  if (!err) return '';
+  const errorObj = err as { code?: string; message?: string };
+  const code = errorObj?.code || '';
+  const message = errorObj?.message || String(err);
+
+  if (code === 'auth/popup-blocked') {
+    return 'حظر المتصفح نافذة تسجيل الدخول المنبثقة (بسبب مانع النوافذ أو دروع Brave). يرجى الضغط على زر "التحويل المباشر" أدناه للمتابعة، أو السماح بالنوافذ المنبثقة.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. يمكنك المحاولة مرة أخرى.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'المتصفح يمنع التخزين أو ملفات تعريف الارتباط للطرف الثالث. اضغط على زر "التحويل المباشر" لإتمام التسجيل.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'هذا النطاق يحتاج إلى إذن الدخول في إعدادات التطبيق.';
+  }
+  return `تعذر إكمال تسجيل الدخول (${code || message})`;
 }
 
 function buildSafeChallengeUrl(rawBase: string): string {
@@ -140,7 +183,12 @@ function buildSafeChallengeUrl(rawBase: string): string {
 function loadCustomInviteBaseUrl(): string {
   if (typeof window === 'undefined') return '';
   try {
-    return window.localStorage.getItem(INVITE_URL_STORAGE_KEY) || '';
+    const val = window.localStorage.getItem(INVITE_URL_STORAGE_KEY) || '';
+    if (val.includes('ais-pre-')) {
+      window.localStorage.removeItem(INVITE_URL_STORAGE_KEY);
+      return '';
+    }
+    return val;
   } catch {
     return '';
   }
@@ -269,6 +317,25 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     }
   };
 
+  // Listen to redirect auth result if user was redirected back
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!active) return;
+        if (result?.user) {
+          setFirebaseUser(result.user);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(formatAuthErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Listen to Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -276,7 +343,6 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       setAuthReady(true);
       if (!user) {
         setProfileDocExists(null);
-        setParticipants([]);
         lastSyncedTotalRef.current = null;
         lastSyncedDateRef.current = '';
         clearChallengeProfileCache();
@@ -441,9 +507,9 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     };
   }, []);
 
-  // Real-time Firestore leaderboard listener capped strictly to Top 50 participants
+  // Real-time Firestore leaderboard listener capped strictly to Top 50 participants (public read)
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady) return;
 
     setLoadingLeaderboard(true);
     const scoreField =
@@ -476,16 +542,33 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     );
 
     return unsubscribe;
-  }, [authReady, firebaseUser, timeFilter]);
+  }, [authReady, timeFilter]);
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = async (useRedirect = false) => {
     setAuthError(null);
     setAuthBusy(true);
     try {
+      if (useRedirect) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setAuthError(msg);
+      const code = (err as { code?: string })?.code;
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/web-storage-unsupported' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(formatAuthErrorMessage(redirectErr));
+        }
+      } else {
+        setAuthError(formatAuthErrorMessage(err));
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -871,31 +954,68 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
 
           {authError && (
             <div
-              className="text-xs px-3 py-2 rounded-xl border"
+              className="text-xs px-3.5 py-2.5 rounded-xl border text-right leading-relaxed flex items-start gap-2"
               style={{
                 backgroundColor: 'var(--danger-bg)',
                 borderColor: 'var(--danger-border)',
                 color: 'var(--danger-text)',
               }}
             >
-              {authError}
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex-1 break-words">{authError}</div>
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={authBusy || !authReady}
-            onClick={handleGoogleLogin}
-            className="w-full h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 cursor-pointer transition-transform active:scale-[0.98] disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--accent-contrast)',
-              boxShadow: '0 8px 24px -6px rgba(var(--accent-rgb), 0.5)',
-            }}
-          >
-            <LogIn className="w-4 h-4" />
-            <span>{t.challengeGoogleLoginBtn}</span>
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={authBusy || !authReady}
+              onClick={() => handleGoogleLogin(false)}
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 cursor-pointer transition-transform active:scale-[0.98] disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+                boxShadow: '0 8px 24px -6px rgba(var(--accent-rgb), 0.5)',
+              }}
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>{t.challengeGoogleLoginBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={authBusy || !authReady}
+              onClick={() => handleGoogleLogin(true)}
+              className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer border transition-colors opacity-90 hover:opacity-100"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>المتابعة عبر التحويل المباشر (Direct Redirect)</span>
+            </button>
+
+            {(isAndroidNative || hasHisnNativeBridge()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetUrl = buildSafeChallengeUrl(getDefaultPublicBaseUrl());
+                  openExternalBrowser(targetUrl);
+                }}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer border transition-colors"
+                style={{
+                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.08)',
+                  borderColor: 'rgba(var(--accent-gold-rgb), 0.3)',
+                  color: 'var(--accent-gold)',
+                }}
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>فتح صفحة التحدي في متصفح خارجي (Chrome / Brave)</span>
+              </button>
+            )}
+          </div>
         </section>
       ) : (
         <section className="glass-card rounded-3xl p-5 sm:p-6">
@@ -1011,14 +1131,37 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
           </div>
         </div>
 
-        {!firebaseUser ? (
-          <div className="glass-card rounded-2xl p-8 text-center space-y-3">
-            <Users className="w-8 h-8 mx-auto opacity-75" style={{ color: 'var(--accent)' }} />
-            <p className="text-xs sm:text-sm leading-relaxed max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
-              {t.challengeSignInToViewNote}
-            </p>
+        {!firebaseUser && (
+          <div
+            className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 border"
+            style={{
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.3)',
+              backgroundColor: 'rgba(var(--accent-gold-rgb), 0.06)',
+            }}
+          >
+            <div className="flex items-center gap-3 text-center sm:text-right">
+              <Users className="w-5 h-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+              <div className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {t.challengeSignInToViewNote}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={authBusy || !authReady}
+              onClick={() => handleGoogleLogin(false)}
+              className="px-4 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer flex items-center gap-2 transition-transform active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>{t.challengeGoogleLoginBtn}</span>
+            </button>
           </div>
-        ) : loadingLeaderboard ? (
+        )}
+
+        {loadingLeaderboard ? (
           <div className="space-y-2.5 py-2">
             {[0, 1, 2].map((skeletonIdx) => (
               <div

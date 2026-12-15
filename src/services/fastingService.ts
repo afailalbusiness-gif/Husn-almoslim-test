@@ -1,9 +1,10 @@
 import type { FastingReminderConfig, LanguageCode } from '../types/hisn';
 
 export const FASTING_STORAGE_KEY = 'hisn_fasting_reminder_v1';
+const FASTING_ENABLED_MIGRATION_KEY = 'hisn_fasting_enabled_v2';
 
 export const DEFAULT_FASTING_CONFIG: FastingReminderConfig = {
-  enabled: false,
+  enabled: true,
   mode: 'auto',
   notifyTime: '20:30',
   days: {
@@ -11,15 +12,28 @@ export const DEFAULT_FASTING_CONFIG: FastingReminderConfig = {
     thursday: true,
     whiteDays: true,
   },
+  soundId: 'special',
+  customFileName: null,
 };
 
 export function loadFastingConfig(): FastingReminderConfig {
   try {
     const raw = localStorage.getItem(FASTING_STORAGE_KEY);
-    if (!raw) return DEFAULT_FASTING_CONFIG;
+    const migrated = localStorage.getItem(FASTING_ENABLED_MIGRATION_KEY) === '1';
+    if (!raw) {
+      if (!migrated) {
+        localStorage.setItem(FASTING_ENABLED_MIGRATION_KEY, '1');
+        saveFastingConfig(DEFAULT_FASTING_CONFIG);
+      }
+      return DEFAULT_FASTING_CONFIG;
+    }
     const parsed = JSON.parse(raw) as Partial<FastingReminderConfig>;
-    return {
-      enabled: Boolean(parsed.enabled),
+    const validSoundIds = ['special', 'special2', 'special3', 'special-silent', 'special-custom'];
+    const soundId = validSoundIds.includes(parsed.soundId as string)
+      ? (parsed.soundId as FastingReminderConfig['soundId'])
+      : 'special';
+    const loaded: FastingReminderConfig = {
+      enabled: !migrated ? true : Boolean(parsed.enabled),
       mode: parsed.mode === 'custom' ? 'custom' : 'auto',
       notifyTime: typeof parsed.notifyTime === 'string' && /^\d{2}:\d{2}$/.test(parsed.notifyTime)
         ? parsed.notifyTime
@@ -29,7 +43,14 @@ export function loadFastingConfig(): FastingReminderConfig {
         thursday: parsed.days?.thursday ?? true,
         whiteDays: parsed.days?.whiteDays ?? true,
       },
+      soundId,
+      customFileName: typeof parsed.customFileName === 'string' ? parsed.customFileName : null,
     };
+    if (!migrated) {
+      localStorage.setItem(FASTING_ENABLED_MIGRATION_KEY, '1');
+      saveFastingConfig(loaded);
+    }
+    return loaded;
   } catch {
     return DEFAULT_FASTING_CONFIG;
   }
@@ -204,9 +225,9 @@ export function getUpcomingFastingEvents(
   const alertHour = Math.min(23, Math.max(0, parseInt(hStr, 10) || 20));
   const alertMinute = Math.min(59, Math.max(0, parseInt(mStr, 10) || 30));
 
-  const shouldMonday = config.mode === 'auto' ? true : config.days.monday;
-  const shouldThursday = config.mode === 'auto' ? true : config.days.thursday;
-  const shouldWhiteDays = config.mode === 'auto' ? true : config.days.whiteDays;
+  const shouldMonday = config.days.monday;
+  const shouldThursday = config.days.thursday;
+  const shouldWhiteDays = config.days.whiteDays;
 
   for (let offset = 0; offset < daysAhead; offset++) {
     // nightDate is the evening of the notification

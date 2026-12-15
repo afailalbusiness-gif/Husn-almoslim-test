@@ -2,6 +2,7 @@ package com.hisn.muslim.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -38,16 +39,72 @@ public final class AlertSoundPlayer {
         playSound(context.getApplicationContext(), soundId);
     }
 
+    public static String getCategoryCustomFileName(String soundId) {
+        if ("special-custom".equals(soundId)) return "special_custom.dat";
+        if ("last-third-custom".equals(soundId)) return "last_third_custom.dat";
+        if ("friday-hour-custom".equals(soundId)) return "friday_hour_custom.dat";
+        if ("witr-custom".equals(soundId)) return "witr_custom.dat";
+        if ("duha-custom".equals(soundId)) return "duha_custom.dat";
+        if ("rawatib-custom".equals(soundId)) return "rawatib_custom.dat";
+        return null;
+    }
+
+    private static String getDefaultFallbackForCustom(String soundId) {
+        if ("special-custom".equals(soundId)) return "special";
+        if ("last-third-custom".equals(soundId)) return "last-third-1";
+        if ("friday-hour-custom".equals(soundId)) return "friday-hour-1";
+        if ("witr-custom".equals(soundId)) return "witr-1";
+        if ("duha-custom".equals(soundId)) return "duha-1";
+        if ("rawatib-custom".equals(soundId)) return "rawatib-1";
+        return "waterdrop";
+    }
+
+    private static String getAssetSoundFileName(String soundId) {
+        if ("special".equals(soundId)) return "special_reminder.wav";
+        if ("special2".equals(soundId)) return "special_reminder_2.wav";
+        if ("special3".equals(soundId)) return "special_reminder_3.wav";
+        if ("last-third-1".equals(soundId)) return "last_third_1.wav";
+        if ("last-third-2".equals(soundId)) return "last_third_2.wav";
+        if ("last-third-3".equals(soundId)) return "last_third_3.wav";
+        if ("last-third-4".equals(soundId)) return "last_third_4.wav";
+        if ("friday-hour-1".equals(soundId)) return "friday_hour_1.wav";
+        if ("friday-hour-2".equals(soundId)) return "friday_hour_2.wav";
+        if ("friday-hour-3".equals(soundId)) return "friday_hour_3.wav";
+        if ("friday-hour-4".equals(soundId)) return "friday_hour_4.wav";
+        if ("witr-1".equals(soundId)) return "witr_1.wav";
+        if ("witr-2".equals(soundId)) return "witr_2.wav";
+        if ("duha-1".equals(soundId)) return "duha_1.wav";
+        if ("duha-2".equals(soundId)) return "duha_2.wav";
+        if ("rawatib-1".equals(soundId)) return "rawatib_1.wav";
+        if ("rawatib-2".equals(soundId)) return "rawatib_2.wav";
+        if ("rawatib-3".equals(soundId)) return "rawatib_3.wav";
+        if ("rawatib-4".equals(soundId)) return "rawatib_4.wav";
+        return null;
+    }
+
     public static void playSound(Context context, String soundId) {
         if (context == null || soundId == null) return;
         stop();
-        if ("silent".equals(soundId)) return;
+        if ("silent".equals(soundId) || soundId.endsWith("-silent")) return;
+
+        Context appCtx = context.getApplicationContext();
 
         if ("custom".equals(soundId)) {
-            if (playCustomFile(context.getApplicationContext())) {
+            if (playCustomFile(appCtx, CUSTOM_SOUND_FILENAME)) {
                 return;
             }
             soundId = "waterdrop";
+        } else if (soundId.endsWith("-custom")) {
+            String customFile = getCategoryCustomFileName(soundId);
+            if (customFile != null && playCustomFile(appCtx, customFile)) {
+                return;
+            }
+            soundId = getDefaultFallbackForCustom(soundId);
+        }
+
+        String assetFile = getAssetSoundFileName(soundId);
+        if (assetFile != null && playAssetSound(appCtx, assetFile)) {
+            return;
         }
 
         final String resolvedId = soundId;
@@ -90,8 +147,8 @@ public final class AlertSoundPlayer {
         }
     }
 
-    private static boolean playCustomFile(Context context) {
-        File audioFile = new File(context.getFilesDir(), CUSTOM_SOUND_FILENAME);
+    private static boolean playCustomFile(Context context, String filename) {
+        File audioFile = new File(context.getFilesDir(), filename);
         if (!audioFile.exists() || audioFile.length() <= 0) {
             return false;
         }
@@ -156,6 +213,92 @@ public final class AlertSoundPlayer {
             });
             return true;
         } catch (Exception ignored) {
+            if (mp != null) {
+                try {
+                    mp.release();
+                } catch (Exception ignoredRelease) {
+                }
+            }
+            return false;
+        }
+    }
+
+    private static boolean playAssetSound(Context context, String assetFileName) {
+        MediaPlayer mp = null;
+        AssetFileDescriptor afd = null;
+        try {
+            try {
+                afd = context.getAssets().openFd("public/sounds/" + assetFileName);
+            } catch (Exception ignored) {
+                afd = context.getAssets().openFd("sounds/" + assetFileName);
+            }
+            mp = new MediaPlayer();
+            if (Build.VERSION.SDK_INT >= 21) {
+                mp.setAudioAttributes(
+                        new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                );
+            } else {
+                mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
+            }
+            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            afd.close();
+            afd = null;
+            mp.prepare();
+
+            final MediaPlayer created = mp;
+            created.setOnCompletionListener(player -> {
+                synchronized (LOCK) {
+                    if (activeMediaPlayer == created) {
+                        activeMediaPlayer = null;
+                    }
+                }
+                try {
+                    player.release();
+                } catch (Exception ignored) {
+                }
+            });
+            created.setOnErrorListener((player, what, extra) -> {
+                synchronized (LOCK) {
+                    if (activeMediaPlayer == created) {
+                        activeMediaPlayer = null;
+                    }
+                }
+                try {
+                    player.release();
+                } catch (Exception ignored) {
+                }
+                return true;
+            });
+
+            synchronized (LOCK) {
+                activeMediaPlayer = created;
+            }
+            created.start();
+
+            MAIN_HANDLER.post(() -> {
+                if (stopTimerRunnable != null) {
+                    MAIN_HANDLER.removeCallbacks(stopTimerRunnable);
+                }
+                stopTimerRunnable = () -> {
+                    synchronized (LOCK) {
+                        if (activeMediaPlayer == created) {
+                            stop();
+                        }
+                    }
+                };
+                MAIN_HANDLER.postDelayed(stopTimerRunnable, 12000L);
+            });
+            return true;
+        } catch (Exception ignored) {
+            if (afd != null) {
+                try {
+                    afd.close();
+                } catch (Exception ignoredClose) {
+                }
+            }
             if (mp != null) {
                 try {
                     mp.release();

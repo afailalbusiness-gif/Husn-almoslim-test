@@ -23,8 +23,15 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.security.MessageDigest;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -41,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     private int noticeLaunchAttemptToken = 0;
     private Toast activeNoticeToast;
     private volatile String pendingNativeAuthCallbackUrl = null;
+    private static final int REQ_CODE_NATIVE_GOOGLE_AUTH = 9001;
 
     private boolean hasOverlayPermission() {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
@@ -318,6 +326,40 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private String getAppSigningSha1() {
+        try {
+            PackageManager pm = getPackageManager();
+            String pkg = getPackageName();
+            android.content.pm.Signature[] sigs = null;
+            if (Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                if (pi.signingInfo != null) {
+                    sigs = pi.signingInfo.hasMultipleSigners()
+                            ? pi.signingInfo.getApkContentsSigners()
+                            : pi.signingInfo.getSigningCertificateHistory();
+                }
+            } else {
+                @SuppressWarnings("deprecation")
+                android.content.pm.PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+                sigs = pi.signatures;
+            }
+            if (sigs != null && sigs.length > 0) {
+                MessageDigest md = MessageDigest.getInstance("SHA-1");
+                byte[] digest = md.digest(sigs[0].toByteArray());
+                StringBuilder hex = new StringBuilder();
+                for (int i = 0; i < digest.length; i++) {
+                    if (i > 0) hex.append(':');
+                    String b = Integer.toHexString(digest[i] & 0xFF).toUpperCase();
+                    if (b.length() == 1) hex.append('0');
+                    hex.append(b);
+                }
+                return hex.toString();
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -359,12 +401,68 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
+            public String getAppSha1() {
+                return getAppSigningSha1();
+            }
+
+            @JavascriptInterface
+            public void signInWithNativeGoogle(String webClientId) {
+                if (webClientId == null || webClientId.trim().isEmpty()) {
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'native_not_configured', sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
+                    return;
+                }
+                final String clientId = webClientId.trim();
+                runOnUiThread(() -> {
+                    try {
+                        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                                .requestIdToken(clientId)
+                                .requestEmail()
+                                .build();
+                        GoogleSignInClient googleClient = GoogleSignIn.getClient(MainActivity.this, gso);
+                        googleClient.signOut().addOnCompleteListener(ignored -> {
+                            try {
+                                Intent signInIntent = googleClient.getSignInIntent();
+                                startActivityForResult(signInIntent, REQ_CODE_NATIVE_GOOGLE_AUTH);
+                            } catch (Exception launchEx) {
+                                dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'native_not_configured', sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
+                            }
+                        });
+                    } catch (Exception ex) {
+                        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'native_not_configured', sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
+                    }
+                });
+            }
+
+            @JavascriptInterface
             public void launchNativeGoogleAuth(String baseUrl) {
+                launchNativeGoogleAuthWithOptions(baseUrl, false);
+            }
+
+            @JavascriptInterface
+            public void launchNativeGoogleAuthDirect(String baseUrl) {
+                launchNativeGoogleAuthWithOptions(baseUrl, true);
+            }
+
+            private void launchNativeGoogleAuthWithOptions(String baseUrl, boolean skipProbe) {
                 if (baseUrl == null || baseUrl.trim().isEmpty()) {
-                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'not_published' } }));");
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'not_published', testedUrl: '', sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
                     return;
                 }
                 final String normalizedBase = baseUrl.trim().replaceAll("/+$", "");
+                if (skipProbe) {
+                    final String targetAuthUrl = normalizedBase + "/?native_auth=1";
+                    runOnUiThread(() -> {
+                        try {
+                            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetAuthUrl));
+                            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(browserIntent);
+                            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: true, status: 'opened', testedUrl: " + JSONObject.quote(normalizedBase) + " } }));");
+                        } catch (Exception openEx) {
+                            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'browser_error', testedUrl: " + JSONObject.quote(normalizedBase) + " } }));");
+                        }
+                    });
+                    return;
+                }
                 new Thread(() -> {
                     java.net.HttpURLConnection conn = null;
                     try {
@@ -384,16 +482,17 @@ public class MainActivity extends BridgeActivity {
                                     Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetAuthUrl));
                                     browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                                     startActivity(browserIntent);
-                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: true, status: 'opened' } }));");
+                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: true, status: 'opened', testedUrl: " + JSONObject.quote(normalizedBase) + " } }));");
                                 } catch (Exception openEx) {
-                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'browser_error' } }));");
+                                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'browser_error', testedUrl: " + JSONObject.quote(normalizedBase) + " } }));");
                                 }
                             });
                         } else {
-                            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'not_published', httpStatus: " + status + " } }));");
+                            String reason = cookieGate ? "cookie_gate" : "not_published";
+                            dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: " + JSONObject.quote(reason) + ", httpStatus: " + status + ", testedUrl: " + JSONObject.quote(normalizedBase) + ", sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
                         }
                     } catch (Exception ex) {
-                        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'network' } }));");
+                        dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'network', testedUrl: " + JSONObject.quote(normalizedBase) + ", sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
                     } finally {
                         if (conn != null) {
                             try {
@@ -931,6 +1030,32 @@ public class MainActivity extends BridgeActivity {
                 }
             }
             dispatchPermissionsChangedEvent();
+        }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CODE_NATIVE_GOOGLE_AUTH) {
+            Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+            try {
+                GoogleSignInAccount account = task.getResult(ApiException.class);
+                String idToken = account != null ? account.getIdToken() : null;
+                if (idToken != null && !idToken.isEmpty()) {
+                    String callbackUri = "hisnmuslim://auth#idToken=" + Uri.encode(idToken);
+                    pendingNativeAuthCallbackUrl = callbackUri;
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-callback', { detail: " + JSONObject.quote(callbackUri) + " }));");
+                } else {
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'native_not_configured', sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
+                }
+            } catch (ApiException e) {
+                int code = e.getStatusCode();
+                if (code == 12501) {
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'cancelled', statusCode: " + code + " } }));");
+                } else {
+                    dispatchJsEvent("window.dispatchEvent(new CustomEvent('hisn-native-auth-status', { detail: { ok: false, reason: 'native_not_configured', statusCode: " + code + ", sha1: " + JSONObject.quote(getAppSigningSha1()) + " } }));");
+                }
+            }
         }
     }
 

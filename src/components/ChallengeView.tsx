@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Copy,
   Crown,
   ExternalLink,
   Globe,
@@ -42,6 +43,7 @@ import type { DailyTasbihLog } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { LetterAvatar, getAvatarBgColor } from './LetterAvatar';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   CHALLENGE_SYNC_BATCH_THRESHOLD,
   clearChallengeProfileCache,
@@ -228,6 +230,17 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
   );
   const [isEditingInviteUrl, setIsEditingInviteUrl] = useState(false);
   const [inviteUrlSavedNotice, setInviteUrlSavedNotice] = useState(false);
+  const [relayDiag, setRelayDiag] = useState<{
+    reason?: string;
+    httpStatus?: number;
+    testedUrl?: string;
+    sha1?: string;
+  } | null>(null);
+  const [inlineUrlDraft, setInlineUrlDraft] = useState<string>(
+    () => loadCustomInviteBaseUrl() || getDefaultPublicBaseUrl()
+  );
+  const [sha1Copied, setSha1Copied] = useState(false);
+  const nativeUnavailableRef = useRef(false);
 
   useBackCloseHandler(isEditingInviteUrl, () => setIsEditingInviteUrl(false));
 
@@ -353,11 +366,25 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
               ? rawUri.slice(queryIdx + 1)
               : '';
         const params = new URLSearchParams(rawParams);
+        const relayErr = params.get('error');
+        if (relayErr) {
+          const errDomain = params.get('domain');
+          setAuthBusy(false);
+          if (relayErr === 'unauthorized_domain' && errDomain) {
+            setAuthError(
+              `تم فتح رابط النشر بنجاح، لكن نطاق (${errDomain}) غير مضاف بعد في قائمة النطاقات المصرح بها (Authorized domains) داخل إعدادات Firebase Authentication.`
+            );
+          } else {
+            setAuthError('تعذر إتمام تسجيل الدخول من المتصفح الخارجي. يرجى المحاولة مرة أخرى.');
+          }
+          return;
+        }
         const idToken = params.get('idToken') || null;
         const accessToken = params.get('accessToken') || null;
         if (!idToken && !accessToken) return;
         setAuthBusy(true);
         setAuthError(null);
+        setRelayDiag(null);
         const credential = GoogleAuthProvider.credential(idToken, accessToken);
         await signInWithCredential(auth, credential);
       } catch (err) {
@@ -390,19 +417,63 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
 
     const onStatus = (e: Event) => {
       if (!active) return;
-      const detail = (e as CustomEvent<{ ok?: boolean; reason?: string }>).detail;
+      const detail = (e as CustomEvent<{
+        ok?: boolean;
+        reason?: string;
+        httpStatus?: number;
+        testedUrl?: string;
+        sha1?: string;
+        statusCode?: number;
+      }>).detail;
       if (!detail) return;
-      setAuthBusy(false);
-      if (detail.ok === false) {
-        if (detail.reason === 'not_published') {
-          setAuthError(
-            'التطبيق على الويب غير منشور بعد (الرابط العام يرجع 404). اضغط على زر Publish / Share في AI Studio لنشر التطبيق، وبعدها سيعمل تسجيل الدخول في هذا التطبيق مباشرة دون الحاجة لإعادة بناء الـ APK.'
-          );
-        } else if (detail.reason === 'network') {
-          setAuthError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
-        } else {
-          setAuthError('تعذر فتح المتصفح الخارجي لإتمام تسجيل الدخول بحساب Google.');
+
+      if (detail.ok === true) {
+        setAuthBusy(false);
+        setRelayDiag(null);
+        return;
+      }
+
+      if (detail.reason === 'cancelled') {
+        setAuthBusy(false);
+        setAuthError('تم إلغاء تسجيل الدخول بحساب Google.');
+        return;
+      }
+
+      if (detail.reason === 'native_not_configured') {
+        nativeUnavailableRef.current = true;
+        const fallbackBase = resolvePublicAuthBaseUrl();
+        if (typeof bridge?.launchNativeGoogleAuth === 'function') {
+          bridge.launchNativeGoogleAuth(fallbackBase);
+          return;
         }
+      }
+
+      setAuthBusy(false);
+      const resolvedSha1 =
+        detail.sha1 ||
+        (typeof bridge?.getAppSha1 === 'function' ? String(bridge.getAppSha1() || '') : '');
+      const testedUrl = detail.testedUrl || resolvePublicAuthBaseUrl();
+      setRelayDiag({
+        reason: detail.reason,
+        httpStatus: detail.httpStatus,
+        testedUrl,
+        sha1: resolvedSha1 || undefined,
+      });
+      setInlineUrlDraft(testedUrl);
+
+      if (detail.reason === 'not_published') {
+        const codeLabel = detail.httpStatus ? `HTTP ${detail.httpStatus}` : '404';
+        setAuthError(
+          `الرابط المختبر (${testedUrl}) أرجع ${codeLabel}. إذا كان لديك رابط نشر فعلي (مثل رابط Cloud Run)، ألصقه أدناه واضغط فحص وحفظ للمتابعة فوراً.`
+        );
+      } else if (detail.reason === 'cookie_gate') {
+        setAuthError(
+          `الرابط (${testedUrl}) محمي ببوابة تحقق من حساب Google. يمكنك فتحه مباشرة في المتصفح أو لصق رابط النشر العام أدناه.`
+        );
+      } else if (detail.reason === 'network') {
+        setAuthError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
+      } else {
+        setAuthError('تعذر فتح المتصفح الخارجي لإتمام تسجيل الدخول بحساب Google.');
       }
     };
 
@@ -638,8 +709,19 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
 
   const handleGoogleLogin = async (useRedirect = false) => {
     setAuthError(null);
+    setRelayDiag(null);
     if (isAndroidNative || hasHisnNativeBridge()) {
       const bridge = (window as any).HisnNative;
+      const webClientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId || '';
+      if (
+        !nativeUnavailableRef.current &&
+        typeof bridge?.signInWithNativeGoogle === 'function' &&
+        webClientId
+      ) {
+        setAuthBusy(true);
+        bridge.signInWithNativeGoogle(webClientId);
+        return;
+      }
       const authBase = resolvePublicAuthBaseUrl();
       if (typeof bridge?.launchNativeGoogleAuth === 'function') {
         setAuthBusy(true);
@@ -1069,6 +1151,149 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="flex-1 break-words">{authError}</div>
+            </div>
+          )}
+
+          {(isAndroidNative || hasHisnNativeBridge()) && relayDiag && (
+            <div
+              className="glass-card rounded-2xl p-3.5 border text-right space-y-3"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  رابط النشر الفعلي على الويب (Cloud Run / Share URL)
+                </label>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={inlineUrlDraft}
+                    onChange={(e) => setInlineUrlDraft(e.target.value)}
+                    placeholder="https://your-app.run.app"
+                    className="flex-1 h-10 px-3 rounded-xl border text-xs min-w-0"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => {
+                      const raw = inlineUrlDraft.trim();
+                      if (!raw) return;
+                      let normalized = raw;
+                      try {
+                        const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+                        normalized = new URL(withProto).origin;
+                      } catch {
+                        setAuthError('يرجى إدخال رابط صحيح يبدأ بـ https://');
+                        return;
+                      }
+                      try {
+                        window.localStorage.setItem(INVITE_URL_STORAGE_KEY, normalized);
+                      } catch {
+                        // Ignore storage errors
+                      }
+                      setCustomInviteUrl(normalized);
+                      setInviteUrlDraft(normalized);
+                      setInlineUrlDraft(normalized);
+                      setAuthError(null);
+                      const bridge = (window as any).HisnNative;
+                      if (typeof bridge?.launchNativeGoogleAuth === 'function') {
+                        setAuthBusy(true);
+                        bridge.launchNativeGoogleAuth(normalized);
+                      }
+                    }}
+                    className="h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>فحص وحفظ الرابط</span>
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  const target = (inlineUrlDraft || resolvePublicAuthBaseUrl()).trim();
+                  let normalized = target;
+                  try {
+                    const withProto = /^https?:\/\//i.test(target) ? target : `https://${target}`;
+                    normalized = new URL(withProto).origin;
+                  } catch {
+                    normalized = resolvePublicAuthBaseUrl();
+                  }
+                  const bridge = (window as any).HisnNative;
+                  if (typeof bridge?.launchNativeGoogleAuthDirect === 'function') {
+                    setAuthBusy(true);
+                    bridge.launchNativeGoogleAuthDirect(normalized);
+                  } else {
+                    openExternalBrowser(`${normalized}/?native_auth=1`);
+                  }
+                }}
+                className="w-full min-h-[38px] px-3 py-2 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>فتح الرابط مباشرة في المتصفح (تجاوز فحص 404/البوابة)</span>
+              </button>
+
+              {relayDiag.sha1 && (
+                <div
+                  className="rounded-xl p-2.5 border space-y-1.5"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    لتفعيل الدخول الأصلي مباشرة دون روابط ويب: أضف بصمة التطبيق <span dir="ltr" className="font-mono">SHA-1</span> في إعدادات تطبيق أندرويد داخل Firebase:
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className="flex-1 text-[10px] px-2 py-1.5 rounded-lg border truncate select-all"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {relayDiag.sha1}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextWithFallback(relayDiag.sha1 || '');
+                        if (ok) {
+                          setSha1Copied(true);
+                          window.setTimeout(() => setSha1Copied(false), 1800);
+                        }
+                      }}
+                      className="h-8 px-2.5 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      style={{
+                        backgroundColor: sha1Copied ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                        borderColor: sha1Copied ? 'var(--accent)' : 'var(--border-subtle)',
+                        color: sha1Copied ? 'var(--accent)' : 'var(--text-primary)',
+                      }}
+                    >
+                      {sha1Copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{sha1Copied ? 'تم النسخ' : 'نسخ'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -86,6 +86,14 @@ export const NativeAuthRelay: React.FC = () => {
         }
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setError('تم إغلاق نافذة Google قبل إتمام التسجيل. حاول مرة أخرى.');
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setError(
+          `هذا النطاق (${host}) غير مضاف بعد في قائمة Authorized domains داخل Firebase Authentication.`
+        );
+        setReturnUrl(
+          `hisnmuslim://auth#error=unauthorized_domain&domain=${encodeURIComponent(host)}`
+        );
       } else {
         setError(`تعذر إتمام تسجيل الدخول (${code || String(err)})`);
       }

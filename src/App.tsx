@@ -128,6 +128,129 @@ const FAV_CHAPTERS_KEY = 'hisn_fav_chapters_v1';
 const FAV_ADHKAR_KEY = 'hisn_fav_adhkar_v1';
 const REMINDERS_KEY = 'hisn_reminders_v1';
 const PERMISSIONS_SETUP_DONE_KEY = 'hisn_permissions_setup_done_v1';
+const ORDER_MIGRATED_KEY = 'hisn_order_migrated_v4';
+
+const OLD_TO_NEW_CHAPTER_ID: Record<number, number> = {
+  1: 27,
+  2: 28,
+  3: 1,
+  4: 6,
+  5: 7,
+  6: 8,
+  7: 9,
+  8: 10,
+  9: 11,
+  10: 12,
+  11: 13,
+  12: 14,
+  13: 15,
+  14: 2,
+  15: 3,
+  16: 4,
+  17: 5,
+  18: 16,
+  19: 17,
+  20: 18,
+  21: 19,
+  22: 20,
+  23: 21,
+  24: 22,
+  25: 23,
+  26: 24,
+  27: 25,
+  28: 26,
+};
+
+function remapChapterAndItem(chId: number, itemId: number): [number, number] {
+  const newCh = OLD_TO_NEW_CHAPTER_ID[chId] ?? chId;
+  let newItem = itemId;
+  if (chId === 3) {
+    if (itemId === 2) newItem = 3;
+    else if (itemId === 3) newItem = 2;
+  } else if (chId === 16) {
+    if (itemId === 1) newItem = 2;
+    else if (itemId === 2) newItem = 1;
+  } else if (chId === 56) {
+    if (itemId === 2) newItem = 3;
+  }
+  return [newCh, newItem];
+}
+
+function migrateChapterIdsToAuthenticOrder(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(ORDER_MIGRATED_KEY)) return;
+
+    const favChRaw = localStorage.getItem(FAV_CHAPTERS_KEY);
+    if (favChRaw) {
+      const parsed = JSON.parse(favChRaw);
+      if (Array.isArray(parsed)) {
+        const mapped = Array.from(
+          new Set(
+            parsed
+              .map((id) => Number(id))
+              .filter((id) => Number.isFinite(id) && id > 0)
+              .map((id) => OLD_TO_NEW_CHAPTER_ID[id] ?? id)
+          )
+        );
+        localStorage.setItem(FAV_CHAPTERS_KEY, JSON.stringify(mapped));
+      }
+    }
+
+    const favAdhkarRaw = localStorage.getItem(FAV_ADHKAR_KEY);
+    if (favAdhkarRaw) {
+      const parsed = JSON.parse(favAdhkarRaw);
+      if (Array.isArray(parsed)) {
+        const mapped = Array.from(
+          new Set(
+            parsed.map((key) => {
+              const parts = String(key).split('-');
+              if (parts.length !== 2) return String(key);
+              const ch = Number(parts[0]);
+              const it = Number(parts[1]);
+              if (!Number.isFinite(ch) || !Number.isFinite(it)) return String(key);
+              const [nCh, nIt] = remapChapterAndItem(ch, it);
+              return `${nCh}-${nIt}`;
+            })
+          )
+        );
+        localStorage.setItem(FAV_ADHKAR_KEY, JSON.stringify(mapped));
+      }
+    }
+
+    const progRaw = localStorage.getItem(PROGRESS_KEY);
+    if (progRaw) {
+      const parsed = JSON.parse(progRaw) as DailyProgressMap;
+      if (parsed && parsed.counts && typeof parsed.counts === 'object') {
+        const nextCounts: Record<string, number> = {};
+        for (const [k, v] of Object.entries(parsed.counts)) {
+          const parts = k.split('-');
+          if (parts.length === 2) {
+            const ch = Number(parts[0]);
+            const it = Number(parts[1]);
+            if (Number.isFinite(ch) && Number.isFinite(it)) {
+              const [nCh, nIt] = remapChapterAndItem(ch, it);
+              const nk = `${nCh}-${nIt}`;
+              nextCounts[nk] = Math.max(nextCounts[nk] || 0, Number(v) || 0);
+              continue;
+            }
+          }
+          nextCounts[k] = Number(v) || 0;
+        }
+        localStorage.setItem(
+          PROGRESS_KEY,
+          JSON.stringify({ dateKey: parsed.dateKey, counts: nextCounts })
+        );
+      }
+    }
+
+    localStorage.setItem(ORDER_MIGRATED_KEY, '1');
+  } catch {
+    // Ignore storage migration errors
+  }
+}
+
+migrateChapterIdsToAuthenticOrder();
 
 const isAndroidNative =
   typeof window !== 'undefined' && Boolean((window as any).HisnNative);
@@ -387,7 +510,7 @@ export default function App() {
     }
   }, []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
-    loadStringOrNumberList<number>(FAV_CHAPTERS_KEY, [1])
+    loadStringOrNumberList<number>(FAV_CHAPTERS_KEY, [27])
   );
   const [favoriteDhikrKeys, setFavoriteDhikrKeys] = useState<string[]>(() =>
     loadStringOrNumberList<string>(FAV_ADHKAR_KEY, [])

@@ -236,7 +236,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'رات کو کروٹ بدلتے وقت کی دعا',
     id: 'Doa Saat Terbangun atau Berbalik di Malam Hari',
   },
-  'دعاء الفزع في النوم و من بلي بالوحشة': {
+  'دعاء الفزع في النوم ومن بلي بالوحشة': {
     en: 'Dua for Fear in Sleep or Loneliness',
     fr: 'Invocation en cas d’effroi durant le sommeil',
     es: 'Súplica ante el miedo al dormir',
@@ -284,7 +284,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'شدید بے چینی اور مصیبت کی دعا',
     id: 'Doa Saat Menghadapi Kesulitan Berat',
   },
-  'دعاء لقاء العدو و ذي السلطان': {
+  'دعاء لقاء العدو وذي السلطان': {
     en: 'Dua When Meeting an Enemy or Ruler',
     fr: 'Invocation face à un ennemi ou une autorité',
     es: 'Súplica al enfrentar a un enemigo o autoridad',
@@ -332,7 +332,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'قرض کی ادائیگی کی دعا',
     id: 'Doa Melunasi Utang',
   },
-  'دعاء الوسوسة في الصلاة و القراءة': {
+  'دعاء الوسوسة في الصلاة والقراءة': {
     en: 'Dua Against Distraction in Prayer & Recitation',
     fr: 'Invocation contre les distractions dans la prière',
     es: 'Súplica contra la distracción en la oración',
@@ -356,7 +356,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'گناہ سرزد ہونے پر کیا کہے اور کرے',
     id: 'Yang Dilakukan dan Diucapkan Saat Berbuat Dosa',
   },
-  'دعاء طرد الشيطان و وساوسه': {
+  'دعاء طرد الشيطان ووساوسه': {
     en: 'Dua to Repel Satan and His Whispers',
     fr: 'Invocation pour chasser Satan et ses suggestions',
     es: 'Súplica para alejar a Satanás y sus susurros',
@@ -636,7 +636,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'شادی کرنے والے کے لیے دعا',
     id: 'Doa untuk Pengantin Baru',
   },
-  'دعاء المتزوج و شراء الدابة': {
+  'دعاء المتزوج وشراء الدابة': {
     en: 'Dua on Marriage or Buying a Mount/Vehicle',
     fr: 'Invocation lors du mariage ou d’un achat important',
     es: 'Súplica al casarse o adquirir un vehículo',
@@ -812,7 +812,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'مقیم کی مسافر کے لیے دعا',
     id: 'Doa untuk Orang yang Akan Bepergian',
   },
-  'التكبير و التسبيح في سير السفر': {
+  'التكبير والتسبيح في سير السفر': {
     en: 'Takbir and Tasbih During Travel',
     fr: 'Takbir et Tasbih durant le voyage',
     es: 'Takbir y Tasbih durante el viaje',
@@ -860,7 +860,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'خوشی یا ناخوشی کے موقع پر کیا کہے',
     id: 'Bacaan Saat Mendapat Kabar Baik atau Buruk',
   },
-  'فضل الصلاة على النبي صلى الله عليه و سلم': {
+  'فضل الصلاة على النبي صلى الله عليه وسلم': {
     en: 'Virtue of Sending Blessings Upon the Prophet',
     fr: 'Mérite de la prière sur le Prophète',
     es: 'Virtud de enviar bendiciones sobre el Profeta',
@@ -1052,7 +1052,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'استغفار اور توبہ',
     id: 'Istighfar dan Taubat',
   },
-  'فضل التسبيح و التحميد، و التهليل، و التكبير': {
+  'فضل التسبيح والتحميد، والتهليل، والتكبير': {
     en: 'Virtues of Glorifying & Praising God',
     fr: 'Mérites du Tasbih, Tahmid, Tahlil et Takbir',
     es: 'Virtudes de glorificar y alabar a Dios',

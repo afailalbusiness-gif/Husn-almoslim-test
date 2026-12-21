@@ -13,6 +13,9 @@ export const DEFAULT_LOCATION: LocationSelection = {
   countryCode: 'SA',
   nameAr: 'المملكة العربية السعودية',
   nameEn: 'Saudi Arabia',
+  cityId: 'sa-riyadh',
+  cityNameAr: 'الرياض',
+  cityNameEn: 'Riyadh',
   lat: 24.7136,
   lng: 46.6753,
   tz: 'Asia/Riyadh',
@@ -62,6 +65,10 @@ export function saveLocationSelection(loc: LocationSelection): void {
         tz: loc.tz,
         countryCode: loc.countryCode,
         calculationMethod: loc.calculationMethod,
+        cityId: loc.cityId,
+        cityNameAr: loc.cityNameAr,
+        cityNameEn: loc.cityNameEn,
+        adjustments: loc.adjustments,
       })
     );
   } catch {
@@ -78,12 +85,25 @@ export function getLocationDisplayName(
     const fallback = WORLD_COUNTRIES[0];
     return getLocalizedCountryName(fallback, lang);
   }
+  const cityName =
+    lang === 'ar'
+      ? (loc.cityNameAr || loc.cityNameEn)
+      : (loc.cityNameEn || loc.cityNameAr);
+
+  let countryName = '';
   if (loc.countryCode) {
     const country = findCountryByCode(loc.countryCode);
-    if (country) return getLocalizedCountryName(country, lang);
+    if (country) countryName = getLocalizedCountryName(country, lang);
   }
-  if (lang === 'ar' && loc.nameAr) return loc.nameAr;
-  if (loc.nameEn) return loc.nameEn;
+  if (!countryName) {
+    countryName = lang === 'ar' ? (loc.nameAr || '') : (loc.nameEn || '');
+  }
+
+  if (cityName && countryName) {
+    return `${cityName}، ${countryName}`;
+  }
+  if (cityName) return cityName;
+  if (countryName) return countryName;
   return autoLabel;
 }
 

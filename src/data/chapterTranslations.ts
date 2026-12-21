@@ -100,7 +100,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'مسجد سے نکلنے کی دعا',
     id: 'Doa Keluar Masjid',
   },
-  'أذكار الآذان': {
+  'أذكار الأذان': {
     en: 'Adhkar Upon Hearing the Adhan',
     fr: 'Invocations lors de l’Adhan',
     es: 'Adhkar al escuchar el Adhan',
@@ -196,7 +196,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'نماز کا تشہد',
     id: 'Bacaan Tasyahud',
   },
-  'الصلاة على النبي بعد التشهد': {
+  'الصلاة على النبي ﷺ بعد التشهد': {
     en: 'Sending Blessings Upon the Prophet After Tashahhud',
     fr: 'Prière sur le Prophète après le Tachahhoud',
     es: 'Bendiciones sobre el Profeta tras el Tashahhud',
@@ -316,7 +316,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'کسی قوم سے خوف کے وقت کی دعا',
     id: 'Doa Saat Takut Terhadap Suatu Kaum',
   },
-  'دعاء من أصابه وسوسة في الإيمان': {
+  'دعاء من أصابه شك في الإيمان': {
     en: 'Dua When Afflicted With Doubts in Faith',
     fr: 'Invocation contre les murmures dans la foi',
     es: 'Súplica ante las dudas en la fe',
@@ -508,7 +508,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'بارش طلب کرنے کی دعائیں',
     id: 'Doa Meminta Hujan (Istisqa)',
   },
-  'الدعاء إذا نزل المطر': {
+  'الدعاء إذا رأى المطر': {
     en: 'Dua When It Rains',
     fr: 'Invocation lorsqu’il pleut',
     es: 'Súplica cuando llueve',
@@ -572,7 +572,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'مہمان کی میزبان کے لیے دعا',
     id: 'Doa Tamu untuk Tuan Rumah',
   },
-  'التعريض بالدعاء لطلب الطعام أو الشراب': {
+  'الدعاء إذا أراد الطعام أو الشراب': {
     en: 'Dua Offered When Hoping for Food or Drink',
     fr: 'Invocation pour demander nourriture ou boisson',
     es: 'Súplica indirecta pidiendo alimento o bebida',
@@ -892,7 +892,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'مرغ کی بانگ اور گدھے کی آواز پر دعا',
     id: 'Doa Saat Mendengar Kokok Ayam dan Ringkikan Keledai',
   },
-  'دعاء نباح الكلاب بالليل': {
+  'الدعاء عند سماع نباح الكلاب بالليل': {
     en: 'Dua Upon Hearing Dogs Barking at Night',
     fr: 'Invocation lors des aboiements de chiens la nuit',
     es: 'Súplica al oír ladrar perros de noche',
@@ -996,7 +996,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'خوشخبری ملنے پر کیا کرے',
     id: 'Yang Dilakukan Saat Mendapat Kabar Gembira',
   },
-  'ما يقول من أحس وجعا في جسده': {
+  'ما يفعل ويقول من أحس وجعا في جسده': {
     en: 'What to Say When Feeling Pain in the Body',
     fr: 'Que dire lorsqu’on ressent une douleur corporelle',
     es: 'Qué decir al sentir dolor en el cuerpo',
@@ -1060,7 +1060,7 @@ const CHAPTER_TRANSLATIONS_RAW: Record<string, ChapterTitleTranslations> = {
     ur: 'تسبیح، تحمید، تہلیل اور تکبیر کی فضیلت',
     id: 'Keutamaan Tasbih, Tahmid, Tahlil, dan Takbir',
   },
-  'كيف كان النبي يسبح': {
+  'كيف كان النبي ﷺ يسبح؟': {
     en: 'How the Prophet Used to Glorify God',
     fr: 'Comment le Prophète comptait ses glorifications',
     es: 'Cómo glorificaba a Dios el Profeta',

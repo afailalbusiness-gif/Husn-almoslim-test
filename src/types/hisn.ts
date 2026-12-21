@@ -6,7 +6,13 @@ export type ThemeId =
   | 'cosmic-nebula'
   | 'frosted-crystal'
   | 'digital-aurora'
-  | 'obsidian-titanium';
+  | 'obsidian-titanium'
+  | 'desert-sand'
+  | 'lavender-mist'
+  | 'andalus-teal'
+  | 'forest-moss'
+  | 'rose-dusk'
+  | 'night-charcoal';
 
 export type LanguageCode = 'ar' | 'en' | 'fr' | 'es' | 'tr' | 'ur' | 'id';
 
@@ -25,6 +31,7 @@ export type ChapterFilter =
 
 export interface DhikrItem {
   id: number;
+  bookNumber?: number;
   text: string;
   count: number;
   reference?: string;
@@ -135,7 +142,11 @@ export type PopupStyleOption =
 
 export type PopupAnimationOption = 'slide-top' | 'glow-fade' | 'elastic-bounce' | 'center-expand';
 
+export type PopupPositionOption = 'top' | 'center' | 'bottom';
+
 export type ChapterLayoutMode = 'grid-4' | 'grid-2' | 'list';
+
+export type UiStyleMode = 'classic' | 'ios-glass' | 'islamic-heritage';
 
 export type PrayerCalculationMethodId =
   | 'umm_al_qura'
@@ -157,15 +168,29 @@ export type PrayerCalculationMethodId =
   | 'portugal'
   | 'mwl';
 
+export interface PrayerTimeAdjustments {
+  fajr?: number; // +/- minutes
+  sunrise?: number;
+  dhuhr?: number;
+  asr?: number;
+  sunset?: number;
+  maghrib?: number;
+  isha?: number;
+}
+
 export interface LocationSelection {
   mode: 'auto' | 'country';
   countryCode?: string;
   nameAr?: string;
   nameEn?: string;
+  cityId?: string;
+  cityNameAr?: string;
+  cityNameEn?: string;
   lat: number;
   lng: number;
   tz?: string;
   calculationMethod?: PrayerCalculationMethodId;
+  adjustments?: PrayerTimeAdjustments;
 }
 
 export interface AppSettings {
@@ -175,6 +200,9 @@ export interface AppSettings {
   fontSizeStep: number; // 0..3
   autoAdvance: boolean;
   popupStyle: PopupStyleOption;
+  popupStyleCustomized?: boolean;
   popupAnimation: PopupAnimationOption;
+  popupPosition?: PopupPositionOption;
   chapterLayout?: ChapterLayoutMode;
+  uiStyle?: UiStyleMode;
 }

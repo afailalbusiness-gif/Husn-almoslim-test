@@ -88,7 +88,7 @@ const SHARED_APP_URL =
   'https://ais-pre-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
 const DEFAULT_FALLBACK_URL = SHARED_APP_URL;
 
-const ENV_PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
+const ENV_PUBLIC_APP_URL = (import.meta.env?.VITE_PUBLIC_APP_URL as string | undefined)?.trim() || '';
 const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
 
 const SYNC_BATCH_THRESHOLD = CHALLENGE_SYNC_BATCH_THRESHOLD;

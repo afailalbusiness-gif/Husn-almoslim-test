@@ -21,7 +21,7 @@ public class ExactAlarmReceiver extends BroadcastReceiver {
         SharedPreferences prefs = ctx.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
         boolean vibrateEnabled = prefs.getBoolean("vibration_enabled", true);
 
-        String savedTemplate = prefs.getString("popup_template", "dynamic-island");
+        String savedTemplate = prefs.getString("popup_template", "glass-card");
         String savedAnim = prefs.getString("popup_animation", "slide-top");
         String savedLang = prefs.getString("popup_lang", "ar");
 

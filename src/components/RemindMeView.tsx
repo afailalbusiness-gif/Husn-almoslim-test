@@ -18,7 +18,7 @@ import {
   Eye,
   FileAudio,
   Maximize2,
-  MoonStar,
+  Moon,
   Palette,
   Play,
   Radio,
@@ -45,6 +45,7 @@ import type {
   FastingReminderConfig,
   LanguageCode,
   PopupAnimationOption,
+  PopupPositionOption,
   PopupStyleOption,
   RawatibCustomTimes,
   ReminderFrequency,
@@ -103,7 +104,9 @@ interface RemindMeViewProps {
   tasbihLog: DailyTasbihLog;
   popupStyle: PopupStyleOption;
   popupAnimation: PopupAnimationOption;
+  popupPosition?: PopupPositionOption;
   onUpdatePopupSettings: (style: PopupStyleOption, anim: PopupAnimationOption) => void;
+  onChangePopupPosition?: (pos: PopupPositionOption, preview?: boolean) => void;
   onPreviewEntryExitAnimation?: (animId?: PopupAnimationOption) => void;
   permissionState: NotificationPermission | 'unsupported';
   onRequestPermission: () => Promise<NotificationPermission | 'unsupported' | void> | void;
@@ -147,8 +150,8 @@ const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
 ];
 
 const POPUP_STYLES: PopupStyleOption[] = [
-  'dynamic-island',
   'glass-card',
+  'dynamic-island',
   'side-ribbon',
   'floating-bubble',
 ];
@@ -549,7 +552,9 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   tasbihLog,
   popupStyle,
   popupAnimation,
+  popupPosition = 'top',
   onUpdatePopupSettings,
+  onChangePopupPosition,
   onPreviewEntryExitAnimation,
   onAddReminder,
   onToggleReminder,
@@ -1404,6 +1409,66 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                     })}
                   </div>
                 </div>
+
+                {/* 3. Vertical Screen Position Control (Top / Center / Bottom) */}
+                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                      {t.popupPositionLabel}
+                    </label>
+                    <span className="text-[11px] opacity-75" style={{ color: 'var(--text-muted)' }}>
+                      {t.popupDragHint}
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    {(['top', 'center', 'bottom'] as PopupPositionOption[]).map((posId) => {
+                      const active = popupPosition === posId;
+                      return (
+                        <button
+                          key={posId}
+                          type="button"
+                          onClick={() => onChangePopupPosition?.(posId, true)}
+                          aria-pressed={active}
+                          className="touch-pan-y select-none min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
+                            border: active ? '1px solid var(--accent)' : '1px solid transparent',
+                            color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span
+                            className={`w-8 h-6 rounded-md border flex flex-col px-1 py-1 ${
+                              posId === 'top'
+                                ? 'justify-start'
+                                : posId === 'center'
+                                ? 'justify-center'
+                                : 'justify-end'
+                            }`}
+                            style={{
+                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                              backgroundColor: 'var(--bg-surface)',
+                            }}
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="w-full h-1.5 rounded-full"
+                              style={{
+                                backgroundColor: active ? 'var(--accent)' : 'var(--text-muted)',
+                              }}
+                            />
+                          </span>
+                          <span className="leading-snug">{t.popupPositions[posId]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </motion.div>
           )}
@@ -1476,7 +1541,26 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               color: floatingTasbihEnabled ? 'var(--accent-gold)' : 'var(--text-secondary)',
             }}
           >
-            <Sparkles className="w-5 h-5" />
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
+              <circle
+                cx="12"
+                cy="10"
+                r="6.5"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeDasharray="2 2.1"
+                strokeLinecap="round"
+              />
+              <circle cx="12" cy="16.5" r="1.9" fill="currentColor" />
+              <path
+                d="M12 18.4v2.6m-1.1-.4 1.1-2.2 1.1 2.2"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="12" cy="10" r="1.6" fill="currentColor" opacity="0.45" />
+            </svg>
           </span>
           <div className="min-w-0 flex-1 space-y-0.5">
             <h2 className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -2238,7 +2322,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
             style={{ borderColor: sunnahAlerts.witr ? 'var(--border-luminous)' : 'var(--border-subtle)' }}
           >
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+              <Moon className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                   {t.sunnahWitrTitle}
@@ -2374,7 +2458,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               }}
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
-                <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                <Moon className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
                 <div className="min-w-0 space-y-0.5">
                   <div className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.sunnahLastThirdTitle}
@@ -2442,7 +2526,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
         }}
       >
         <div className="flex items-start gap-3 min-w-0 flex-1">
-          <MoonStar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
+          <Moon className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-gold)' }} />
           <div className="min-w-0 space-y-0.5">
             <h2 className="text-xs sm:text-sm font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
               {t.fastingReminderTitle}
@@ -2549,7 +2633,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           color: 'var(--accent-gold)',
                         }}
                       >
-                        <MoonStar className="w-4 h-4" />
+                        <Moon className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
                         <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -2984,7 +3068,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           color: 'var(--accent)',
                         }}
                       >
-                        <MoonStar className="w-4 h-4" />
+                        <Moon className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
                         <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -3788,7 +3872,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           color: 'var(--accent-gold)',
                         }}
                       >
-                        <MoonStar className="w-4 h-4" />
+                        <Moon className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
                         <h3 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>

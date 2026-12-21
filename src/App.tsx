@@ -13,13 +13,16 @@ import {
   type DailyTasbihLog,
   type LocationSelection,
   type PopupAnimationOption,
+  type PopupPositionOption,
   type PopupStyleOption,
   type ReminderFrequency,
   type ReminderRule,
   type SunnahAlertsConfig,
   type SunnahTimesConfig,
   type FastingReminderConfig,
+  type UiStyleMode,
 } from './types/hisn';
+import { UiStyleProvider } from './contexts/UiStyleContext';
 import { TRANSLATIONS } from './data/i18n';
 import { pickAbsoluteDhikr, pickRandomTargetCount } from './data/absoluteAdhkar';
 import { getDhikrMeaning } from './data/dhikrMeanings';
@@ -35,6 +38,8 @@ import { ChapterReader } from './components/ChapterReader';
 import { FavoritesView } from './components/FavoritesView';
 import { RemindMeView } from './components/RemindMeView';
 import { QuickSettingsPanel } from './components/QuickSettingsPanel';
+import { DhikrAudioDock } from './components/DhikrAudioDock';
+import { useDhikrAudio } from './services/dhikrAudioPlayer';
 import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
 import {
   FLOATING_DHIKR_PRESETS,
@@ -63,6 +68,7 @@ import {
   requestNativeNotificationPermission,
   scheduleNativeReminders,
   setNativePopupConfig,
+  setNativePopupPosition,
   setNativeThemeConfig,
   showNativeStyledPopup,
   syncNativeTasbihState,
@@ -70,6 +76,7 @@ import {
   updateNativeTasbihProgress,
   type NativeTasbihState,
 } from './services/nativeNotifications';
+import { presetToRatio, writePersistedPopupRatio } from './utils/draggablePopup';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from './firebase';
 import { syncChallengeScoresInBackground } from './services/challengeSync';
@@ -128,7 +135,7 @@ const FAV_CHAPTERS_KEY = 'hisn_fav_chapters_v1';
 const FAV_ADHKAR_KEY = 'hisn_fav_adhkar_v1';
 const REMINDERS_KEY = 'hisn_reminders_v1';
 const PERMISSIONS_SETUP_DONE_KEY = 'hisn_permissions_setup_done_v1';
-const ORDER_MIGRATED_KEY = 'hisn_order_migrated_v4';
+const ORDER_MIGRATED_KEY = 'hisn_order_migrated_v5';
 
 const OLD_TO_NEW_CHAPTER_ID: Record<number, number> = {
   1: 27,
@@ -181,19 +188,23 @@ function migrateChapterIdsToAuthenticOrder(): void {
     if (typeof localStorage === 'undefined') return;
     if (localStorage.getItem(ORDER_MIGRATED_KEY)) return;
 
-    const favChRaw = localStorage.getItem(FAV_CHAPTERS_KEY);
-    if (favChRaw) {
-      const parsed = JSON.parse(favChRaw);
-      if (Array.isArray(parsed)) {
-        const mapped = Array.from(
-          new Set(
-            parsed
-              .map((id) => Number(id))
-              .filter((id) => Number.isFinite(id) && id > 0)
-              .map((id) => OLD_TO_NEW_CHAPTER_ID[id] ?? id)
-          )
-        );
-        localStorage.setItem(FAV_CHAPTERS_KEY, JSON.stringify(mapped));
+    const v4Done = localStorage.getItem('hisn_order_migrated_v4') === '1';
+
+    if (!v4Done) {
+      const favChRaw = localStorage.getItem(FAV_CHAPTERS_KEY);
+      if (favChRaw) {
+        const parsed = JSON.parse(favChRaw);
+        if (Array.isArray(parsed)) {
+          const mapped = Array.from(
+            new Set(
+              parsed
+                .map((id) => Number(id))
+                .filter((id) => Number.isFinite(id) && id > 0)
+                .map((id) => OLD_TO_NEW_CHAPTER_ID[id] ?? id)
+            )
+          );
+          localStorage.setItem(FAV_CHAPTERS_KEY, JSON.stringify(mapped));
+        }
       }
     }
 
@@ -203,15 +214,18 @@ function migrateChapterIdsToAuthenticOrder(): void {
       if (Array.isArray(parsed)) {
         const mapped = Array.from(
           new Set(
-            parsed.map((key) => {
-              const parts = String(key).split('-');
-              if (parts.length !== 2) return String(key);
-              const ch = Number(parts[0]);
-              const it = Number(parts[1]);
-              if (!Number.isFinite(ch) || !Number.isFinite(it)) return String(key);
-              const [nCh, nIt] = remapChapterAndItem(ch, it);
-              return `${nCh}-${nIt}`;
-            })
+            parsed
+              .map((key) => {
+                const match = String(key).match(/^(\d+)[:-](\d+)$/);
+                if (!match) return String(key);
+                const ch = Number(match[1]);
+                const it = Number(match[2]);
+                if (!Number.isFinite(ch) || !Number.isFinite(it)) return String(key);
+                const [nCh, nIt] = v4Done ? [ch, it] : remapChapterAndItem(ch, it);
+                if (nCh === 46 && nIt === 2) return null;
+                return `${nCh}:${nIt}`;
+              })
+              .filter((k): k is string => Boolean(k))
           )
         );
         localStorage.setItem(FAV_ADHKAR_KEY, JSON.stringify(mapped));
@@ -224,13 +238,14 @@ function migrateChapterIdsToAuthenticOrder(): void {
       if (parsed && parsed.counts && typeof parsed.counts === 'object') {
         const nextCounts: Record<string, number> = {};
         for (const [k, v] of Object.entries(parsed.counts)) {
-          const parts = k.split('-');
-          if (parts.length === 2) {
-            const ch = Number(parts[0]);
-            const it = Number(parts[1]);
+          const match = k.match(/^(\d+)[:-](\d+)$/);
+          if (match) {
+            const ch = Number(match[1]);
+            const it = Number(match[2]);
             if (Number.isFinite(ch) && Number.isFinite(it)) {
-              const [nCh, nIt] = remapChapterAndItem(ch, it);
-              const nk = `${nCh}-${nIt}`;
+              const [nCh, nIt] = v4Done ? [ch, it] : remapChapterAndItem(ch, it);
+              if (nCh === 46 && nIt === 2) continue;
+              const nk = `${nCh}:${nIt}`;
               nextCounts[nk] = Math.max(nextCounts[nk] || 0, Number(v) || 0);
               continue;
             }
@@ -244,6 +259,7 @@ function migrateChapterIdsToAuthenticOrder(): void {
       }
     }
 
+    localStorage.removeItem('hisn_order_migrated_v4');
     localStorage.setItem(ORDER_MIGRATED_KEY, '1');
   } catch {
     // Ignore storage migration errors
@@ -265,18 +281,30 @@ function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings> & { popupStyle?: string };
-      const sanitizedStyle: PopupStyleOption =
+      const hasExplicitNonCapsule =
         parsed.popupStyle === 'glass-card' ||
         parsed.popupStyle === 'side-ribbon' ||
-        parsed.popupStyle === 'floating-bubble'
-          ? parsed.popupStyle
-          : 'dynamic-island';
+        parsed.popupStyle === 'floating-bubble';
+      const isCustomized = Boolean(parsed.popupStyleCustomized) || hasExplicitNonCapsule;
+
+      const sanitizedStyle: PopupStyleOption =
+        hasExplicitNonCapsule
+          ? (parsed.popupStyle as PopupStyleOption)
+          : parsed.popupStyle === 'dynamic-island' && isCustomized
+          ? 'dynamic-island'
+          : 'glass-card';
 
       const theme = parsed.theme || 'obsidian-titanium';
       const customAccent =
         theme !== 'obsidian-titanium' && parsed.customAccent === '#F59E0B'
           ? null
           : (parsed.customAccent ?? null);
+
+      const rawUiStyle = (parsed as { uiStyle?: string }).uiStyle;
+      const sanitizedUiStyle: UiStyleMode =
+        rawUiStyle === 'ios-glass' || rawUiStyle === 'islamic-heritage'
+          ? rawUiStyle
+          : 'classic';
 
       return {
         theme: 'obsidian-titanium',
@@ -286,8 +314,14 @@ function loadSettings(): AppSettings {
         popupAnimation: 'slide-top',
         chapterLayout: 'grid-4',
         ...parsed,
+        uiStyle: sanitizedUiStyle,
         customAccent,
         popupStyle: sanitizedStyle,
+        popupStyleCustomized: isCustomized,
+        popupPosition:
+          parsed.popupPosition === 'center' || parsed.popupPosition === 'bottom'
+            ? parsed.popupPosition
+            : 'top',
       };
     }
   } catch {
@@ -299,9 +333,12 @@ function loadSettings(): AppSettings {
     language: 'ar',
     fontSizeStep: 1,
     autoAdvance: true,
-    popupStyle: 'dynamic-island',
+    popupStyle: 'glass-card',
+    popupStyleCustomized: false,
     popupAnimation: 'slide-top',
+    popupPosition: 'top',
     chapterLayout: 'grid-4',
+    uiStyle: 'classic',
   };
 }
 
@@ -524,6 +561,11 @@ export default function App() {
     return 'chapters';
   });
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
+  const [audioJumpTarget, setAudioJumpTarget] = useState<{
+    chapterId: number;
+    dhikrId: number;
+    token: number;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<ChapterFilter>('all');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -559,8 +601,16 @@ export default function App() {
       tz: location.tz,
       countryCode: location.countryCode,
       calculationMethod: location.calculationMethod,
+      adjustments: location.adjustments,
     }),
-    [location.lat, location.lng, location.tz, location.countryCode, location.calculationMethod]
+    [
+      location.lat,
+      location.lng,
+      location.tz,
+      location.countryCode,
+      location.calculationMethod,
+      location.adjustments,
+    ]
   );
 
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -584,6 +634,27 @@ export default function App() {
     isSettingsOpen || showSplash || showPermissionsModal,
     `${activeScreen}-${selectedChapterId ?? 'none'}`
   );
+  const audio = useDhikrAudio();
+
+  const lastAudioChapterRef = useRef<number | null>(audio.activeTrack?.chapterId ?? null);
+
+  // Auto-navigate reader ONLY when audio playback itself transitions to a different chapter
+  useEffect(() => {
+    const currentAudioChapterId = audio.activeTrack?.chapterId ?? null;
+    const prevAudioChapterId = lastAudioChapterRef.current;
+    lastAudioChapterRef.current = currentAudioChapterId;
+
+    if (
+      selectedChapterId !== null &&
+      (audio.status === 'playing' || audio.status === 'loading') &&
+      currentAudioChapterId !== null &&
+      prevAudioChapterId !== null &&
+      currentAudioChapterId !== prevAudioChapterId
+    ) {
+      setSelectedChapterId(currentAudioChapterId);
+      setActiveScreen('chapters');
+    }
+  }, [audio.status, audio.activeTrack?.chapterId]);
 
   const handleCompletePermissionsSetup = useCallback(() => {
     setShowPermissionsModal(false);
@@ -1311,6 +1382,7 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = settings.theme;
+    root.dataset.uiStyle = settings.uiStyle || 'classic';
     root.lang = settings.language;
     root.dir = isRtlLanguage(settings.language) ? 'rtl' : 'ltr';
 
@@ -1546,6 +1618,7 @@ export default function App() {
   useEffect(() => {
     if (!isNativePlatform() && !hasHisnNativeBridge()) return;
     setNativePopupConfig(settings.popupStyle, settings.popupAnimation, settings.language);
+    setNativePopupPosition(settings.popupPosition || 'top');
     void scheduleNativeReminders(
       reminders,
       t.absoluteCategories,
@@ -1945,16 +2018,29 @@ export default function App() {
   };
 
   const handleOpenChapter = (ch: Chapter) => {
+    setAudioJumpTarget(null);
     setSelectedChapterId(ch.id);
     setActiveScreen('chapters');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleJumpToActiveAudio = useCallback((chapterId: number, dhikrId: number) => {
+    setIsSettingsOpen(false);
+    setActiveScreen('chapters');
+    setSelectedChapterId(chapterId);
+    setAudioJumpTarget({ chapterId, dhikrId, token: Date.now() });
+  }, []);
+
   const handleUpdatePopupSettings = (
     style: PopupStyleOption,
     anim: PopupAnimationOption
   ) => {
-    setSettings((prev) => ({ ...prev, popupStyle: style, popupAnimation: anim }));
+    setSettings((prev) => ({
+      ...prev,
+      popupStyle: style,
+      popupStyleCustomized: true,
+      popupAnimation: anim,
+    }));
     setNativePopupConfig(style, anim, settings.language);
     if (isAndroidNative || hasHisnNativeBridge()) {
       (window as any).HisnNative?.showStyledPopup?.(
@@ -1968,6 +2054,20 @@ export default function App() {
     }
     void fireAbsoluteNotification('baqiyat', undefined, true);
   };
+
+  const handleChangePopupPosition = useCallback(
+    (pos: PopupPositionOption, preview = false) => {
+      if (preview) {
+        writePersistedPopupRatio(presetToRatio(pos));
+      }
+      setSettings((prev) => ({ ...prev, popupPosition: pos }));
+      setNativePopupPosition(pos);
+      if (preview && !isAndroidNative && !hasHisnNativeBridge()) {
+        void fireAbsoluteNotification('baqiyat', undefined, true);
+      }
+    },
+    [fireAbsoluteNotification, isAndroidNative]
+  );
 
   const handlePreviewEntryExit = useCallback(
     (animId?: PopupAnimationOption) => {
@@ -2140,6 +2240,7 @@ export default function App() {
   }
 
   return (
+    <UiStyleProvider value={settings.uiStyle || 'classic'}>
     <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden flex flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]">
       <AnimatePresence initial={false}>
         {showSplash && (
@@ -2168,6 +2269,8 @@ export default function App() {
           language={settings.language}
           popupStyle={settings.popupStyle}
           popupAnimation={settings.popupAnimation}
+          popupPosition={settings.popupPosition || 'top'}
+          onChangePopupPosition={(pos) => handleChangePopupPosition(pos, false)}
           onDismiss={() => setBannerAlert(null)}
           onTapTasbih={handleBannerTasbihTap}
         />
@@ -2202,6 +2305,7 @@ export default function App() {
         location={location}
         onSelectLocation={handleSelectLocation}
         introReady={!showSplash}
+        uiStyle={settings.uiStyle || 'classic'}
       />
 
       {/* Subtle Offline Toast Pill (Web / PWA) */}
@@ -2225,6 +2329,7 @@ export default function App() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
+        chapters={chapters}
         onUpdateSettings={handleUpdateSettings}
         t={t}
       />
@@ -2249,7 +2354,11 @@ export default function App() {
                 autoAdvance={settings.autoAdvance}
                 isChapterFavorite={favoriteChapterIds.includes(selectedChapter.id)}
                 favoriteDhikrKeys={favoriteDhikrKeys}
-                onBack={() => setSelectedChapterId(null)}
+                audioJumpTarget={audioJumpTarget}
+                onBack={() => {
+                  setAudioJumpTarget(null);
+                  setSelectedChapterId(null);
+                }}
                 onSelectChapter={handleOpenChapter}
                 onTapDhikr={handleTapDhikr}
                 onResetChapter={handleResetChapter}
@@ -2293,7 +2402,9 @@ export default function App() {
                 tasbihLog={tasbihLog}
                 popupStyle={settings.popupStyle}
                 popupAnimation={settings.popupAnimation}
+                popupPosition={settings.popupPosition || 'top'}
                 onUpdatePopupSettings={handleUpdatePopupSettings}
+                onChangePopupPosition={handleChangePopupPosition}
                 onPreviewEntryExitAnimation={handlePreviewEntryExit}
                 permissionState={permissionState}
                 onRequestPermission={handleRequestNotificationPermission}
@@ -2356,6 +2467,13 @@ export default function App() {
         </AnimatePresence>
       </main>
 
+      <DhikrAudioDock
+        language={settings.language}
+        onJumpToTrack={handleJumpToActiveAudio}
+        barsVisible={barsVisible}
+        uiStyle={settings.uiStyle || 'classic'}
+      />
+
       {/* Press Back Again to Exit Confirmation Toast */}
       <AnimatePresence>
         {exitPromptVisible && (
@@ -2383,5 +2501,6 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </UiStyleProvider>
   );
 }

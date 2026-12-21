@@ -270,6 +270,21 @@ export function setNativePopupConfig(
 }
 
 /**
+ * Optionally forwards popup vertical placement (top/center/bottom) to native overlay bridge
+ */
+export function setNativePopupPosition(position: 'top' | 'center' | 'bottom'): boolean {
+  if (typeof window !== 'undefined' && (window as any).HisnNative?.setPopupPosition) {
+    try {
+      (window as any).HisnNative.setPopupPosition(position);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * Pushes the active theme & custom accent color palette to Android native floating overlays
  */
 export function setNativeThemeConfig(palette: NativeThemePalette): boolean {
@@ -637,7 +652,7 @@ export async function scheduleNativeReminders(
   sunnahAlerts?: SunnahAlertsConfig,
   coords?: { lat: number; lng: number } | null,
   fastingConfig?: FastingReminderConfig,
-  popupStyle: PopupStyleOption = 'dynamic-island',
+  popupStyle: PopupStyleOption = 'glass-card',
   sunnahTimes?: SunnahTimesConfig
 ): Promise<void> {
   const isCapacitor = isNativePlatform();

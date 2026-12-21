@@ -1,33 +1,181 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ChevronsDown,
   Copy,
+  Download,
+  Film,
+  Loader2,
+  Maximize2,
+  Pause,
+  Play,
   RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  Volume2,
+  X,
 } from 'lucide-react';
 import { isRtlLanguage, type Chapter, type DailyProgressMap, type DhikrItem, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
 import { getDhikrMeaning } from '../data/dhikrMeanings';
-import { ChapterIcon } from './ChapterIcon';
+import {
+  getAudioUiLabels,
+  getReciterDisplayName,
+  getReciterOfflineHint,
+} from '../data/audioLabels';
+import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
+import type { DhikrReciterId, DhikrVoiceProfile } from '../utils/arabicTtsFormatter';
+import {
+  applyAnalyzedWordTimings,
+  buildDhikrWordSegments,
+  findWordSyncState,
+  hasCalibratedDhikrTrack,
+} from '../utils/arabicWordSync';
+import {
+  loadAmbientScenePreference,
+  saveAmbientScenePreference,
+  type AmbientSceneId,
+} from '../utils/ambientScenes';
+import { ChapterIconBadge } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
+import { ReciterSelector } from './ReciterSelector';
+import { DhikrCinemaFocusModal } from './DhikrCinemaFocusModal';
+import { DhikrMediaExportModal } from './DhikrMediaExportModal';
+import { useUiStyle } from '../contexts/UiStyleContext';
+
+type CardAudioState = 'idle' | 'loading' | 'playing' | 'paused';
+
+const VOICE_PROFILE_OPTIONS: DhikrVoiceProfile[] = ['warm-calm', 'hushed-reverent', 'clear-measured'];
+
+const TrackedDhikrText: React.FC<{
+  item: DhikrItem;
+  language: LanguageCode;
+  audioState: CardAudioState;
+  reciterId: DhikrReciterId;
+  chapterId: number;
+  mainTextRatio?: number;
+  timingsVersion: number;
+}> = ({ item, language, audioState, reciterId, chapterId, mainTextRatio, timingsVersion }) => {
+  const { segments, wordCount } = useMemo(() => {
+    const built = buildDhikrWordSegments(item.text, reciterId, chapterId, item.id);
+    const analyzed = dhikrAudioPlayer.getAnalyzedWordTimings(
+      chapterId,
+      item,
+      language,
+      reciterId
+    );
+    return {
+      segments: applyAnalyzedWordTimings(built.segments, analyzed),
+      wordCount: built.wordCount,
+    };
+  }, [item, language, reciterId, chapterId, timingsVersion]);
+  const [syncState, setSyncState] = useState<{ activeWordIdx: number; readThroughIdx: number }>({
+    activeWordIdx: -1,
+    readThroughIdx: -1,
+  });
+  const trackingActive = audioState === 'playing' || audioState === 'paused';
+
+  useEffect(() => {
+    if (!trackingActive || wordCount === 0) {
+      setSyncState({ activeWordIdx: -1, readThroughIdx: -1 });
+      return;
+    }
+
+    const syncNow = () => {
+      const { currentTime, duration } = dhikrAudioPlayer.getPlaybackProgress();
+      const next = findWordSyncState(segments, currentTime, duration, mainTextRatio ?? 1);
+      setSyncState((prev) =>
+        prev.activeWordIdx === next.activeWordIdx && prev.readThroughIdx === next.readThroughIdx
+          ? prev
+          : { activeWordIdx: next.activeWordIdx, readThroughIdx: next.readThroughIdx }
+      );
+    };
+
+    syncNow();
+
+    if (audioState !== 'playing') {
+      return;
+    }
+
+    let rafId = 0;
+    const tick = () => {
+      syncNow();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [trackingActive, audioState, segments, wordCount, mainTextRatio]);
+
+  if (wordCount === 0) {
+    return <>{item.text}</>;
+  }
+
+  return (
+    <>
+      {segments.map((seg, i) => {
+        if (!seg.isWord) {
+          return <React.Fragment key={i}>{seg.text}</React.Fragment>;
+        }
+        const isCurrent = trackingActive && seg.wordIndex === syncState.activeWordIdx;
+        const isRead = trackingActive && seg.wordIndex <= syncState.readThroughIdx;
+        return (
+          <span
+            key={i}
+            className={
+              isCurrent
+                ? 'dhikr-word-token dhikr-word-active'
+                : isRead
+                ? 'dhikr-word-token dhikr-word-read'
+                : 'dhikr-word-token'
+            }
+          >
+            {seg.text}
+          </span>
+        );
+      })}
+    </>
+  );
+};
+
+interface CardAudioLabels {
+  listen: string;
+  loading: string;
+  pause: string;
+  resume: string;
+  savedOfflineHint: string;
+  preparingNextHint: string;
+}
 
 interface DhikrCardProps {
   item: DhikrItem;
   idx: number;
   totalItems: number;
   chapterId: number;
+  language: LanguageCode;
+  timingsVersion: number;
   currentCount: number;
   isFavDhikr: boolean;
   isCopied: boolean;
+  audioState: CardAudioState;
+  activeReciterId: DhikrReciterId;
+  mainTextRatio?: number;
+  isCachedOffline: boolean;
+  isPrefetching?: boolean;
+  audioLabels: CardAudioLabels;
   flashToken?: number;
   burstToken?: number;
   meaning?: string | null;
   isRtl: boolean;
+  bookDhikrLabel: string;
   repeatLabel: string;
   copiedToast: string;
   copyText: string;
@@ -37,8 +185,13 @@ interface DhikrCardProps {
   tapToCount: string;
   onRegisterRef: (id: number, el: HTMLDivElement | null) => void;
   onCopy: (id: number, text: string) => void;
+  onListen: (item: DhikrItem, idx: number) => void;
   onToggleFavoriteDhikr: (key: string) => void;
   onTapCounter: (dhikrId: number, targetCount: number, itemIndex: number) => void;
+  onOpenCinemaFocus: (item: DhikrItem, idx: number, initialRotation?: number) => void;
+  onOpenMediaExport: (item: DhikrItem, idx: number) => void;
+  focusLabel: string;
+  mediaExportLabel: string;
 }
 
 const DhikrCard = React.memo<DhikrCardProps>(({
@@ -46,13 +199,22 @@ const DhikrCard = React.memo<DhikrCardProps>(({
   idx,
   totalItems,
   chapterId,
+  language,
+  timingsVersion,
   currentCount,
   isFavDhikr,
   isCopied,
+  audioState,
+  activeReciterId,
+  mainTextRatio,
+  isCachedOffline,
+  isPrefetching,
+  audioLabels,
   flashToken,
   burstToken,
   meaning,
   isRtl,
+  bookDhikrLabel,
   repeatLabel,
   copiedToast,
   copyText,
@@ -62,9 +224,90 @@ const DhikrCard = React.memo<DhikrCardProps>(({
   tapToCount,
   onRegisterRef,
   onCopy,
+  onListen,
   onToggleFavoriteDhikr,
   onTapCounter,
+  onOpenCinemaFocus,
+  onOpenMediaExport,
+  focusLabel,
+  mediaExportLabel,
 }) => {
+  const uiStyle = useUiStyle();
+  const isIos = uiStyle === 'ios-glass';
+  const isHeritage = uiStyle === 'islamic-heritage';
+  const cardPinchRef = useRef<{ startDist: number; startAngle: number; triggered: boolean } | null>(null);
+  const articleElRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = articleElRef.current;
+    if (!el) return;
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+    el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, []);
+
+  const handleCardTouchStart = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+      cardPinchRef.current = { startDist: Math.max(10, dist), startAngle: angle, triggered: false };
+    }
+  }, []);
+
+  const handleCardTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLElement>) => {
+      const p = cardPinchRef.current;
+      if (!p || p.triggered || e.touches.length !== 2) return;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const spreadRatio = dist / p.startDist;
+      if (spreadRatio >= 1.15 || dist - p.startDist >= 26) {
+        p.triggered = true;
+        const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+        let delta = angle - p.startAngle;
+        while (delta > 180) delta -= 360;
+        while (delta < -180) delta += 360;
+        const initRot = delta >= 25 ? 90 : delta <= -25 ? -90 : 0;
+        onOpenCinemaFocus(item, idx, initRot);
+      }
+    },
+    [item, idx, onOpenCinemaFocus]
+  );
+
+  const handleCardTouchEnd = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length < 2) {
+      cardPinchRef.current = null;
+    }
+  }, []);
+
+  const handleCardWheel = useCallback(
+    (e: React.WheelEvent<HTMLElement>) => {
+      if ((e.ctrlKey || e.metaKey) && e.deltaY < -6) {
+        e.preventDefault();
+        onOpenCinemaFocus(item, idx, 0);
+      }
+    },
+    [item, idx, onOpenCinemaFocus]
+  );
+
+  const isAudioActive = audioState !== 'idle';
+  const listenButtonText =
+    audioState === 'loading'
+      ? audioLabels.loading
+      : audioState === 'playing'
+      ? audioLabels.pause
+      : audioState === 'paused'
+      ? audioLabels.resume
+      : audioLabels.listen;
   const key = `${chapterId}:${item.id}`;
   const isCompleted = currentCount >= item.count;
   const remaining = Math.max(0, item.count - currentCount);
@@ -76,54 +319,263 @@ const DhikrCard = React.memo<DhikrCardProps>(({
 
   return (
     <article
-      ref={(el) => onRegisterRef(item.id, el as HTMLDivElement | null)}
-      className={`glass-panel relative overflow-hidden rounded-2xl p-4 sm:p-5 transition-all duration-300 ${
-        flashToken ? 'dhikr-lightning-card' : ''
-      }`}
-      style={{
-        borderColor: isCompleted ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-subtle)',
-        boxShadow:
-          isCompleted && !flashToken
-            ? 'var(--shadow-deep), 0 0 16px -4px rgba(var(--accent-rgb), 0.25)'
-            : undefined,
+      ref={(el) => {
+        articleElRef.current = el;
+        onRegisterRef(item.id, el as HTMLDivElement | null);
       }}
+      onTouchStart={handleCardTouchStart}
+      onTouchMove={handleCardTouchMove}
+      onTouchEnd={handleCardTouchEnd}
+      onTouchCancel={handleCardTouchEnd}
+      onWheel={handleCardWheel}
+      className={`relative overflow-hidden transition-all duration-300 ${
+        isHeritage
+          ? `px-4 sm:px-6 py-5 sm:py-6 ${idx > 0 ? 'border-t' : ''}`
+          : isIos
+          ? 'glass-panel rounded-[28px] p-4 sm:p-5'
+          : 'glass-panel rounded-2xl p-4 sm:p-5'
+      } ${flashToken ? 'dhikr-lightning-card' : ''}`}
+      style={
+        isHeritage
+          ? {
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.24)',
+              backgroundColor: isAudioActive
+                ? 'rgba(var(--accent-gold-rgb), 0.06)'
+                : 'transparent',
+            }
+          : {
+              borderColor: isAudioActive
+                ? 'var(--accent)'
+                : isCompleted
+                ? 'rgba(var(--accent-rgb), 0.55)'
+                : isIos
+                ? 'rgba(255, 255, 255, 0.26)'
+                : 'var(--border-subtle)',
+              boxShadow:
+                (isAudioActive || isCompleted) && !flashToken
+                  ? isAudioActive
+                    ? 'var(--shadow-deep), 0 0 22px -4px rgba(var(--accent-rgb), 0.36)'
+                    : 'var(--shadow-deep), 0 0 16px -4px rgba(var(--accent-rgb), 0.25)'
+                  : undefined,
+            }
+      }
     >
+      {isHeritage && idx > 0 && (
+        <div
+          aria-hidden="true"
+          className="flex justify-center -mt-7 mb-4 pointer-events-none"
+        >
+          <span
+            className="px-3 text-xs leading-none"
+            style={{
+              backgroundColor: 'var(--bg-canvas-2)',
+              color: 'var(--accent-gold)',
+            }}
+          >
+            ◆
+          </span>
+        </div>
+      )}
       {flashToken && (
         <div key={flashToken} className="dhikr-lightning-beam" aria-hidden="true" />
       )}
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
-          <bdi dir="ltr">
-            {String(idx + 1).padStart(2, '0')} / {String(totalItems).padStart(2, '0')}
-          </bdi>{' '}
-          · {repeatLabel}: {item.count}
-        </span>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div
+          className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums min-w-0 flex-1 whitespace-nowrap overflow-hidden"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {item.bookNumber != null && (
+            <>
+              <bdi className="shrink-0">#{item.bookNumber}</bdi>
+              <span aria-hidden="true" className="opacity-50 shrink-0">·</span>
+            </>
+          )}
+          <bdi dir="ltr" className="shrink-0">
+            {String(idx + 1).padStart(2, '0')}/{String(totalItems).padStart(2, '0')}
+          </bdi>
+          <span aria-hidden="true" className="opacity-50 shrink-0">·</span>
+          <span className="truncate">
+            {repeatLabel}: {item.count}
+          </span>
+        </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Audio Play/Pause button tailored per UI identity */}
           <button
             type="button"
-            onClick={() => onCopy(item.id, item.text)}
-            className="min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-surface)', color: isCopied ? 'var(--accent)' : 'var(--text-muted)' }}
+            onClick={() => onListen(item, idx)}
+            className={`relative w-8 h-8 border flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+              isHeritage ? 'rounded-sm' : 'rounded-full'
+            }`}
+            style={
+              isIos
+                ? {
+                    background: isAudioActive
+                      ? 'linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff 28%) 0%, var(--accent) 60%, color-mix(in srgb, var(--accent) 78%, #000 26%) 100%)'
+                      : 'rgba(255, 255, 255, 0.14)',
+                    borderColor: isAudioActive ? 'var(--accent)' : 'rgba(255,255,255,0.32)',
+                    color: isAudioActive ? '#FFFFFF' : 'var(--accent)',
+                    boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.45)',
+                  }
+                : isHeritage
+                ? {
+                    backgroundColor: isAudioActive ? 'var(--accent-gold)' : 'rgba(var(--accent-gold-rgb), 0.1)',
+                    borderColor: isAudioActive ? 'var(--accent-gold)' : 'rgba(var(--accent-gold-rgb), 0.46)',
+                    color: isAudioActive ? 'var(--bg-canvas)' : 'var(--accent-gold)',
+                  }
+                : {
+                    backgroundColor: isAudioActive
+                      ? 'var(--accent)'
+                      : 'rgba(var(--accent-rgb), 0.1)',
+                    borderColor: isAudioActive
+                      ? 'var(--accent)'
+                      : 'rgba(var(--accent-rgb), 0.25)',
+                    color: isAudioActive ? 'var(--accent-contrast)' : 'var(--accent)',
+                  }
+            }
+            title={
+              isCachedOffline
+                ? `${listenButtonText} · ${audioLabels.savedOfflineHint}`
+                : isPrefetching && audioState === 'idle'
+                ? `${listenButtonText} · ${audioLabels.preparingNextHint}`
+                : listenButtonText
+            }
+            aria-label={listenButtonText}
           >
-            {isCopied ? (
-              <>
-                <Check className="w-3 h-3" />
-                <span>{copiedToast}</span>
-              </>
+            {audioState === 'loading' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : audioState === 'playing' ? (
+              <Pause className="w-3.5 h-3.5 fill-current" />
+            ) : audioState === 'paused' ? (
+              <Play className="w-3.5 h-3.5 fill-current ms-0.5" />
             ) : (
-              <>
-                <Copy className="w-3 h-3" />
-                <span>{copyText}</span>
-              </>
+              <Volume2 className="w-3.5 h-3.5" />
+            )}
+            {isCachedOffline && audioState === 'idle' && (
+              <span
+                className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full border-2"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  borderColor: 'var(--bg-surface)',
+                }}
+                aria-hidden="true"
+              />
+            )}
+            {!isCachedOffline && isPrefetching && audioState === 'idle' && (
+              <span
+                className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full animate-pulse border-2"
+                style={{
+                  backgroundColor: 'var(--accent-gold)',
+                  borderColor: 'var(--bg-surface)',
+                }}
+                aria-hidden="true"
+              />
             )}
           </button>
 
+          {/* Compact Copy icon button */}
+          <button
+            type="button"
+            onClick={() => onCopy(item.id, item.text)}
+            className={`w-8 h-8 flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:bg-white/5 ${
+              isHeritage ? 'rounded-sm border' : isIos ? 'rounded-full border' : 'rounded-full'
+            }`}
+            style={{
+              backgroundColor: isCopied
+                ? 'rgba(var(--accent-rgb), 0.14)'
+                : isIos
+                ? 'rgba(255,255,255,0.1)'
+                : isHeritage
+                ? 'transparent'
+                : 'var(--bg-surface)',
+              borderColor: isHeritage
+                ? 'rgba(var(--accent-gold-rgb), 0.34)'
+                : isIos
+                ? 'rgba(255,255,255,0.24)'
+                : undefined,
+              color: isCopied ? 'var(--accent)' : isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)',
+            }}
+            title={isCopied ? copiedToast : copyText}
+            aria-label={isCopied ? copiedToast : copyText}
+          >
+            {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+
+          {/* Compact Focus Cinema Expand button */}
+          <button
+            type="button"
+            onClick={() => onOpenCinemaFocus(item, idx, 0)}
+            className={`w-8 h-8 flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:bg-white/5 ${
+              isHeritage ? 'rounded-sm border' : isIos ? 'rounded-full border' : 'rounded-full'
+            }`}
+            style={{
+              backgroundColor: isIos
+                ? 'rgba(255,255,255,0.1)'
+                : isHeritage
+                ? 'transparent'
+                : 'var(--bg-surface)',
+              borderColor: isHeritage
+                ? 'rgba(var(--accent-gold-rgb), 0.34)'
+                : isIos
+                ? 'rgba(255,255,255,0.24)'
+                : undefined,
+              color: isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)',
+            }}
+            title={focusLabel}
+            aria-label={focusLabel}
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Compact Save Image / Recitation Video Studio button */}
+          <button
+            type="button"
+            onClick={() => onOpenMediaExport(item, idx)}
+            className={`w-8 h-8 flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:bg-white/5 ${
+              isHeritage ? 'rounded-sm border' : isIos ? 'rounded-full border' : 'rounded-full'
+            }`}
+            style={{
+              backgroundColor: isIos
+                ? 'rgba(255,255,255,0.1)'
+                : isHeritage
+                ? 'transparent'
+                : 'var(--bg-surface)',
+              borderColor: isHeritage
+                ? 'rgba(var(--accent-gold-rgb), 0.34)'
+                : isIos
+                ? 'rgba(255,255,255,0.24)'
+                : undefined,
+              color: isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)',
+            }}
+            title={mediaExportLabel}
+            aria-label={mediaExportLabel}
+          >
+            <Film className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Compact Favorite icon button */}
           <button
             type="button"
             onClick={() => onToggleFavoriteDhikr(key)}
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-surface)', color: isFavDhikr ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+            className={`w-8 h-8 flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:bg-white/5 ${
+              isHeritage ? 'rounded-sm border' : isIos ? 'rounded-full border' : 'rounded-full'
+            }`}
+            style={{
+              backgroundColor: isFavDhikr
+                ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                : isIos
+                ? 'rgba(255,255,255,0.1)'
+                : isHeritage
+                ? 'transparent'
+                : 'var(--bg-surface)',
+              borderColor: isHeritage
+                ? 'rgba(var(--accent-gold-rgb), 0.34)'
+                : isIos
+                ? 'rgba(255,255,255,0.24)'
+                : undefined,
+              color: isFavDhikr ? 'var(--accent-gold)' : isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)',
+            }}
+            aria-label={isFavDhikr ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
           >
             <ShapeRippleIcon kind="heart" active={isFavDhikr} className="w-3.5 h-3.5" />
           </button>
@@ -136,7 +588,15 @@ const DhikrCard = React.memo<DhikrCardProps>(({
         className="font-amiri text-center max-w-4xl mx-auto select-text dhikr-text-scaled"
         style={{ color: 'var(--text-primary)' }}
       >
-        {item.text}
+        <TrackedDhikrText
+          item={item}
+          language={language}
+          audioState={audioState}
+          reciterId={activeReciterId}
+          chapterId={chapterId}
+          mainTextRatio={mainTextRatio}
+          timingsVersion={timingsVersion}
+        />
       </div>
 
       {meaning && (
@@ -257,6 +717,7 @@ interface ChapterReaderProps {
   autoAdvance: boolean;
   isChapterFavorite: boolean;
   favoriteDhikrKeys: string[];
+  audioJumpTarget?: { chapterId: number; dhikrId: number; token: number } | null;
   onBack: () => void;
   onSelectChapter: (chapter: Chapter) => void;
   onTapDhikr: (chapterId: number, dhikrId: number, targetCount: number) => void;
@@ -277,6 +738,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   autoAdvance,
   isChapterFavorite,
   favoriteDhikrKeys,
+  audioJumpTarget,
   onBack,
   onSelectChapter,
   onTapDhikr,
@@ -286,7 +748,13 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   onChangeFontSize,
   onToggleAutoAdvance,
 }) => {
+  const uiStyle = useUiStyle();
+  const isHeritageReader = uiStyle === 'islamic-heritage';
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [audioPanelOpen, setAudioPanelOpen] = useState(false);
+  const [cinemaState, setCinemaState] = useState<{ index: number; initialRotation: number } | null>(null);
+  const [mediaExportIndex, setMediaExportIndex] = useState<number | null>(null);
+  const [ambientScene, setAmbientScene] = useState<AmbientSceneId>(() => loadAmbientScenePreference());
   const [burstIds, setBurstIds] = useState<Record<number, number>>({});
   const [flashIds, setFlashIds] = useState<Record<number, number>>({});
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -294,6 +762,126 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   progressCountsRef.current = progress.counts;
   const chapterItemsRef = useRef(chapter.items);
   chapterItemsRef.current = chapter.items;
+
+  const audio = useDhikrAudio();
+  const audioLabels = useMemo(() => getAudioUiLabels(language), [language]);
+  const cardAudioLabels = useMemo<CardAudioLabels>(
+    () => ({
+      listen: audioLabels.listen,
+      loading: audioLabels.loading,
+      pause: audioLabels.pause,
+      resume: audioLabels.resume,
+      savedOfflineHint: audioLabels.savedOfflineHint,
+      preparingNextHint: audioLabels.preparingNextHint,
+    }),
+    [audioLabels]
+  );
+
+  const prefsSignature = `${audio.preferences.reciterId}-${audio.preferences.includeCount}-${audio.preferences.includeSource}-${audio.preferences.includeMeaning}-${audio.preferences.voiceProfile}`;
+
+  useEffect(() => {
+    void dhikrAudioPlayer.refreshChapterCacheFlags(chapter, language);
+  }, [chapter, language, prefsSignature]);
+
+  useEffect(() => {
+    setCinemaState(null);
+    setMediaExportIndex(null);
+  }, [chapter.id]);
+
+  // Keep Cinema Focus synchronized when sequential audio moves to the next dhikr inside the same chapter
+  useEffect(() => {
+    if (
+      cinemaState !== null &&
+      (audio.status === 'playing' || audio.status === 'loading') &&
+      audio.activeTrack?.chapterId === chapter.id
+    ) {
+      const nextIdx = chapter.items.findIndex((it) => it.id === audio.activeTrack?.dhikrId);
+      if (nextIdx >= 0 && nextIdx !== cinemaState.index) {
+        setCinemaState((prev) => (prev ? { ...prev, index: nextIdx } : prev));
+      }
+    }
+  }, [cinemaState, audio.status, audio.activeTrack?.chapterId, audio.activeTrack?.dhikrId, chapter.id, chapter.items]);
+
+  useEffect(() => {
+    if (
+      (audio.status === 'playing' || audio.status === 'loading') &&
+      audio.activeTrack &&
+      audio.activeTrack.chapterId === chapter.id
+    ) {
+      const targetDhikrId = audio.activeTrack.dhikrId;
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      let cancelled = false;
+      let attempts = 0;
+      let timer: number | undefined;
+
+      const tryScroll = () => {
+        if (cancelled) return;
+        const el = cardRefs.current[targetDhikrId];
+        if (el) {
+          el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
+        } else if (attempts < 12) {
+          attempts += 1;
+          timer = window.setTimeout(tryScroll, 60);
+        }
+      };
+
+      tryScroll();
+
+      return () => {
+        cancelled = true;
+        if (timer) window.clearTimeout(timer);
+      };
+    }
+  }, [audio.status, audio.activeTrack?.chapterId, audio.activeTrack?.dhikrId, chapter.id]);
+
+  useEffect(() => {
+    if (!audioJumpTarget || audioJumpTarget.chapterId !== chapter.id) return;
+
+    const targetId = audioJumpTarget.dhikrId;
+    const flashToken = audioJumpTarget.token;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let cancelled = false;
+    let attempts = 0;
+    let retryTimer = 0;
+    let clearFlashTimer = 0;
+
+    const tryJump = () => {
+      if (cancelled) return;
+      const el = cardRefs.current[targetId];
+      if (!el) {
+        attempts += 1;
+        if (attempts < 12) {
+          retryTimer = window.setTimeout(tryJump, 75);
+        }
+        return;
+      }
+
+      el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
+      setFlashIds((prev) => ({ ...prev, [targetId]: flashToken }));
+      clearFlashTimer = window.setTimeout(() => {
+        setFlashIds((prev) => {
+          if (prev[targetId] !== flashToken) return prev;
+          const next = { ...prev };
+          delete next[targetId];
+          return next;
+        });
+      }, 900);
+    };
+
+    tryJump();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(clearFlashTimer);
+    };
+  }, [audioJumpTarget, chapter.id]);
 
   const isRtl = isRtlLanguage(language);
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
@@ -367,30 +955,132 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     }
   }, []);
 
+  const activeReciterId = audio.preferences.reciterId;
+
+  const handleListen = useCallback(
+    (item: DhikrItem, idx: number) => {
+      const label = getTranslatedChapterTitle(chapter.title, language);
+      const isCurrentItem =
+        audio.activeTrack?.chapterId === chapter.id &&
+        audio.activeTrack?.dhikrId === item.id;
+      if (isCurrentItem && audio.sequentialMode) {
+        if (audio.status === 'playing') {
+          dhikrAudioPlayer.pause();
+          return;
+        }
+        if (audio.status === 'paused') {
+          dhikrAudioPlayer.resume();
+          return;
+        }
+        if (audio.status === 'loading') {
+          return;
+        }
+      }
+      const upcomingItems = chapter.items.slice(idx + 1);
+      void dhikrAudioPlayer.playSingle(chapter.id, item, language, label, upcomingItems);
+    },
+    [chapter, language, audio.activeTrack, audio.sequentialMode, audio.status]
+  );
+
+  const handleOpenCinemaFocus = useCallback(
+    (_item: DhikrItem, idx: number, initialRotation = 0) => {
+      setCinemaState({ index: idx, initialRotation });
+    },
+    []
+  );
+
+  const handleOpenMediaExport = useCallback((_item: DhikrItem, idx: number) => {
+    setMediaExportIndex(idx);
+  }, []);
+
+  const handleChangeAmbientScene = useCallback((nextScene: AmbientSceneId) => {
+    saveAmbientScenePreference(nextScene);
+    setAmbientScene(nextScene);
+  }, []);
+
+  const focusButtonLabel =
+    language === 'ar'
+      ? 'تكبير الذكر ووضع التركيز'
+      : language === 'ur'
+      ? 'توجہ موڈ'
+      : 'Focus View';
+
+  const mediaExportButtonLabel =
+    language === 'ar'
+      ? 'تحميل صورة أو فيديو للذكر'
+      : language === 'ur'
+      ? 'تصویر یا ویڈیو محفوظ کریں'
+      : 'Export Image or Video';
+
+  const isThisChapterPlayingSeq =
+    audio.sequentialMode && audio.activeTrack?.chapterId === chapter.id;
+  const isChapterDownloading =
+    audio.downloadState?.active && audio.downloadState.chapterId === chapter.id;
+  const downloadableItems = useMemo(
+    () =>
+      activeReciterId === 'abbad'
+        ? chapter.items.filter((item) => hasCalibratedDhikrTrack('abbad', chapter.id, item.id))
+        : chapter.items,
+    [activeReciterId, chapter.id, chapter.items]
+  );
+  const cachedItemsInChapter = downloadableItems.filter((item) =>
+    audio.cachedKeys.has(`${activeReciterId}:${chapter.id}:${item.id}`)
+  ).length;
+  const allChapterCached =
+    downloadableItems.length > 0 && cachedItemsInChapter === downloadableItems.length;
+
+  const handlePlayChapter = useCallback(() => {
+    if (isThisChapterPlayingSeq) {
+      if (audio.status === 'playing') {
+        dhikrAudioPlayer.pause();
+        return;
+      }
+      if (audio.status === 'paused') {
+        dhikrAudioPlayer.resume();
+        return;
+      }
+      if (audio.status === 'loading') {
+        dhikrAudioPlayer.stop();
+        return;
+      }
+    }
+    void dhikrAudioPlayer.playChapterSequentially(chapter, language, 0);
+  }, [isThisChapterPlayingSeq, audio.status, chapter, language]);
+
+  const formattedCacheMb = (audio.cacheStats.totalBytes / (1024 * 1024)).toFixed(1);
+  const speedOptions = [0.85, 1, 1.15];
+  const hasDockVisible = Boolean(audio.activeTrack || audio.errorMessage);
+
   return (
-    <div className="min-h-[calc(100dvh-195px)] flex flex-col justify-between gap-3 pb-2">
-      {/* Compact Two-Line Header */}
-      <div className="glass-panel rounded-2xl px-2.5 sm:px-3 py-2 space-y-2 shrink-0">
-        {/* Line 1: Back button + compact micro controls */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+    <div
+      className={`min-h-[calc(100dvh-195px)] flex flex-col justify-between gap-3 ${
+        hasDockVisible ? 'pb-36 sm:pb-24' : 'pb-2'
+      }`}
+    >
+      {/* Compact Sleek Chapter Header */}
+      <div className="glass-panel rounded-2xl px-3 py-2.5 space-y-2 shrink-0">
+        {/* Line 1: Single crisp non-wrapping row (Back + compact micro controls) */}
+        <div className="flex items-center justify-between gap-1.5 flex-nowrap">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 h-9 px-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
+            aria-label={t.backToChapters}
+            title={t.backToChapters}
           >
             <BackIcon className="w-3.5 h-3.5 shrink-0" />
-            <span>{t.backToChapters}</span>
+            <span className="hidden sm:inline">{t.backToChapters}</span>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <div className="flex items-center gap-1 shrink-0 flex-nowrap">
             {/* Font size */}
             <div
-              className="inline-flex items-center rounded-xl border min-h-[44px] px-1"
+              className="inline-flex items-center rounded-xl border h-9 px-0.5"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
@@ -400,20 +1090,20 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 type="button"
                 disabled={fontSizeStep <= 0}
                 onClick={() => onChangeFontSize(Math.max(0, fontSizeStep - 1))}
-                className="min-w-[36px] min-h-[40px] px-1 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="w-7 h-7 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
                 title={t.fontSmallerTitle}
               >
                 أ↓
               </button>
-              <span className="px-1 text-[11px] font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              <span className="px-0.5 text-[10px] font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                 {['S', 'M', 'L', 'XL'][fontSizeStep]}
               </span>
               <button
                 type="button"
                 disabled={fontSizeStep >= 3}
                 onClick={() => onChangeFontSize(Math.min(3, fontSizeStep + 1))}
-                className="min-w-[36px] min-h-[40px] px-1 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
+                className="w-7 h-7 rounded-lg flex items-center justify-center disabled:opacity-35 cursor-pointer text-[11px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
                 title={t.fontLargerTitle}
               >
@@ -426,24 +1116,26 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               type="button"
               onClick={onToggleAutoAdvance}
               title={t.autoAdvanceLabel}
-              className="min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              aria-label={t.autoAdvanceLabel}
+              className="h-9 px-2.5 sm:px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: autoAdvance ? 'rgba(var(--accent-rgb), 0.14)' : 'var(--bg-surface)',
                 borderColor: autoAdvance ? 'var(--accent)' : 'var(--border-subtle)',
                 color: autoAdvance ? 'var(--accent)' : 'var(--text-secondary)',
               }}
             >
-              <ChevronsDown className={`w-3.5 h-3.5 ${autoAdvance ? 'breathing-active' : ''}`} />
-              <span className="text-[11px]">{t.autoAdvanceLabel}</span>
+              <ChevronsDown className={`w-3.5 h-3.5 shrink-0 ${autoAdvance ? 'breathing-active' : ''}`} />
+              <span className="hidden sm:inline text-[11px]">{t.autoAdvanceLabel}</span>
             </button>
 
             {/* Reset */}
             <button
               type="button"
               onClick={() => onResetChapter(chapter.id)}
-              className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
               style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               title={t.resetChapter}
+              aria-label={t.resetChapter}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -452,13 +1144,14 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             <button
               type="button"
               onClick={() => onToggleFavoriteChapter(chapter.id)}
-              className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
               style={{
                 backgroundColor: isChapterFavorite ? 'rgba(var(--accent-gold-rgb), 0.15)' : 'var(--bg-surface)',
                 borderColor: isChapterFavorite ? 'var(--accent-gold)' : 'var(--border-subtle)',
                 color: isChapterFavorite ? 'var(--accent-gold)' : 'var(--text-secondary)',
               }}
               aria-label={isChapterFavorite ? t.removeFromFavorites : t.addToFavorites}
+              title={isChapterFavorite ? t.removeFromFavorites : t.addToFavorites}
             >
               <ShapeRippleIcon kind="heart" active={isChapterFavorite} className="w-3.5 h-3.5" />
             </button>
@@ -467,22 +1160,21 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 
         {/* Line 2: Chapter Icon + Title + Progress */}
         <div className="flex items-center gap-2.5">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
-            style={{ backgroundColor: 'rgba(var(--accent-rgb), 0.12)', borderColor: 'var(--border-luminous)' }}
-          >
-            <ChapterIcon title={chapter.title} className="w-5 h-5" />
-          </div>
+          <ChapterIconBadge
+            title={chapter.title}
+            sizeClassName="w-9 h-9"
+            iconClassName="w-5 h-5"
+          />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center gap-1.5 text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
               <span>{t.chapterLabel} {chapter.id}</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true" className="opacity-50">·</span>
               <span>
-                <bdi dir="ltr">{completedItemsCount} / {chapter.items.length}</bdi> {t.completedLabel}
+                <bdi dir="ltr">{completedItemsCount}/{chapter.items.length}</bdi> {t.completedLabel}
               </span>
             </div>
             <h1
-              className="chapter-title-scaled font-bold leading-relaxed line-clamp-2"
+              className="chapter-title-scaled font-bold leading-snug whitespace-normal break-words"
               dir={isRtl ? 'rtl' : 'ltr'}
               style={{ color: 'var(--text-primary)' }}
             >
@@ -490,15 +1182,352 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             </h1>
           </div>
         </div>
+
+        {/* Line 3: Sleek Single-Row Chapter Audio Bar */}
+        <div
+          className="pt-2 border-t flex items-center justify-between gap-2 flex-nowrap"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-nowrap">
+            <button
+              type="button"
+              onClick={handlePlayChapter}
+              className="h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: isThisChapterPlayingSeq
+                  ? 'var(--accent)'
+                  : 'rgba(var(--accent-rgb), 0.12)',
+                borderColor: isThisChapterPlayingSeq
+                  ? 'var(--accent)'
+                  : 'rgba(var(--accent-rgb), 0.35)',
+                color: isThisChapterPlayingSeq ? 'var(--accent-contrast)' : 'var(--accent)',
+              }}
+            >
+              {isThisChapterPlayingSeq && audio.status === 'loading' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : isThisChapterPlayingSeq && audio.status === 'playing' ? (
+                <Pause className="w-3.5 h-3.5 fill-current shrink-0" />
+              ) : (
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              )}
+              <span>
+                {isThisChapterPlayingSeq && audio.status === 'playing'
+                  ? audioLabels.pauseChapter
+                  : audioLabels.playChapter}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAudioPanelOpen((prev) => !prev)}
+              aria-expanded={audioPanelOpen}
+              title={audioLabels.audioSettings}
+              aria-label={audioLabels.audioSettings}
+              className="h-9 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: audioPanelOpen
+                  ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                  : 'var(--bg-surface)',
+                borderColor: audioPanelOpen
+                  ? 'rgba(var(--accent-gold-rgb), 0.5)'
+                  : 'var(--border-subtle)',
+                color: audioPanelOpen ? 'var(--accent-gold)' : 'var(--text-secondary)',
+              }}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[110px] sm:max-w-none">{audioLabels.audioSettings}</span>
+            </button>
+          </div>
+
+          {allChapterCached && !isChapterDownloading && (
+            <span
+              className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0"
+              style={{ color: 'var(--accent)' }}
+              title={audioLabels.offlineReady}
+              aria-label={audioLabels.offlineReady}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">{audioLabels.offlineReady}</span>
+            </span>
+          )}
+        </div>
+
+        {/* Expandable Inline Audio Settings & Offline Download Panel */}
+        {audioPanelOpen && (
+          <div
+            className="rounded-xl border p-3 sm:p-3.5 space-y-3"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <ReciterSelector
+              compact
+              language={language}
+              selectedReciter={activeReciterId}
+              onSelect={(reciterId) => {
+                dhikrAudioPlayer.setReciter(reciterId);
+              }}
+            />
+
+            {/* Reciter credit + Speed selector (stacked so text spans full width) */}
+            <div
+              className="pt-2.5 border-t flex flex-col gap-2.5"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-semibold leading-snug" style={{ color: 'var(--accent-gold)' }}>
+                  {getReciterDisplayName(audioLabels, activeReciterId)}
+                </div>
+                <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  {getReciterOfflineHint(audioLabels, activeReciterId)}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                  {audioLabels.speedTitle}:
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {speedOptions.map((spd) => {
+                    const active = Math.abs(audio.preferences.playbackRate - spd) < 0.02;
+                    return (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => dhikrAudioPlayer.updatePreferences({ playbackRate: spd })}
+                        className="min-h-[34px] min-w-[46px] px-2.5 rounded-xl border text-[11px] font-semibold tabular-nums cursor-pointer transition-colors"
+                        dir="ltr"
+                        style={{
+                          backgroundColor: active
+                            ? 'rgba(var(--accent-rgb), 0.16)'
+                            : 'var(--bg-surface)',
+                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {spd}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {activeReciterId === 'ai' && (
+              <div
+                className="pt-2.5 border-t space-y-2.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    {audioLabels.readContentTitle}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(
+                      [
+                        { key: 'includeCount', label: audioLabels.includeCount, val: audio.preferences.includeCount },
+                        { key: 'includeSource', label: audioLabels.includeSource, val: audio.preferences.includeSource },
+                        { key: 'includeMeaning', label: audioLabels.includeMeaning, val: audio.preferences.includeMeaning },
+                      ] as const
+                    ).map((toggle) => (
+                      <button
+                        key={toggle.key}
+                        type="button"
+                        onClick={() =>
+                          dhikrAudioPlayer.updatePreferences({
+                            [toggle.key]: !toggle.val,
+                          })
+                        }
+                        aria-pressed={toggle.val}
+                        className="min-h-[38px] px-3 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: toggle.val
+                            ? 'rgba(var(--accent-rgb), 0.16)'
+                            : 'var(--bg-surface)',
+                          borderColor: toggle.val ? 'var(--accent)' : 'var(--border-subtle)',
+                          color: toggle.val ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {toggle.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    {audioLabels.voiceToneTitle}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {VOICE_PROFILE_OPTIONS.map((vp) => {
+                      const active = audio.preferences.voiceProfile === vp;
+                      return (
+                        <button
+                          key={vp}
+                          type="button"
+                          onClick={() =>
+                            dhikrAudioPlayer.updatePreferences({ voiceProfile: vp })
+                          }
+                          aria-pressed={active}
+                          className="min-h-[38px] px-3 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors"
+                          style={{
+                            backgroundColor: active
+                              ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                              : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          {audioLabels.voiceProfiles[vp]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Chapter Offline Download & Cache Management */}
+            <div
+              className="pt-2.5 border-t flex items-center justify-between gap-2 flex-wrap"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              {isChapterDownloading && audio.downloadState ? (
+                <div className="flex-1 min-w-[200px] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--accent)' }}>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>
+                        {audioLabels.downloadingChapter}{' '}
+                        <bdi dir="ltr">
+                          ({audio.downloadState.done} / {audio.downloadState.total})
+                        </bdi>
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => dhikrAudioPlayer.cancelChapterDownload()}
+                      className="min-h-[36px] px-2.5 rounded-lg border text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <X className="w-3 h-3" />
+                      <span>{audioLabels.cancelDownload}</span>
+                    </button>
+                  </div>
+                  <div
+                    className="h-1.5 w-full rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'rgba(var(--accent-rgb), 0.16)' }}
+                  >
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${Math.round(
+                          (audio.downloadState.done / Math.max(1, audio.downloadState.total)) * 100
+                        )}%`,
+                        background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : downloadableItems.length === 0 ? (
+                <span
+                  className="text-[11px] leading-relaxed whitespace-normal break-words"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {audioLabels.abbadFallbackNote}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void dhikrAudioPlayer.downloadChapterOffline(chapter, language)}
+                  disabled={allChapterCached}
+                  className="min-h-[42px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-default transition-colors"
+                  style={{
+                    backgroundColor: allChapterCached
+                      ? 'rgba(var(--accent-rgb), 0.12)'
+                      : 'var(--bg-surface)',
+                    borderColor: allChapterCached
+                      ? 'rgba(var(--accent-rgb), 0.4)'
+                      : 'var(--border-subtle)',
+                    color: allChapterCached ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  {allChapterCached ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{audioLabels.offlineReady}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {audioLabels.downloadChapter} ({cachedItemsInChapter}/{downloadableItems.length})
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {audio.cacheStats.count > 0 && (
+                <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    {audioLabels.savedCount}:{' '}
+                    <bdi dir="ltr">
+                      {audio.cacheStats.count} ({formattedCacheMb} MB)
+                    </bdi>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void dhikrAudioPlayer.clearAllCachedAudio()}
+                    className="min-h-[38px] px-2.5 rounded-xl border inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3 shrink-0" />
+                    <span>{audioLabels.clearCache}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Dhikr Cards Stack */}
-      <div className="flex-1 space-y-3 overflow-y-auto my-1">
+      {/* Dhikr Cards Stack (becomes open Mushaf sheet in islamic-heritage mode) */}
+      <div
+        className={`flex-1 overflow-y-auto my-1 ${
+          isHeritageReader
+            ? 'glass-panel rounded-md overflow-hidden'
+            : 'space-y-3'
+        }`}
+      >
         {chapter.items.map((item, idx) => {
           const key = `${chapter.id}:${item.id}`;
           const currentCount = Math.min(item.count, progress.counts[key] || 0);
           const isFavDhikr = favoriteDhikrKeys.includes(key);
           const meaning = getDhikrMeaning(item.text, language);
+          const isTrackActive =
+            audio.activeTrack?.chapterId === chapter.id &&
+            audio.activeTrack?.dhikrId === item.id;
+          const cardAudioState: CardAudioState = isTrackActive
+            ? audio.status === 'loading'
+              ? 'loading'
+              : audio.status === 'playing'
+              ? 'playing'
+              : audio.status === 'paused'
+              ? 'paused'
+              : 'idle'
+            : 'idle';
+          const isCachedOffline = audio.cachedKeys.has(`${activeReciterId}:${key}`);
+          const isPrefetching = audio.prefetchingKeys.has(`${activeReciterId}:${key}`);
 
           return (
             <DhikrCard
@@ -507,13 +1536,26 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               idx={idx}
               totalItems={chapter.items.length}
               chapterId={chapter.id}
+              language={language}
+              timingsVersion={isTrackActive ? audio.timingsVersion : 0}
               currentCount={currentCount}
               isFavDhikr={isFavDhikr}
               isCopied={copiedId === item.id}
+              audioState={cardAudioState}
+              activeReciterId={
+                isTrackActive && audio.activeTrack?.reciterId
+                  ? audio.activeTrack.reciterId
+                  : activeReciterId
+              }
+              mainTextRatio={isTrackActive ? audio.activeTrack?.mainTextRatio : undefined}
+              isCachedOffline={isCachedOffline}
+              isPrefetching={isPrefetching}
+              audioLabels={cardAudioLabels}
               flashToken={flashIds[item.id]}
               burstToken={burstIds[item.id]}
               meaning={meaning}
               isRtl={isRtl}
+              bookDhikrLabel={t.bookDhikrLabel}
               repeatLabel={t.repeatLabel}
               copiedToast={t.copiedToast}
               copyText={t.copyText}
@@ -523,8 +1565,13 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               tapToCount={t.tapToCount}
               onRegisterRef={handleRegisterRef}
               onCopy={handleCopy}
+              onListen={handleListen}
               onToggleFavoriteDhikr={onToggleFavoriteDhikr}
               onTapCounter={handleTapCounter}
+              onOpenCinemaFocus={handleOpenCinemaFocus}
+              onOpenMediaExport={handleOpenMediaExport}
+              focusLabel={focusButtonLabel}
+              mediaExportLabel={mediaExportButtonLabel}
             />
           );
         })}
@@ -584,6 +1631,47 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           </button>
         )}
       </div>
+
+      {/* Cinematic Full-Screen Pinch-to-Focus Dhikr Reader */}
+      {cinemaState && chapter.items[cinemaState.index] && (
+        <DhikrCinemaFocusModal
+          isOpen={Boolean(cinemaState)}
+          onClose={() => setCinemaState(null)}
+          chapter={chapter}
+          item={chapter.items[cinemaState.index]}
+          itemIndex={cinemaState.index}
+          totalItems={chapter.items.length}
+          initialRotation={cinemaState.initialRotation}
+          language={language}
+          t={t}
+          currentCount={Math.min(
+            chapter.items[cinemaState.index].count,
+            progress.counts[`${chapter.id}:${chapter.items[cinemaState.index].id}`] || 0
+          )}
+          onTapCounter={handleTapCounter}
+          onListen={handleListen}
+          onSelectIndex={(nextIdx) => {
+            const clamped = Math.max(0, Math.min(chapter.items.length - 1, nextIdx));
+            setCinemaState((prev) => (prev ? { ...prev, index: clamped } : { index: clamped, initialRotation: 0 }));
+          }}
+          ambientScene={ambientScene}
+          onChangeAmbientScene={handleChangeAmbientScene}
+          onOpenMediaExport={() => setMediaExportIndex(cinemaState.index)}
+        />
+      )}
+
+      {/* Dhikr Image & Video Recitation Export Studio */}
+      {mediaExportIndex !== null && chapter.items[mediaExportIndex] && (
+        <DhikrMediaExportModal
+          isOpen={mediaExportIndex !== null}
+          onClose={() => setMediaExportIndex(null)}
+          chapter={chapter}
+          item={chapter.items[mediaExportIndex]}
+          language={language}
+          ambientScene={ambientScene}
+          onChangeAmbientScene={handleChangeAmbientScene}
+        />
+      )}
     </div>
   );
 };

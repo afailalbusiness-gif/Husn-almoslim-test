@@ -5,8 +5,9 @@ import {
   Madhab,
   PrayerTimes,
 } from 'adhan';
-import type { LocationSelection, PrayerCalculationMethodId } from '../types/hisn';
+import type { LocationSelection, PrayerCalculationMethodId, PrayerTimeAdjustments } from '../types/hisn';
 import { COUNTRIES, findCountryByCode, type WorldCountry } from '../data/worldCountries';
+import { findCitiesByCountry, findNearestCity, type MajorCity } from '../data/majorCities';
 
 export interface GeoCoords {
   lat: number;
@@ -14,6 +15,7 @@ export interface GeoCoords {
   tz?: string;
   countryCode?: string;
   calculationMethod?: PrayerCalculationMethodId;
+  adjustments?: PrayerTimeAdjustments;
 }
 
 export interface ResolvedDayPrayerTimes {
@@ -21,6 +23,7 @@ export interface ResolvedDayPrayerTimes {
   sunrise: Date;
   dhuhr: Date;
   asr: Date;
+  sunset: Date;
   maghrib: Date;
   isha: Date;
   source: 'aladhan' | 'adhan-offline';
@@ -32,7 +35,7 @@ const DEFAULT_LAT = 24.7136;
 const DEFAULT_LNG = 46.6753;
 const DEFAULT_TZ = 'Asia/Riyadh';
 const DEFAULT_METHOD: PrayerCalculationMethodId = 'umm_al_qura';
-const CACHE_STORAGE_KEY = 'hisn_prayer_cache_v2';
+const CACHE_STORAGE_KEY = 'hisn_prayer_cache_v4';
 
 // Official AlAdhan API calculation method codes
 export const ALADHAN_METHOD_IDS: Record<PrayerCalculationMethodId, number> = {
@@ -63,6 +66,59 @@ export function resolveValidTz(tz?: string): string | undefined {
     return tz;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Calculates exact timezone offset in minutes for a given Date and IANA timezone
+ * using the platform's updated IANA tzdata via Intl.DateTimeFormat.
+ */
+export function getTzOffsetMinutes(date: Date, tz?: string): number {
+  const validTz = resolveValidTz(tz);
+  if (!validTz) return -date.getTimezoneOffset();
+  try {
+    const dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: validTz,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+      hour12: false,
+    });
+    const parts = dtf.formatToParts(date);
+    const y = Number(parts.find((p) => p.type === 'year')?.value ?? date.getUTCFullYear());
+    const m = Number(parts.find((p) => p.type === 'month')?.value ?? date.getUTCMonth() + 1);
+    const d = Number(parts.find((p) => p.type === 'day')?.value ?? date.getUTCDate());
+    const rawH = Number(parts.find((p) => p.type === 'hour')?.value ?? date.getUTCHours());
+    const h = rawH === 24 ? 0 : rawH;
+    const min = Number(parts.find((p) => p.type === 'minute')?.value ?? date.getUTCMinutes());
+    const sec = Number(parts.find((p) => p.type === 'second')?.value ?? date.getUTCSeconds());
+    const asUtc = Date.UTC(y, m - 1, d, h, min, sec);
+    return Math.round((asUtc - date.getTime()) / 60000);
+  } catch {
+    return -date.getTimezoneOffset();
+  }
+}
+
+export function formatHmInTz(d: Date, tz?: string): string {
+  const validTz = resolveValidTz(tz);
+  if (!validTz) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: validTz,
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(d);
+    const hh = parts.find((p) => p.type === 'hour')?.value ?? '00';
+    const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
+    return `${hh === '24' ? '00' : hh}:${mm}`;
+  } catch {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 }
 
@@ -115,6 +171,7 @@ export function resolveEffectiveGeo(coords?: GeoCoords | null): {
   tz: string;
   countryCode?: string;
   methodId: PrayerCalculationMethodId;
+  adjustments?: PrayerTimeAdjustments;
 } {
   const matched = coords?.countryCode ? findCountryByCode(coords.countryCode) : undefined;
   const lat = coords?.lat ?? matched?.lat ?? DEFAULT_LAT;
@@ -134,6 +191,7 @@ export function resolveEffectiveGeo(coords?: GeoCoords | null): {
     tz,
     countryCode: coords?.countryCode ?? matched?.code,
     methodId,
+    adjustments: coords?.adjustments,
   };
 }
 
@@ -171,12 +229,10 @@ export function resolveAdhanCalculationParams(
       return p;
     }
     case 'algeria': {
-      const p = new CalculationParameters('Other', 18, 17);
-      return p;
+      return new CalculationParameters('Other', 18, 17);
     }
     case 'tunisia': {
-      const p = new CalculationParameters('Other', 18, 18);
-      return p;
+      return new CalculationParameters('Other', 18, 18);
     }
     case 'jordan': {
       const p = new CalculationParameters('Other', 18, 18);
@@ -184,12 +240,10 @@ export function resolveAdhanCalculationParams(
       return p;
     }
     case 'france': {
-      const p = new CalculationParameters('Other', 12, 12);
-      return p;
+      return new CalculationParameters('Other', 12, 12);
     }
     case 'russia': {
-      const p = new CalculationParameters('Other', 16, 15);
-      return p;
+      return new CalculationParameters('Other', 16, 15);
     }
     case 'portugal': {
       const p = new CalculationParameters('Other', 18, 17);
@@ -206,24 +260,13 @@ export function getCalendarYmdInTz(
   date: Date,
   tz?: string
 ): { year: number; month: number; day: number } {
-  const validTz = resolveValidTz(tz);
-  if (!validTz) {
-    return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
-  }
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: validTz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(date);
-    const year = Number(parts.find((p) => p.type === 'year')?.value ?? date.getFullYear());
-    const month = Number(parts.find((p) => p.type === 'month')?.value ?? date.getMonth() + 1);
-    const day = Number(parts.find((p) => p.type === 'day')?.value ?? date.getDate());
-    return { year, month, day };
-  } catch {
-    return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
-  }
+  const offsetMin = getTzOffsetMinutes(date, tz);
+  const wall = new Date(date.getTime() + offsetMin * 60000);
+  return {
+    year: wall.getUTCFullYear(),
+    month: wall.getUTCMonth() + 1,
+    day: wall.getUTCDate(),
+  };
 }
 
 /**
@@ -240,33 +283,36 @@ export function zonedWallTimeToDate(
 ): Date {
   let utcMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
   try {
-    const dtf = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    });
-    for (let i = 0; i < 2; i++) {
-      const parts = dtf.formatToParts(new Date(utcMs));
-      const y2 = Number(parts.find((p) => p.type === 'year')?.value ?? year);
-      const m2 = Number(parts.find((p) => p.type === 'month')?.value ?? month);
-      const d2 = Number(parts.find((p) => p.type === 'day')?.value ?? day);
-      const h2Raw = Number(parts.find((p) => p.type === 'hour')?.value ?? hour);
-      const min2 = Number(parts.find((p) => p.type === 'minute')?.value ?? minute);
-      const s2 = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
-      const h2 = h2Raw === 24 ? 0 : h2Raw;
-      const desired = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
-      const observed = Date.UTC(y2, m2 - 1, d2, h2, min2, s2, 0);
-      const diff = desired - observed;
-      if (diff === 0) break;
-      utcMs += diff;
+    const validTz = resolveValidTz(tz);
+    if (validTz) {
+      const dtf = new Intl.DateTimeFormat('en-CA', {
+        timeZone: validTz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      for (let i = 0; i < 2; i++) {
+        const parts = dtf.formatToParts(new Date(utcMs));
+        const y2 = Number(parts.find((p) => p.type === 'year')?.value ?? year);
+        const m2 = Number(parts.find((p) => p.type === 'month')?.value ?? month);
+        const d2 = Number(parts.find((p) => p.type === 'day')?.value ?? day);
+        const h2Raw = Number(parts.find((p) => p.type === 'hour')?.value ?? hour);
+        const min2 = Number(parts.find((p) => p.type === 'minute')?.value ?? minute);
+        const s2 = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
+        const h2 = h2Raw === 24 ? 0 : h2Raw;
+        const desired = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+        const observed = Date.UTC(y2, m2 - 1, d2, h2, min2, s2, 0);
+        const diff = desired - observed;
+        if (diff === 0) break;
+        utcMs += diff;
+      }
     }
   } catch {
-    // Fallback to UTC estimate if Intl timezone fails
+    // Fallback to UTC estimate
   }
   return new Date(utcMs);
 }
@@ -276,6 +322,7 @@ interface StoredPrayerTimings {
   Sunrise: string;
   Dhuhr: string;
   Asr: string;
+  Sunset?: string;
   Maghrib: string;
   Isha: string;
 }
@@ -354,23 +401,46 @@ function resolveTimingsToDates(
   timings: StoredPrayerTimings,
   ymd: { year: number; month: number; day: number },
   tz: string,
-  methodId: PrayerCalculationMethodId
+  methodId: PrayerCalculationMethodId,
+  adjustments?: PrayerTimeAdjustments
 ): ResolvedDayPrayerTimes | null {
   const fajrHm = parseHm(timings.Fajr);
   const sunriseHm = parseHm(timings.Sunrise);
   const dhuhrHm = parseHm(timings.Dhuhr);
   const asrHm = parseHm(timings.Asr);
+  const sunsetHm = parseHm(timings.Sunset || timings.Maghrib);
   const maghribHm = parseHm(timings.Maghrib);
   const ishaHm = parseHm(timings.Isha);
   if (!fajrHm || !sunriseHm || !dhuhrHm || !asrHm || !maghribHm || !ishaHm) return null;
 
+  let fajr = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, fajrHm.hour, fajrHm.minute, tz);
+  let sunrise = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, sunriseHm.hour, sunriseHm.minute, tz);
+  let dhuhr = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, dhuhrHm.hour, dhuhrHm.minute, tz);
+  let asr = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, asrHm.hour, asrHm.minute, tz);
+  let sunset = sunsetHm
+    ? zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, sunsetHm.hour, sunsetHm.minute, tz)
+    : zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, maghribHm.hour, maghribHm.minute, tz);
+  let maghrib = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, maghribHm.hour, maghribHm.minute, tz);
+  let isha = zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, ishaHm.hour, ishaHm.minute, tz);
+
+  if (adjustments) {
+    if (adjustments.fajr) fajr = new Date(fajr.getTime() + adjustments.fajr * 60000);
+    if (adjustments.sunrise) sunrise = new Date(sunrise.getTime() + adjustments.sunrise * 60000);
+    if (adjustments.dhuhr) dhuhr = new Date(dhuhr.getTime() + adjustments.dhuhr * 60000);
+    if (adjustments.asr) asr = new Date(asr.getTime() + adjustments.asr * 60000);
+    if (adjustments.sunset) sunset = new Date(sunset.getTime() + adjustments.sunset * 60000);
+    if (adjustments.maghrib) maghrib = new Date(maghrib.getTime() + adjustments.maghrib * 60000);
+    if (adjustments.isha) isha = new Date(isha.getTime() + adjustments.isha * 60000);
+  }
+
   return {
-    fajr: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, fajrHm.hour, fajrHm.minute, tz),
-    sunrise: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, sunriseHm.hour, sunriseHm.minute, tz),
-    dhuhr: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, dhuhrHm.hour, dhuhrHm.minute, tz),
-    asr: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, asrHm.hour, asrHm.minute, tz),
-    maghrib: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, maghribHm.hour, maghribHm.minute, tz),
-    isha: zonedWallTimeToDate(ymd.year, ymd.month, ymd.day, ishaHm.hour, ishaHm.minute, tz),
+    fajr,
+    sunrise,
+    dhuhr,
+    asr,
+    sunset,
+    maghrib,
+    isha,
     source: 'aladhan',
     tz,
     methodId,
@@ -395,7 +465,7 @@ export function getDayPrayerTimes(
 
   const cached = memoryCache.get(key);
   if (cached) {
-    const resolved = resolveTimingsToDates(cached, targetYmd, geo.tz, geo.methodId);
+    const resolved = resolveTimingsToDates(cached, targetYmd, geo.tz, geo.methodId, coords?.adjustments);
     if (resolved) return resolved;
   }
 
@@ -406,13 +476,33 @@ export function getDayPrayerTimes(
   const params = resolveAdhanCalculationParams(geo.methodId);
   const pt = new PrayerTimes(adhanCoords, targetCalendarDate, params);
 
+  let fajr = pt.fajr;
+  let sunrise = pt.sunrise;
+  let dhuhr = pt.dhuhr;
+  let asr = pt.asr;
+  let sunset = pt.sunset ?? pt.maghrib;
+  let maghrib = pt.maghrib;
+  let isha = pt.isha;
+
+  const adj = coords?.adjustments;
+  if (adj) {
+    if (adj.fajr) fajr = new Date(fajr.getTime() + adj.fajr * 60000);
+    if (adj.sunrise) sunrise = new Date(sunrise.getTime() + adj.sunrise * 60000);
+    if (adj.dhuhr) dhuhr = new Date(dhuhr.getTime() + adj.dhuhr * 60000);
+    if (adj.asr) asr = new Date(asr.getTime() + adj.asr * 60000);
+    if (adj.sunset) sunset = new Date(sunset.getTime() + adj.sunset * 60000);
+    if (adj.maghrib) maghrib = new Date(maghrib.getTime() + adj.maghrib * 60000);
+    if (adj.isha) isha = new Date(isha.getTime() + adj.isha * 60000);
+  }
+
   return {
-    fajr: pt.fajr,
-    sunrise: pt.sunrise,
-    dhuhr: pt.dhuhr,
-    asr: pt.asr,
-    maghrib: pt.maghrib,
-    isha: pt.isha,
+    fajr,
+    sunrise,
+    dhuhr,
+    asr,
+    sunset,
+    maghrib,
+    isha,
     source: 'adhan-offline',
     tz: geo.tz,
     methodId: geo.methodId,
@@ -449,17 +539,19 @@ async function fetchSingleAladhanDay(
       if (!res.ok) return null;
       const json = (await res.json()) as {
         code?: number;
-        data?: { timings?: Partial<StoredPrayerTimings> };
+        data?: { timings?: Partial<StoredPrayerTimings & { Sunset?: string }> };
       };
       const t = json?.data?.timings;
       if (!t?.Fajr || !t?.Sunrise || !t?.Dhuhr || !t?.Asr || !t?.Maghrib || !t?.Isha) {
         return null;
       }
+
       const clean: StoredPrayerTimings = {
         Fajr: t.Fajr,
         Sunrise: t.Sunrise,
         Dhuhr: t.Dhuhr,
         Asr: t.Asr,
+        Sunset: t.Sunset || t.Maghrib,
         Maghrib: t.Maghrib,
         Isha: t.Isha,
       };
@@ -574,14 +666,18 @@ export function detectLocationByTimezoneSync(): LocationSelection | null {
     typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
   const matched = matchCountryByTimezone(browserTz);
   if (!matched) return null;
+  const nearestCity = findNearestCity(matched.lat, matched.lng, matched.code);
   return {
     mode: 'auto',
     countryCode: matched.code,
     nameAr: matched.ar,
     nameEn: matched.en,
-    lat: matched.lat,
-    lng: matched.lng,
-    tz: browserTz || matched.tz,
+    cityId: nearestCity?.id,
+    cityNameAr: nearestCity?.ar,
+    cityNameEn: nearestCity?.en,
+    lat: nearestCity?.lat ?? matched.lat,
+    lng: nearestCity?.lng ?? matched.lng,
+    tz: browserTz || nearestCity?.tz || matched.tz,
     calculationMethod: matched.calculationMethod,
   };
 }
@@ -589,8 +685,8 @@ export function detectLocationByTimezoneSync(): LocationSelection | null {
 /**
  * 100% Offline-First Auto Location Detection:
  * 1. Synchronously matches device IANA timezone against bundled countries (0ms, no internet).
- * 2. Requests fast offline device GPS (timeout 5000ms, enableHighAccuracy: false) and resolves
- *    exact astronomical coordinates + nearest country for local `adhan` calculation.
+ * 2. Requests high-accuracy offline GPS (timeout 6000ms, enableHighAccuracy: true) and resolves
+ *    exact astronomical coordinates + nearest city and country for local calculation.
  * 3. Only tries secondary IP lookup if GPS fails AND browser reports online status.
  * 4. Never fails or returns null when offline.
  */
@@ -606,31 +702,35 @@ export async function detectLocationOfflineFirst(
     onInstantMatch?.(tzLocation);
   }
 
-  // Step 2: Fast Offline Device Satellite/Network GPS (5000ms timeout, enableHighAccuracy: false)
+  // Step 2: High Accuracy Offline Device Satellite/Network GPS (6000ms timeout)
   if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
     const gpsLoc = await new Promise<LocationSelection | null>((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
-          const nearest = findNearestCountryByCoords(lat, lng);
+          const nearestCountry = findNearestCountryByCoords(lat, lng);
+          const nearestCity = findNearestCity(lat, lng, nearestCountry.code);
           const tzFromCountryOrDevice =
-            tzLocation?.countryCode === nearest.code
-              ? browserTz || nearest.tz
-              : nearest.tz || browserTz;
+            tzLocation?.countryCode === nearestCountry.code
+              ? browserTz || nearestCity?.tz || nearestCountry.tz
+              : nearestCity?.tz || nearestCountry.tz || browserTz;
           resolve({
             mode: 'auto',
-            countryCode: nearest.code,
-            nameAr: nearest.ar,
-            nameEn: nearest.en,
+            countryCode: nearestCountry.code,
+            nameAr: nearestCountry.ar,
+            nameEn: nearestCountry.en,
+            cityId: nearestCity?.id,
+            cityNameAr: nearestCity?.ar,
+            cityNameEn: nearestCity?.en,
             lat,
             lng,
             tz: tzFromCountryOrDevice,
-            calculationMethod: nearest.calculationMethod,
+            calculationMethod: nearestCountry.calculationMethod,
           });
         },
         () => resolve(null),
-        { timeout: 5000, maximumAge: 600000, enableHighAccuracy: false }
+        { timeout: 6000, maximumAge: 60000, enableHighAccuracy: true }
       );
     });
     if (gpsLoc) return gpsLoc;
@@ -640,7 +740,7 @@ export async function detectLocationOfflineFirst(
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 3000);
+      const timer = window.setTimeout(() => controller.abort(), 3500);
       const res = await fetch('https://get.geojs.io/v1/ip/geo.json', {
         signal: controller.signal,
       });
@@ -649,6 +749,7 @@ export async function detectLocationOfflineFirst(
         const data = (await res.json()) as {
           country_code?: string;
           country?: string;
+          city?: string;
           latitude?: string;
           longitude?: string;
           timezone?: string;
@@ -656,17 +757,21 @@ export async function detectLocationOfflineFirst(
         const lat = Number(data.latitude);
         const lng = Number(data.longitude);
         if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-          const matched =
+          const matchedCountry =
             findCountryByCode(data.country_code) ?? findNearestCountryByCoords(lat, lng);
+          const nearestCity = findNearestCity(lat, lng, matchedCountry.code);
           return {
             mode: 'auto',
-            countryCode: matched.code,
-            nameAr: matched.ar,
-            nameEn: matched.en ?? data.country,
+            countryCode: matchedCountry.code,
+            nameAr: matchedCountry.ar,
+            nameEn: matchedCountry.en ?? data.country,
+            cityId: nearestCity?.id,
+            cityNameAr: nearestCity?.ar ?? data.city,
+            cityNameEn: nearestCity?.en ?? data.city,
             lat,
             lng,
-            tz: data.timezone || matched.tz || browserTz,
-            calculationMethod: matched.calculationMethod,
+            tz: data.timezone || nearestCity?.tz || matchedCountry.tz || browserTz,
+            calculationMethod: matchedCountry.calculationMethod,
           };
         }
       }
@@ -679,11 +784,15 @@ export async function detectLocationOfflineFirst(
   if (tzLocation) return tzLocation;
 
   const fallback = COUNTRIES[0];
+  const nearestCity = findNearestCity(fallback.lat, fallback.lng, fallback.code);
   return {
     mode: 'country',
     countryCode: fallback.code,
     nameAr: fallback.ar,
     nameEn: fallback.en,
+    cityId: nearestCity?.id,
+    cityNameAr: nearestCity?.ar,
+    cityNameEn: nearestCity?.en,
     lat: fallback.lat,
     lng: fallback.lng,
     tz: fallback.tz,

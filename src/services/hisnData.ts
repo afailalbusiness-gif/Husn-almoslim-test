@@ -2,14 +2,18 @@ import { FALLBACK_CHAPTERS } from '../data/fallbackHisn';
 import type { Chapter, DhikrItem } from '../types/hisn';
 import { classifyChapterGroup, normalizeArabic } from '../utils/arabicText';
 
-const CACHE_KEY = 'hisn_almuslim_dataset_v4';
-const CACHE_TIME_KEY = 'hisn_almuslim_dataset_time_v4';
+const CACHE_KEY = 'hisn_almuslim_dataset_v6';
+const CACHE_TIME_KEY = 'hisn_almuslim_dataset_time_v6';
 
 const LEGACY_CACHE_KEYS = [
   'hisn_almuslim_dataset_v1',
   'hisn_almuslim_dataset_v2',
   'hisn_almuslim_dataset_v3',
   'hisn_almuslim_dataset_time_v3',
+  'hisn_almuslim_dataset_v4',
+  'hisn_almuslim_dataset_time_v4',
+  'hisn_almuslim_dataset_v5',
+  'hisn_almuslim_dataset_time_v5',
 ];
 
 function purgeLegacyDatasetCaches(): void {

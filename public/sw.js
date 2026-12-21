@@ -1,15 +1,13 @@
 /* Service Worker for Hisn al-Muslim — Full Offline PWA + Interactive Tasbih Notifications */
 
 const CHANNEL_NAME = 'hisn_tasbih_channel';
-const SHELL_CACHE = 'hisn-shell-v3';
-const ASSETS_CACHE = 'hisn-assets-v3';
-const FONTS_CACHE = 'hisn-fonts-v2';
-const DATA_CACHE = 'hisn-data-v3';
+const SHELL_CACHE = 'hisn-shell-v6';
+const ASSETS_CACHE = 'hisn-assets-v6';
+const FONTS_CACHE = 'hisn-fonts-v3';
+const DATA_CACHE = 'hisn-data-v6';
 const ACTIVE_CACHES = [SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE, DATA_CACHE];
 
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/manifest.webmanifest',
   '/icon.png',
@@ -22,6 +20,11 @@ async function safeCacheUrl(cache, url) {
   try {
     const req = new Request(url, { mode: url.startsWith(self.location.origin) ? 'same-origin' : 'cors' });
     const res = await fetch(req);
+    const contentType = res?.headers?.get('content-type') || '';
+    const isAssetReq = url.includes('/assets/') || /\.(js|mjs|css|svg|png|ico|woff2?)(\?.*)?$/i.test(url);
+    if (isAssetReq && contentType.includes('text/html')) {
+      return;
+    }
     if (res && (res.ok || res.type === 'opaque')) {
       await cache.put(req, res);
     }
@@ -81,7 +84,7 @@ self.addEventListener('message', (event) => {
           if (rawUrl.includes('raw.githubusercontent.com')) {
             return safeCacheUrl(dataCache, rawUrl);
           }
-          if (rawUrl.includes('/assets/') || /\.(css|svg|png|ico|woff2)(\?.*)?$/i.test(rawUrl)) {
+          if (rawUrl.includes('/assets/') || /\.(css|js|svg|png|ico|woff2)(\?.*)?$/i.test(rawUrl)) {
             return safeCacheUrl(assetsCache, rawUrl);
           }
           return safeCacheUrl(shellCache, rawUrl);
@@ -91,10 +94,13 @@ self.addEventListener('message', (event) => {
   );
 });
 
-async function networkFirst(request, cacheName, fallbackUrls = []) {
+async function networkFirst(request, cacheName, fallbackUrls = [], bypassHttpCache = false) {
   const cache = await caches.open(cacheName);
   try {
-    const response = await fetch(request);
+    const fetchReq = bypassHttpCache
+      ? new Request(request, { cache: 'no-store' })
+      : request;
+    const response = await fetch(fetchReq);
     if (response && response.ok) {
       cache.put(request, response.clone()).catch(() => {});
     }
@@ -113,10 +119,20 @@ async function networkFirst(request, cacheName, fallbackUrls = []) {
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached) {
+    const cachedType = cached.headers?.get('content-type') || '';
+    if (!cachedType.includes('text/html')) {
+      return cached;
+    }
+    await cache.delete(request);
+  }
 
   try {
     const response = await fetch(request);
+    const contentType = response?.headers?.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      return new Response('', { status: 404, statusText: 'Not Found' });
+    }
     if (response && (response.ok || response.type === 'opaque')) {
       cache.put(request, response.clone()).catch(() => {});
     }
@@ -133,12 +149,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Never intercept Vite dev server files, HMR/dep chunks, or runtime Firebase config
+  // Never intercept Vite dev server files, HMR/dep chunks, API routes, or runtime Firebase config
   if (
     url.origin === self.location.origin &&
-    (url.pathname.startsWith('/src/') ||
+    (url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/src/') ||
       url.pathname.startsWith('/node_modules/') ||
       url.pathname.startsWith('/@') ||
+      url.pathname.endsWith('.ts') ||
+      url.pathname.endsWith('.tsx') ||
       url.pathname === '/firebase-applet-config.json' ||
       url.searchParams.has('v') ||
       url.searchParams.has('t') ||
@@ -147,9 +166,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests (SPA App Shell)
+  // Navigation requests (SPA App Shell): always validate fresh HTML from network first
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, SHELL_CACHE, ['/index.html', '/']));
+    event.respondWith(networkFirst(request, SHELL_CACHE, ['/index.html', '/'], true));
     return;
   }
 

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   EyeOff,
   Minimize2,
   RotateCcw,
@@ -11,6 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { isRtlLanguage, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
+import { useDraggableVerticalPopup } from '../utils/draggablePopup';
 import { useBackCloseHandler } from '../utils/backNavigation';
 
 export interface FloatingTasbihState {
@@ -236,6 +239,13 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
     height: 64,
   });
 
+  const panelPos = useDraggableVerticalPopup({
+    presetPosition: 'center',
+    storageKey: 'hisn_tasbih_panel_y_v1',
+    topSafePx: 64,
+    bottomSafePx: 74,
+  });
+
   if (!state.enabled || typeof document === 'undefined') return null;
 
   const activePreset =
@@ -281,9 +291,6 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
       onChangeTarget(parsed);
     }
   };
-
-  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const panelTop = Math.min(Math.max(72, orb.pos.y - 160), Math.max(72, viewportH - 430));
 
   return createPortal(
     <AnimatePresence mode="wait">
@@ -345,7 +352,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               className={`relative w-16 h-16 rounded-full border flex items-center justify-center select-none touch-none overflow-visible ${
                 orb.isDragging
                   ? 'scale-105 cursor-grabbing'
-                  : 'cursor-grab transition-transform active:scale-95 hover:scale-105'
+                  : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
               } shadow-xl`}
               style={{
                 borderColor: 'rgba(var(--accent-rgb), 0.36)',
@@ -404,10 +411,16 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
       ) : (
         <div
           key="floating-tasbih-panel"
+          ref={panelPos.containerRef}
           className={`fixed z-40 pointer-events-none ${
             orb.edge === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
           }`}
-          style={{ top: `${panelTop}px` }}
+          style={{
+            top: `${panelPos.topPx}px`,
+            transition: panelPos.isDragging
+              ? 'none'
+              : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 10 }}
@@ -416,7 +429,11 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-label={t.floatingTasbihTitle}
-            className="pointer-events-auto touch-pan-y box-border w-[min(330px,92vw)] max-w-[92vw] glass-panel rounded-3xl p-4 border shadow-2xl max-h-[76dvh] overflow-y-auto overscroll-contain space-y-3.5"
+            title={t.popupDragHint}
+            onPointerDown={panelPos.handleDragPointerDown}
+            className={`pointer-events-auto touch-pan-y box-border w-[min(330px,92vw)] max-w-[92vw] glass-panel rounded-3xl p-4 pt-2 border shadow-2xl max-h-[76dvh] overflow-y-auto overscroll-contain space-y-3 select-none touch-none ${
+              panelPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+            }`}
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-luminous)',
@@ -424,6 +441,56 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 '0 22px 52px -12px rgba(0, 0, 0, 0.48), 0 0 28px -8px rgba(var(--accent-rgb), 0.30)',
             }}
           >
+            {/* Vertical Drag Handle Bar */}
+            <div
+              onPointerDown={panelPos.handleDragPointerDown}
+              title={t.popupDragHint}
+              className={`flex items-center justify-between gap-2 -mx-1 px-1 pb-1 select-none touch-none ${
+                panelPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              <button
+                type="button"
+                data-no-popup-drag="true"
+                disabled={!panelPos.canMoveUp}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  panelPos.nudgeByPresetStep('up');
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+                aria-label={t.popupMoveUp}
+                title={t.popupMoveUp}
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex-1 flex items-center justify-center py-1" aria-hidden="true">
+                <span
+                  className={`h-1 rounded-full transition-all ${
+                    panelPos.isDragging ? 'w-14 opacity-95' : 'w-10 opacity-45'
+                  }`}
+                  style={{
+                    backgroundColor: panelPos.isDragging ? 'var(--accent)' : 'var(--text-muted)',
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                data-no-popup-drag="true"
+                disabled={!panelPos.canMoveDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  panelPos.nudgeByPresetStep('down');
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+                aria-label={t.popupMoveDown}
+                title={t.popupMoveDown}
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {/* Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">

@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CheckCircle2, Gem, Minimize2, X } from 'lucide-react';
+import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Gem, Minimize2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { LanguageCode, PopupAnimationOption, PopupStyleOption } from '../types/hisn';
+import type {
+  LanguageCode,
+  PopupAnimationOption,
+  PopupPositionOption,
+  PopupStyleOption,
+} from '../types/hisn';
 import { isRtlLanguage } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
+import { useDraggableVerticalPopup } from '../utils/draggablePopup';
 
 export interface ActiveBannerAlert {
   id: string;
@@ -25,6 +31,8 @@ interface FloatingBannerProps {
   language: LanguageCode;
   popupStyle: PopupStyleOption;
   popupAnimation: PopupAnimationOption;
+  popupPosition?: PopupPositionOption;
+  onChangePopupPosition?: (pos: PopupPositionOption) => void;
   onDismiss: () => void;
   onTapTasbih: () => void;
 }
@@ -62,11 +70,14 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
   language,
   popupStyle,
   popupAnimation,
+  popupPosition = 'top',
+  onChangePopupPosition,
   onDismiss,
   onTapTasbih,
 }) => {
   const [burstKey, setBurstKey] = useState(0);
   const [isGemExpanded, setIsGemExpanded] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const meaningDir = isRtlLanguage(language) ? 'rtl' : 'ltr';
 
   const gemOrb = useDraggableEdgeOrb({
@@ -77,9 +88,70 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     height: 64,
   });
 
+  const popupPos = useDraggableVerticalPopup({
+    presetPosition: popupPosition,
+    topSafePx: 14,
+    bottomSafePx: 74,
+    onSnapPreset: onChangePopupPosition,
+  });
+
   useEffect(() => {
+    setIsMinimized(false);
     setIsGemExpanded(false);
   }, [alert?.id, popupStyle]);
+
+  const renderDragBar = () => (
+    <div
+      onPointerDown={popupPos.handleDragPointerDown}
+      title={t.popupDragHint}
+      className={`flex items-center justify-between gap-2 -mx-1 px-1 pb-2 -mt-1 select-none touch-none ${
+        popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
+    >
+      <button
+        type="button"
+        data-no-popup-drag="true"
+        disabled={!popupPos.canMoveUp}
+        onClick={(e) => {
+          e.stopPropagation();
+          popupPos.nudgeByPresetStep('up');
+        }}
+        className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+        style={{ color: 'var(--text-muted)' }}
+        aria-label={t.popupMoveUp}
+        title={t.popupMoveUp}
+      >
+        <ChevronUp className="w-3.5 h-3.5" />
+      </button>
+
+      <div className="flex-1 flex items-center justify-center py-1" aria-hidden="true">
+        <span
+          className={`h-1 rounded-full transition-all ${
+            popupPos.isDragging ? 'w-14 opacity-95' : 'w-10 opacity-45'
+          }`}
+          style={{
+            backgroundColor: popupPos.isDragging ? 'var(--accent)' : 'var(--text-muted)',
+          }}
+        />
+      </div>
+
+      <button
+        type="button"
+        data-no-popup-drag="true"
+        disabled={!popupPos.canMoveDown}
+        onClick={(e) => {
+          e.stopPropagation();
+          popupPos.nudgeByPresetStep('down');
+        }}
+        className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+        style={{ color: 'var(--text-muted)' }}
+        aria-label={t.popupMoveDown}
+        title={t.popupMoveDown}
+      >
+        <ChevronDown className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
 
   const handleTap = () => {
     if (!alert || alert.completed) return;
@@ -96,18 +168,135 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
   const renderContent = () => {
     if (!alert) return null;
 
+    // Minimized Floating Breathing Icon ("أيقونة عائمة تتنفس بالصعود والهبوط لتلفت الانتباه")
+    if (isMinimized) {
+      return (
+        <motion.div
+          key={`${alert.id}-minimized-breathing`}
+          initial={{ opacity: 0, scale: 0.65 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.65 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          role="status"
+          className="fixed z-50 pointer-events-auto"
+          style={{
+            left: `${gemOrb.pos.x}px`,
+            top: `${gemOrb.pos.y}px`,
+            transition: gemOrb.isDragging
+              ? 'none'
+              : 'left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <div className="relative">
+            {/* Quick corner dismiss button */}
+            <button
+              type="button"
+              data-no-drag="true"
+              data-no-popup-drag="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismiss();
+              }}
+              className={`absolute -top-2 ${
+                gemOrb.edge === 'right' ? '-left-1' : '-right-1'
+              } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-90 hover:opacity-100 transition-opacity`}
+              style={{
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--text-secondary)',
+              }}
+              aria-label={t.bannerDismiss}
+              title={t.bannerDismiss}
+            >
+              <X className="w-3 h-3" />
+            </button>
+
+            {/* Breathing & Bobbing Floating Icon */}
+            <button
+              type="button"
+              onPointerDown={gemOrb.handlePointerDown}
+              onClick={() => {
+                if (gemOrb.shouldBlockClick()) return;
+                setIsMinimized(false);
+              }}
+              className={`relative w-16 h-16 rounded-full flex items-center justify-center select-none touch-none ${
+                gemOrb.isDragging
+                  ? 'scale-105 cursor-grabbing'
+                  : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
+              }`}
+              style={{
+                background:
+                  'radial-gradient(circle at 30% 30%, rgba(var(--accent-rgb), 0.38), var(--bg-surface-strong))',
+                border: '1.5px solid var(--border-luminous)',
+              }}
+              aria-label={`${t.popupRestoreBtn}: ${alert.categoryLabel}`}
+              title={`${t.popupRestoreBtn}: ${alert.categoryLabel}`}
+            >
+              <span className="ripple-ring" aria-hidden="true" />
+              <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90 pointer-events-none">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={27}
+                  fill="none"
+                  stroke="rgba(var(--accent-rgb), 0.25)"
+                  strokeWidth="3"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={27}
+                  fill="none"
+                  stroke="var(--accent-gold)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 27}
+                  strokeDashoffset={2 * Math.PI * 27 - (pct / 100) * 2 * Math.PI * 27}
+                  style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                />
+              </svg>
+              <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                {alert.completed ? (
+                  <CheckCircle2 className="w-5 h-5" style={{ color: 'var(--accent-gold)' }} />
+                ) : (
+                  <>
+                    <BellRing className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                    <span
+                      className="text-[9px] font-bold tabular-nums mt-0.5"
+                      style={{ color: 'var(--text-primary)' }}
+                      dir="ltr"
+                    >
+                      {alert.currentCount}/{alert.targetCount}
+                    </span>
+                  </>
+                )}
+              </span>
+            </button>
+          </div>
+        </motion.div>
+      );
+    }
+
     // 1. Smart Floating Capsule (الكبسولة الذكية العائمة)
     if (popupStyle === 'dynamic-island') {
       return (
         <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={popupPos.handleDragPointerDown}
           key={`${alert.id}-capsule-${popupAnimation}`}
           initial={anim.initial}
           animate={anim.animate}
           exit={anim.exit}
           transition={anim.transition}
           role="alert"
-          className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(460px,92vw)] overflow-hidden rounded-3xl sm:rounded-full glass-strong p-3.5 px-4 sm:px-5 border-2 max-h-[82dvh] overflow-y-auto overscroll-contain"
+          title={t.popupDragHint}
+          className={`fixed inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(480px,92vw)] overflow-x-hidden rounded-3xl glass-strong p-3.5 px-4 sm:px-5 border-2 max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
           style={{
+            top: `${popupPos.topPx}px`,
+            transition: popupPos.isDragging
+              ? 'none'
+              : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
             backgroundColor: 'var(--bg-surface-strong)',
             color: 'var(--text-primary)',
             borderColor: 'var(--accent)',
@@ -115,26 +304,28 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
               '0 18px 42px -12px rgba(0, 0, 0, 0.58), 0 0 26px -4px rgba(var(--accent-rgb), 0.38)',
           }}
         >
-            <div className="flex items-center justify-between gap-3">
-              <div
-                className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 breathing-active"
-                style={{
-                  backgroundColor: alert.completed
-                    ? 'rgba(var(--accent-gold-rgb), 0.24)'
-                    : 'rgba(var(--accent-rgb), 0.22)',
-                  color: alert.completed ? 'var(--accent-gold)' : 'var(--accent)',
-                }}
-              >
-                <span className="ripple-ring" aria-hidden="true" />
-                {alert.completed ? (
-                  <CheckCircle2 className="w-5 h-5" />
-                ) : (
-                  <BellRing className="w-4 h-4" />
-                )}
-              </div>
+          {renderDragBar()}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div
+                  className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 breathing-active"
+                  style={{
+                    backgroundColor: alert.completed
+                      ? 'rgba(var(--accent-gold-rgb), 0.24)'
+                      : 'rgba(var(--accent-rgb), 0.22)',
+                    color: alert.completed ? 'var(--accent-gold)' : 'var(--accent)',
+                  }}
+                >
+                  <span className="ripple-ring" aria-hidden="true" />
+                  {alert.completed ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <BellRing className="w-4 h-4" />
+                  )}
+                </div>
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
                   <span className="whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                     {alert.categoryLabel}
                   </span>
@@ -144,45 +335,6 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   <span className="tabular-nums opacity-85 shrink-0" dir="ltr">
                     {alert.currentCount} / {alert.targetCount}
                   </span>
-                </div>
-
-                {alert.completed ? (
-                  <p className="text-sm font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent-gold)' }}>
-                    {t.tasbihCompletedMessage}
-                  </p>
-                ) : (
-                  <div className="space-y-0.5">
-                    <p
-                      dir="rtl"
-                      lang="ar"
-                      className="font-amiri banner-dhikr-scaled line-clamp-2"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {alert.dhikrText}
-                    </p>
-                    {language !== 'ar' && alert.meaning && (
-                      <p
-                        dir={meaningDir}
-                        className="text-[11px] leading-snug line-clamp-2"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {alert.meaning}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div
-                  className="h-1 w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: 'var(--border-subtle)' }}
-                >
-                  <div
-                    className="h-full rounded-full transition-all duration-200"
-                    style={{
-                      width: `${pct}%`,
-                      background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-                    }}
-                  />
                 </div>
               </div>
 
@@ -206,8 +358,26 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
                 <button
                   type="button"
+                  data-no-popup-drag="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsMinimized(true);
+                  }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-secondary)',
+                  }}
+                  aria-label={t.popupMinimizeBtn}
+                  title={t.popupMinimizeBtn}
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
                   onClick={onDismiss}
-                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors shrink-0"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     color: 'var(--text-secondary)',
@@ -218,6 +388,46 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 </button>
               </div>
             </div>
+
+            {alert.completed ? (
+              <p className="text-sm font-bold whitespace-normal break-words leading-snug text-center" style={{ color: 'var(--accent-gold)' }}>
+                {t.tasbihCompletedMessage}
+              </p>
+            ) : (
+              <div className="space-y-1 px-1">
+                <p
+                  dir="rtl"
+                  lang="ar"
+                  className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {alert.dhikrText}
+                </p>
+                {language !== 'ar' && alert.meaning && (
+                  <p
+                    dir={meaningDir}
+                    className="text-xs leading-relaxed whitespace-normal break-words"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {alert.meaning}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div
+              className="h-1 w-full rounded-full overflow-hidden"
+              style={{ backgroundColor: 'var(--border-subtle)' }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-200"
+                style={{
+                  width: `${pct}%`,
+                  background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                }}
+              />
+            </div>
+          </div>
         </motion.div>
       );
     }
@@ -226,19 +436,29 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     if (popupStyle === 'glass-card') {
       return (
         <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={popupPos.handleDragPointerDown}
           key={`${alert.id}-glass-${popupAnimation}`}
           initial={anim.initial}
           animate={anim.animate}
           exit={anim.exit}
           transition={anim.transition}
           role="alert"
-          className="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(490px,92vw)] overflow-hidden glass-strong rounded-3xl p-3.5 sm:p-4 border max-h-[82dvh] overflow-y-auto overscroll-contain"
+          title={t.popupDragHint}
+          className={`fixed inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(490px,92vw)] overflow-x-hidden glass-strong rounded-3xl p-3.5 sm:p-4 border max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
           style={{
+            top: `${popupPos.topPx}px`,
+            transition: popupPos.isDragging
+              ? 'none'
+              : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
             borderColor: 'rgba(var(--accent-rgb), 0.48)',
             boxShadow:
               '0 22px 54px -14px rgba(0, 0, 0, 0.58), 0 0 30px -8px rgba(var(--accent-rgb), 0.34)',
           }}
         >
+            {renderDragBar()}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -270,18 +490,37 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onDismiss}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  aria-label={t.bannerDismiss}
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsMinimized(true);
+                    }}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    aria-label={t.popupMinimizeBtn}
+                    title={t.popupMinimizeBtn}
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDismiss}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    aria-label={t.bannerDismiss}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {alert.completed ? (
@@ -296,7 +535,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   <p
                     dir="rtl"
                     lang="ar"
-                    className="font-amiri banner-dhikr-scaled break-words"
+                    className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
                     style={{ color: 'var(--text-primary)' }}
                   >
                     {alert.dhikrText}
@@ -304,7 +543,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   {language !== 'ar' && alert.meaning && (
                     <p
                       dir={meaningDir}
-                      className="text-xs leading-relaxed opacity-85"
+                      className="text-xs leading-relaxed opacity-85 whitespace-normal break-words"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       {alert.meaning}
@@ -370,33 +609,59 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
       return (
         <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={popupPos.handleDragPointerDown}
           key={`${alert.id}-dock-${popupAnimation}`}
           initial={anim.initial}
           animate={anim.animate}
           exit={anim.exit}
           transition={anim.transition}
           role="alert"
-          className="fixed top-[calc(4.75rem+env(safe-area-inset-top,0px))] start-3 sm:start-6 z-50 pointer-events-auto box-border w-[min(370px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-2xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain"
+          title={t.popupDragHint}
+          className={`fixed start-3 sm:start-6 z-50 pointer-events-auto box-border w-[min(400px,92vw)] max-w-[92vw] overflow-x-hidden glass-strong rounded-2xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
           style={{
+            top: `${popupPos.topPx}px`,
+            transition: popupPos.isDragging
+              ? 'none'
+              : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
             borderColor: 'var(--border-luminous)',
             boxShadow: '0 20px 45px -12px rgba(0, 0, 0, 0.6)',
           }}
         >
+            {renderDragBar()}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
                     {alert.categoryLabel}
                   </span>
-                  <button
-                    type="button"
-                    onClick={onDismiss}
-                    className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100"
-                    style={{ color: 'var(--text-muted)' }}
-                    aria-label={t.bannerDismiss}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-no-popup-drag="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMinimized(true);
+                      }}
+                      className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
+                      style={{ color: 'var(--text-secondary)' }}
+                      aria-label={t.popupMinimizeBtn}
+                      title={t.popupMinimizeBtn}
+                    >
+                      <Minimize2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDismiss}
+                      className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
+                      style={{ color: 'var(--text-muted)' }}
+                      aria-label={t.bannerDismiss}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {alert.completed ? (
@@ -408,7 +673,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     <p
                       dir="rtl"
                       lang="ar"
-                      className="font-amiri banner-dhikr-scaled break-words line-clamp-3"
+                      className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {alert.dhikrText}
@@ -416,7 +681,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     {language !== 'ar' && alert.meaning && (
                       <p
                         dir={meaningDir}
-                        className="text-[11px] leading-snug line-clamp-2 opacity-85"
+                        className="text-[11px] leading-relaxed whitespace-normal break-words opacity-85"
                         style={{ color: 'var(--text-secondary)' }}
                       >
                         {alert.meaning}
@@ -499,8 +764,6 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     const gemRadius = 27;
     const gemCirc = 2 * Math.PI * gemRadius;
     const gemOffset = gemCirc - (pct / 100) * gemCirc;
-    const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const expandedTop = Math.min(Math.max(72, gemOrb.pos.y - 120), Math.max(72, viewportH - 360));
 
     if (!isGemExpanded) {
       return (
@@ -524,10 +787,11 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
               <button
                 type="button"
                 data-no-drag="true"
+                data-no-popup-drag="true"
                 onClick={onDismiss}
                 className={`absolute -top-2 ${
                   gemOrb.edge === 'right' ? '-left-1' : '-right-1'
-                } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-90 hover:opacity-100`}
+                } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-90 hover:opacity-100 transition-opacity`}
                 style={{
                   borderColor: 'var(--border-luminous)',
                   color: 'var(--text-secondary)',
@@ -547,7 +811,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 className={`relative w-16 h-16 rounded-full flex items-center justify-center select-none touch-none ${
                   gemOrb.isDragging
                     ? 'scale-105 cursor-grabbing'
-                    : 'cursor-grab transition-transform active:scale-95 hover:scale-105 breathing-active'
+                    : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
                 } shadow-2xl`}
                 style={{
                   background:
@@ -605,22 +869,29 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
     return (
       <motion.div
+        ref={popupPos.containerRef}
+        onPointerDown={popupPos.handleDragPointerDown}
         key={`${alert.id}-gem-expanded-${popupAnimation}`}
         initial={anim.initial}
         animate={anim.animate}
         exit={anim.exit}
         transition={anim.transition}
         role="alert"
-        className={`fixed z-50 pointer-events-auto touch-pan-y box-border w-[min(350px,92vw)] max-w-[92vw] overflow-hidden glass-strong rounded-3xl p-3.5 border shadow-2xl max-h-[75dvh] overflow-y-auto overscroll-contain ${
+        title={t.popupDragHint}
+        className={`fixed z-50 pointer-events-auto touch-pan-y box-border w-[min(380px,92vw)] max-w-[92vw] overflow-x-hidden glass-strong rounded-3xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
           gemOrb.edge === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
-        }`}
+        } ${popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         style={{
-          top: `${expandedTop}px`,
+          top: `${popupPos.topPx}px`,
+          transition: popupPos.isDragging
+            ? 'none'
+            : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
           borderColor: 'var(--accent)',
           boxShadow:
             '0 22px 50px -12px rgba(0, 0, 0, 0.65), 0 0 28px -8px rgba(var(--accent-rgb), 0.4)',
         }}
       >
+              {renderDragBar()}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
@@ -633,8 +904,9 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      data-no-popup-drag="true"
                       onClick={() => setIsGemExpanded(false)}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
                       style={{ color: 'var(--text-secondary)' }}
                       aria-label={t.orbMinimizeLabel}
                       title={t.orbMinimizeLabel}
@@ -644,7 +916,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     <button
                       type="button"
                       onClick={onDismiss}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
                       style={{ color: 'var(--text-muted)' }}
                       aria-label={t.bannerDismiss}
                     >
@@ -662,7 +934,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     <p
                       dir="rtl"
                       lang="ar"
-                      className="font-amiri banner-dhikr-scaled break-words"
+                      className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {alert.dhikrText}
@@ -670,7 +942,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                     {language !== 'ar' && alert.meaning && (
                       <p
                         dir={meaningDir}
-                        className="text-xs leading-relaxed opacity-85"
+                        className="text-xs leading-relaxed opacity-85 whitespace-normal break-words"
                         style={{ color: 'var(--text-secondary)' }}
                       >
                         {alert.meaning}

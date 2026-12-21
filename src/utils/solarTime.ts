@@ -1,5 +1,7 @@
 import {
   getDayPrayerTimes,
+  getTzOffsetMinutes,
+  formatHmInTz,
   resolveEffectiveGeo,
   resolveValidTz,
   type GeoCoords,
@@ -8,6 +10,7 @@ import type { SunnahTimesConfig } from '../types/hisn';
 import { loadSunnahTimesConfig } from './sunnahStorage';
 
 export type { GeoCoords };
+export { formatHmInTz };
 
 export interface SolarCycleState {
   isDaylight: boolean;
@@ -24,10 +27,16 @@ export interface SolarCycleState {
 
 export type DailyPrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
+export interface PrayerTime12hParts {
+  time: string;
+  period: 'am' | 'pm';
+}
+
 export interface PrayerCountdownState {
   nextPrayerKey: DailyPrayerKey;
   nextAdhanTime: Date;
   nextAdhanFormatted: string;
+  nextAdhan12h: PrayerTime12hParts;
   nextIqamahTime: Date;
   nextIqamahFormatted: string;
   isBetweenAdhanAndIqamah: boolean;
@@ -40,6 +49,22 @@ export interface PrayerCountdownState {
     maghrib: string;
     isha: string;
   };
+  times12h: {
+    fajr: PrayerTime12hParts;
+    sunrise: PrayerTime12hParts;
+    dhuhr: PrayerTime12hParts;
+    asr: PrayerTime12hParts;
+    maghrib: PrayerTime12hParts;
+    isha: PrayerTime12hParts;
+  };
+  passedFlags: {
+    fajr: boolean;
+    sunrise: boolean;
+    dhuhr: boolean;
+    asr: boolean;
+    maghrib: boolean;
+    isha: boolean;
+  };
 }
 
 const IQAMAH_OFFSET_MINUTES: Record<DailyPrayerKey, number> = {
@@ -51,70 +76,20 @@ const IQAMAH_OFFSET_MINUTES: Record<DailyPrayerKey, number> = {
 };
 
 function getLocalClockInTz(date: Date, tz?: string): { hour24: number; minute: number; isFriday: boolean } {
-  const validTz = resolveValidTz(tz);
-  if (!validTz) {
-    return { hour24: date.getHours(), minute: date.getMinutes(), isFriday: date.getDay() === 5 };
-  }
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: validTz,
-      hour12: false,
-      weekday: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).formatToParts(date);
-    const weekday = parts.find((p) => p.type === 'weekday')?.value ?? '';
-    const hourRaw = Number(parts.find((p) => p.type === 'hour')?.value ?? date.getHours());
-    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? date.getMinutes());
-    return {
-      hour24: hourRaw === 24 ? 0 : hourRaw,
-      minute,
-      isFriday: weekday.toLowerCase().startsWith('fri'),
-    };
-  } catch {
-    return { hour24: date.getHours(), minute: date.getMinutes(), isFriday: date.getDay() === 5 };
-  }
-}
-
-export function formatHmInTz(d: Date, tz?: string): string {
-  const validTz = resolveValidTz(tz);
-  if (!validTz) {
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: validTz,
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    }).formatToParts(d);
-    const hh = parts.find((p) => p.type === 'hour')?.value ?? '00';
-    const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
-    return `${hh === '24' ? '00' : hh}:${mm}`;
-  } catch {
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
+  const offsetMin = getTzOffsetMinutes(date, tz);
+  const wall = new Date(date.getTime() + offsetMin * 60000);
+  return {
+    hour24: wall.getUTCHours(),
+    minute: wall.getUTCMinutes(),
+    isFriday: wall.getUTCDay() === 5,
+  };
 }
 
 function format12hPartsInTz(d: Date, tz?: string): { time: string; period: 'am' | 'pm' } {
-  const validTz = resolveValidTz(tz);
-  let h24 = d.getHours();
-  let m = String(d.getMinutes()).padStart(2, '0');
-  if (validTz) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: validTz,
-        hour12: false,
-        hour: '2-digit',
-        minute: '2-digit',
-      }).formatToParts(d);
-      const rawH = Number(parts.find((p) => p.type === 'hour')?.value ?? h24);
-      h24 = rawH === 24 ? 0 : rawH;
-      m = parts.find((p) => p.type === 'minute')?.value ?? m;
-    } catch {
-      // Fallback to local
-    }
-  }
+  const offsetMin = getTzOffsetMinutes(d, tz);
+  const wall = new Date(d.getTime() + offsetMin * 60000);
+  const h24 = wall.getUTCHours();
+  const m = String(wall.getUTCMinutes()).padStart(2, '0');
   const period: 'am' | 'pm' = h24 >= 12 ? 'pm' : 'am';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return {
@@ -138,7 +113,7 @@ export function getSolarCycleState(
   const geo = resolveEffectiveGeo(coords);
   const todayPrayers = getDayPrayerTimes(now, 0, coords);
   const sunrise = todayPrayers.sunrise;
-  const sunset = todayPrayers.maghrib;
+  const sunset = todayPrayers.sunset ?? todayPrayers.maghrib;
 
   const nowMs = now.getTime();
   const sunriseMs = sunrise.getTime();
@@ -166,7 +141,7 @@ export function getSolarCycleState(
       nightEndMs = tomorrowPrayers.sunrise.getTime();
     } else {
       const yesterdayPrayers = getDayPrayerTimes(now, -1, coords);
-      nightStartMs = yesterdayPrayers.maghrib.getTime();
+      nightStartMs = (yesterdayPrayers.sunset ?? yesterdayPrayers.maghrib).getTime();
       nightEndMs = sunriseMs;
     }
     const totalNightMs = Math.max(1, nightEndMs - nightStartMs);
@@ -229,6 +204,7 @@ export function getPrayerCountdownState(
     nextPrayerKey: chosen.key,
     nextAdhanTime: chosen.adhan,
     nextAdhanFormatted: formatHmInTz(chosen.adhan, geo.tz),
+    nextAdhan12h: format12hPartsInTz(chosen.adhan, geo.tz),
     nextIqamahTime: chosenIqamah,
     nextIqamahFormatted: formatHmInTz(chosenIqamah, geo.tz),
     isBetweenAdhanAndIqamah: false,
@@ -240,6 +216,22 @@ export function getPrayerCountdownState(
       asr: formatHmInTz(todayPrayers.asr, geo.tz),
       maghrib: formatHmInTz(todayPrayers.maghrib, geo.tz),
       isha: formatHmInTz(todayPrayers.isha, geo.tz),
+    },
+    times12h: {
+      fajr: format12hPartsInTz(todayPrayers.fajr, geo.tz),
+      sunrise: format12hPartsInTz(todayPrayers.sunrise, geo.tz),
+      dhuhr: format12hPartsInTz(todayPrayers.dhuhr, geo.tz),
+      asr: format12hPartsInTz(todayPrayers.asr, geo.tz),
+      maghrib: format12hPartsInTz(todayPrayers.maghrib, geo.tz),
+      isha: format12hPartsInTz(todayPrayers.isha, geo.tz),
+    },
+    passedFlags: {
+      fajr: nowMs >= todayPrayers.fajr.getTime(),
+      sunrise: nowMs >= todayPrayers.sunrise.getTime(),
+      dhuhr: nowMs >= todayPrayers.dhuhr.getTime(),
+      asr: nowMs >= todayPrayers.asr.getTime(),
+      maghrib: nowMs >= todayPrayers.maghrib.getTime(),
+      isha: nowMs >= todayPrayers.isha.getTime(),
     },
   };
 }
@@ -291,7 +283,7 @@ export function getGoldenWindowState(
     nightEndMs = tomorrowPrayers.fajr.getTime();
   } else {
     const yesterdayPrayers = getDayPrayerTimes(now, -1, coords);
-    nightStartMs = yesterdayPrayers.maghrib.getTime();
+    nightStartMs = (yesterdayPrayers.sunset ?? yesterdayPrayers.maghrib).getTime();
     nightEndMs = fajrMs;
   }
 

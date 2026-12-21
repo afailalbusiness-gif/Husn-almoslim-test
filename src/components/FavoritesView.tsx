@@ -1,9 +1,11 @@
-import React from 'react';
-import { BookOpen, Heart, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { BookOpen, Heart, Loader2, Pause, Play, Trash2, Volume2 } from 'lucide-react';
 import { isRtlLanguage, type Chapter, type DhikrItem, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
 import { getDhikrMeaning } from '../data/dhikrMeanings';
+import { getAudioUiLabels } from '../data/audioLabels';
+import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
 import { ChapterIcon } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 
@@ -30,15 +32,33 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
 }) => {
   const savedChapters = chapters.filter((ch) => favoriteChapterIds.includes(ch.id));
 
-  const savedAdhkar: { key: string; chapter: Chapter; item: DhikrItem }[] = [];
-  for (const key of favoriteDhikrKeys) {
-    const [chIdStr, itemIdStr] = key.split(':');
-    const ch = chapters.find((c) => c.id === Number(chIdStr));
-    const item = ch?.items.find((i) => i.id === Number(itemIdStr));
-    if (ch && item) {
-      savedAdhkar.push({ key, chapter: ch, item });
+  const savedAdhkar = useMemo(() => {
+    const list: { key: string; chapter: Chapter; item: DhikrItem }[] = [];
+    for (const key of favoriteDhikrKeys) {
+      const [chIdStr, itemIdStr] = key.split(':');
+      const ch = chapters.find((c) => c.id === Number(chIdStr));
+      const item = ch?.items.find((i) => i.id === Number(itemIdStr));
+      if (ch && item) {
+        list.push({ key, chapter: ch, item });
+      }
     }
-  }
+    return list;
+  }, [favoriteDhikrKeys, chapters]);
+
+  const audio = useDhikrAudio();
+  const audioLabels = useMemo(() => getAudioUiLabels(language), [language]);
+  const activeReciterId = audio.preferences.reciterId;
+  const prefsSignature = `${activeReciterId}-${audio.preferences.includeCount}-${audio.preferences.includeSource}-${audio.preferences.includeMeaning}-${audio.preferences.voiceProfile}`;
+
+  useEffect(() => {
+    if (savedAdhkar.length === 0) return;
+    void dhikrAudioPlayer.refreshFavoriteCacheFlags(
+      savedAdhkar.map(({ chapter, item }) => ({ chapterId: chapter.id, item })),
+      language
+    );
+  }, [savedAdhkar, language, prefsSignature]);
+
+  const hasDockVisible = Boolean(audio.activeTrack || audio.errorMessage);
 
   if (savedChapters.length === 0 && savedAdhkar.length === 0) {
     return (
@@ -64,7 +84,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
   }
 
   return (
-    <div className="space-y-8">
+    <div className={`space-y-8 ${hasDockVisible ? 'pb-36 sm:pb-24' : ''}`}>
       {savedChapters.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-[clamp(1.05rem,3.6vw,1.25rem)] font-bold" style={{ color: 'var(--text-primary)' }}>
@@ -146,29 +166,116 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
           <div className="space-y-4">
             {savedAdhkar.map(({ key, chapter, item }) => {
               const meaning = getDhikrMeaning(item.text, language);
+              const isTrackActive =
+                audio.activeTrack?.chapterId === chapter.id &&
+                audio.activeTrack?.dhikrId === item.id;
+              const isLoading = isTrackActive && audio.status === 'loading';
+              const isPlaying = isTrackActive && audio.status === 'playing';
+              const isPaused = isTrackActive && audio.status === 'paused';
+              const isCachedOffline = audio.cachedKeys.has(`${activeReciterId}:${key}`);
+              const buttonLabel = isLoading
+                ? audioLabels.loading
+                : isPlaying
+                ? audioLabels.pause
+                : isPaused
+                ? audioLabels.resume
+                : audioLabels.listen;
+
               return (
-                <article key={key} className="glass-panel rounded-3xl p-5 sm:p-7 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onSelectChapter(chapter)}
-                      className="min-h-[44px] inline-flex items-center gap-2 text-xs font-medium cursor-pointer hover:underline text-start"
-                      style={{ color: 'var(--accent)' }}
-                    >
-                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                      <span dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
-                        {getTranslatedChapterTitle(chapter.title, language)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleFavoriteDhikr(key)}
-                      className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
-                      aria-label={t.removeFromFavorites}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                <article
+                  key={key}
+                  className="glass-panel rounded-3xl p-5 sm:p-7 space-y-3 border transition-colors"
+                  style={{
+                    borderColor: isTrackActive ? 'var(--accent)' : 'var(--border-subtle)',
+                    boxShadow: isTrackActive
+                      ? 'var(--shadow-deep), 0 0 22px -4px rgba(var(--accent-rgb), 0.34)'
+                      : undefined,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectChapter(chapter)}
+                        className="min-h-[44px] inline-flex items-center gap-2 text-xs font-medium cursor-pointer hover:underline text-start"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
+                          {getTranslatedChapterTitle(chapter.title, language)}
+                        </span>
+                      </button>
+                      {item.bookNumber != null && (
+                        <span
+                          className="text-[11px] font-medium tabular-nums shrink-0"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <bdi>
+                            {t.bookDhikrLabel} #{item.bookNumber}
+                          </bdi>
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void dhikrAudioPlayer.playSingle(
+                            chapter.id,
+                            item,
+                            language,
+                            getTranslatedChapterTitle(chapter.title, language)
+                          );
+                        }}
+                        className="relative w-8 h-8 rounded-full border flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                        style={{
+                          backgroundColor: isTrackActive
+                            ? 'var(--accent)'
+                            : 'rgba(var(--accent-rgb), 0.1)',
+                          borderColor: isTrackActive
+                            ? 'var(--accent)'
+                            : 'rgba(var(--accent-rgb), 0.25)',
+                          color: isTrackActive ? 'var(--accent-contrast)' : 'var(--accent)',
+                        }}
+                        title={
+                          isCachedOffline
+                            ? `${buttonLabel} · ${audioLabels.savedOfflineHint}`
+                            : buttonLabel
+                        }
+                        aria-label={buttonLabel}
+                      >
+                        {isLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isPlaying ? (
+                          <Pause className="w-3.5 h-3.5 fill-current" />
+                        ) : isPaused ? (
+                          <Play className="w-3.5 h-3.5 fill-current ms-0.5" />
+                        ) : (
+                          <Volume2 className="w-3.5 h-3.5" />
+                        )}
+                        {isCachedOffline && !isTrackActive && (
+                          <span
+                            className="absolute -top-0.5 -end-0.5 w-2.5 h-2.5 rounded-full border-2"
+                            style={{
+                              backgroundColor: 'var(--accent)',
+                              borderColor: 'var(--bg-surface)',
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleFavoriteDhikr(key)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/5 transition-colors"
+                        style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface)' }}
+                        aria-label={t.removeFromFavorites}
+                        title={t.removeFromFavorites}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <p
                     dir="rtl"

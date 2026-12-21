@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Award,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   ListChecks,
@@ -38,6 +40,7 @@ import {
 import { ShapeRippleIcon } from './ShapeRippleIcon';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
+import { useUiStyle } from '../contexts/UiStyleContext';
 
 interface DashboardHeaderProps {
   t: Translations;
@@ -203,6 +206,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   skipStartupSweep = false,
   onStartupSweepComplete,
 }) => {
+  const uiStyle = useUiStyle();
+  const isIosGlass = uiStyle === 'ios-glass';
+  const isHeritage = uiStyle === 'islamic-heritage';
   const [now, setNow] = useState<Date>(() => new Date());
   const [, setPrayerSyncTick] = useState(0);
   const [manualPeriod, setManualPeriod] = useState<'morning' | 'evening' | null>(null);
@@ -222,6 +228,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       tz: location.tz,
       countryCode: location.countryCode,
       calculationMethod: location.calculationMethod,
+      adjustments: location.adjustments,
     });
     return unsub;
   }, [
@@ -230,6 +237,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     location.tz,
     location.countryCode,
     location.calculationMethod,
+    location.adjustments,
   ]);
 
   const [sweepPhase, setSweepPhase] = useState<'idle' | 'sweeping' | 'done'>(() =>
@@ -269,6 +277,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     tz: location.tz,
     countryCode: location.countryCode,
     calculationMethod: location.calculationMethod,
+    adjustments: location.adjustments,
   };
   const solar = getSolarCycleState(now, solarCoords);
   const prayerState = getPrayerCountdownState(now, solarCoords);
@@ -283,12 +292,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const [isGoldenModalOpen, setIsGoldenModalOpen] = useState(false);
   const [isRawatibModalOpen, setIsRawatibModalOpen] = useState(false);
+  const [isPrayerTimesModalOpen, setIsPrayerTimesModalOpen] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [checkPulseKey, setCheckPulseKey] = useState(0);
 
-  useBodyScrollLock(isGoldenModalOpen || isRawatibModalOpen);
+  useBodyScrollLock(isGoldenModalOpen || isRawatibModalOpen || isPrayerTimesModalOpen);
   useBackCloseHandler(isGoldenModalOpen, () => setIsGoldenModalOpen(false));
   useBackCloseHandler(isRawatibModalOpen, () => setIsRawatibModalOpen(false));
+  useBackCloseHandler(isPrayerTimesModalOpen, () => setIsPrayerTimesModalOpen(false));
 
   const rawatibRakats = getRawatibRakats(todaySunnah);
   const isHouseInJannah = rawatibRakats >= 12;
@@ -394,6 +405,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const isRtl = isRtlLanguage(language);
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
+  const ChevronIcon = isRtl ? ChevronLeft : ChevronRight;
 
   // Determine whether the active window's Sunnah is completed using isolated per-prayer keys
   const isCurrentWindowChecked = (() => {
@@ -524,20 +536,247 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const rawatibModalTitle = t.rawatibModalTitle;
   const rawatibHadith = t.rawatibHadith;
 
+  const openLocationPicker = () => {
+    if (onOpenLocationPicker) {
+      onOpenLocationPicker();
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hisn-open-country-picker'));
+    }
+  };
+
+  const iosRingR = 30;
+  const iosRingC = 2 * Math.PI * iosRingR;
+  const iosRingOff = iosRingC - (displayRingPercentage / 100) * iosRingC;
+
   return (
+    <>
+      {isIosGlass ? (
+      <section className="mb-4 space-y-2.5" aria-label={activePeriod === 'morning' ? t.morningAdhkarTitle : t.eveningAdhkarTitle}>
+        {/* Row 1: 2-Column Apple Bento Control Center Tiles */}
+        <div className="grid grid-cols-2 gap-2.5 items-stretch">
+          {/* Bento Tile 1: Adhkar Completion Ring */}
+          <div
+            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-2 backdrop-blur-3xl border relative overflow-hidden"
+            style={{
+              background:
+                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
+              borderColor: 'rgba(255, 255, 255, 0.28)',
+              boxShadow:
+                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1.5px 0.5px rgba(255,255,255,0.42)',
+            }}
+          >
+            {/* Compact segmented Morning/Evening toggle */}
+            <div
+              className="grid grid-cols-2 gap-0.5 p-0.5 rounded-full w-full text-[10px] font-bold"
+              style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
+            >
+              {(['morning', 'evening'] as const).map((periodId) => {
+                const active = activePeriod === periodId;
+                return (
+                  <button
+                    key={periodId}
+                    type="button"
+                    onClick={() => setManualPeriod(periodId)}
+                    className="py-1 px-1.5 rounded-full transition-all cursor-pointer truncate"
+                    style={{
+                      backgroundColor: active ? 'var(--accent)' : 'transparent',
+                      color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                      boxShadow: active ? 'inset 0 1px 0.5px rgba(255,255,255,0.45)' : undefined,
+                    }}
+                  >
+                    {periodId === 'morning' ? (language === 'ar' ? 'الصباح' : 'AM') : (language === 'ar' ? 'المساء' : 'PM')}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Glossy Ring */}
+            <div className="relative w-[72px] h-[72px] flex items-center justify-center">
+              <svg viewBox="0 0 72 72" className="w-full h-full -rotate-90">
+                <circle cx="36" cy="36" r={iosRingR} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="6" />
+                <circle
+                  cx="36"
+                  cy="36"
+                  r={iosRingR}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={iosRingC}
+                  strokeDashoffset={iosRingOff}
+                  style={{ transition: sweepPhase !== 'done' ? 'none' : 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-sm font-bold tabular-nums leading-none" style={{ color: 'var(--text-primary)' }}>
+                  {Math.round(displayRingPercentage)}%
+                </span>
+                <span className="text-[9px] tabular-nums opacity-70 mt-0.5" dir="ltr" style={{ color: 'var(--text-secondary)' }}>
+                  {completed}/{total}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenMorningEvening(activePeriod)}
+              className="w-full py-1.5 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-transform active:scale-95"
+              style={{
+                background:
+                  'linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff 26%) 0%, var(--accent) 60%, color-mix(in srgb, var(--accent) 78%, #000 24%) 100%)',
+                color: '#FFFFFF',
+                boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.5)',
+              }}
+            >
+              <span className="truncate">{completed > 0 ? t.continueReading : t.startReading}</span>
+              <ArrowIcon className="w-3 h-3 shrink-0" />
+            </button>
+          </div>
+
+          {/* Bento Tile 2: Live Next-Prayer Countdown */}
+          <div
+            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-1.5 backdrop-blur-3xl border relative overflow-hidden"
+            style={{
+              background:
+                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
+              borderColor: 'rgba(255, 255, 255, 0.28)',
+              boxShadow:
+                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1.5px 0.5px rgba(255,255,255,0.42)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={openLocationPicker}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer max-w-full"
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.09)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+              <span className="truncate">{locationLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPrayerTimesModalOpen(true)}
+              aria-label={t.prayerScheduleModalTitle}
+              className="w-full min-h-[44px] py-1 px-1.5 rounded-2xl space-y-0.5 my-auto flex flex-col items-center justify-center cursor-pointer transition-all hover:bg-white/5 active:scale-95"
+            >
+              <div className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                <span>{t.prayerNames[prayerState.nextPrayerKey]}</span>
+                <ChevronIcon className="w-3 h-3 opacity-80" />
+              </div>
+              <div
+                dir="ltr"
+                className="text-xl sm:text-2xl font-bold tabular-nums tracking-tight leading-none"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {prayerState.countdownText}
+              </div>
+              <div className="text-[10px] tabular-nums opacity-75 inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                <bdi dir="ltr">{prayerState.nextAdhan12h.time}</bdi>
+                <span>{prayerState.nextAdhan12h.period === 'am' ? t.amLabel : t.pmLabel}</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsRawatibModalOpen(true)}
+              className="w-full py-1.5 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-transform active:scale-95"
+              style={{
+                backgroundColor: isHouseInJannah
+                  ? 'rgba(var(--accent-gold-rgb), 0.22)'
+                  : 'rgba(255,255,255,0.1)',
+                color: isHouseInJannah ? 'var(--accent-gold)' : 'var(--text-primary)',
+                boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.28)',
+              }}
+            >
+              <ListChecks className="w-3 h-3 shrink-0" style={{ color: isHouseInJannah ? 'var(--accent-gold)' : 'var(--accent)' }} />
+              <span>{rawatibLabelPrefix}</span>
+              <bdi dir="ltr" className="tabular-nums">{rawatibRakats}/12</bdi>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Sleek Translucent Solar Progress Bar */}
+        <div
+          className="rounded-[22px] px-3.5 py-2.5 backdrop-blur-3xl border space-y-2"
+          style={{
+            background:
+              'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 82%, rgba(255,255,255,0.12)) 0%, color-mix(in srgb, var(--bg-surface-strong) 70%, transparent) 100%)',
+            borderColor: 'rgba(255, 255, 255, 0.24)',
+            boxShadow: 'inset 0 1.5px 0.5px rgba(255,255,255,0.34)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setIsGoldenModalOpen(true)}
+              className="inline-flex items-center gap-1.5 font-semibold cursor-pointer min-w-0 flex-1 text-start"
+              style={{ color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+            >
+              <span className="shrink-0" style={{ color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--accent)' }}>
+                <WindowSvgIcon type={golden.type} isFriday={golden.isFriday} />
+              </span>
+              <span className="truncate">{renderPillContent()}</span>
+            </button>
+            <span className="font-bold tabular-nums shrink-0" style={{ color: 'var(--accent)' }}>
+              {Math.round(displaySolarPercent)}%
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
+            <div
+              className="h-full rounded-full transition-[width] duration-500"
+              style={{
+                width: `${displaySolarPercent}%`,
+                background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[10px] tabular-nums opacity-80" style={{ color: 'var(--text-secondary)' }}>
+            <span className="inline-flex items-center gap-1">
+              <Sunrise className="w-3 h-3" style={{ color: 'var(--accent-gold)' }} />
+              <bdi dir="ltr">{solar.sunriseFormatted}</bdi>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Sunset className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+              <bdi dir="ltr">{solar.sunsetFormatted}</bdi>
+            </span>
+          </div>
+        </div>
+      </section>
+      ) : (
     <section
-      className="glass-panel rounded-3xl p-3 sm:p-4 mb-4 relative overflow-hidden"
+      className={`glass-panel p-3 sm:p-4 mb-4 relative overflow-hidden ${
+        isHeritage ? 'rounded-md' : 'rounded-3xl'
+      }`}
       aria-label={activePeriod === 'morning' ? t.morningAdhkarTitle : t.eveningAdhkarTitle}
     >
-      {/* Subtle ambient glow accent */}
-      <div
-        className="pointer-events-none absolute -top-24 -end-20 w-72 h-72 rounded-full blur-3xl opacity-25"
-        style={{
-          background:
-            'radial-gradient(circle, rgba(var(--accent-rgb), 0.55) 0%, transparent 70%)',
-        }}
-        aria-hidden="true"
-      />
+      {/* Subtle ornamental Mihrab crest for Islamic Heritage mode */}
+      {isHeritage ? (
+        <div
+          aria-hidden="true"
+          className="flex items-center justify-center gap-2 pb-2.5 mb-2.5 border-b"
+          style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.25)' }}
+        >
+          <span className="h-px flex-1" style={{ background: 'linear-gradient(to left, rgba(var(--accent-gold-rgb), 0.5), transparent)' }} />
+          <span className="text-[11px] font-amiri font-bold tracking-wide" style={{ color: 'var(--accent-gold)' }}>
+            ◆ {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle} ◆
+          </span>
+          <span className="h-px flex-1" style={{ background: 'linear-gradient(to right, rgba(var(--accent-gold-rgb), 0.5), transparent)' }} />
+        </div>
+      ) : (
+        /* Subtle ambient glow accent (Classic) */
+        <div
+          className="pointer-events-none absolute -top-24 -end-20 w-72 h-72 rounded-full blur-3xl opacity-25"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(var(--accent-rgb), 0.55) 0%, transparent 70%)',
+          }}
+          aria-hidden="true"
+        />
+      )}
 
       <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-5 items-center">
         {/* Widget 1: Compact Glowing Circular Progress Ring (Morning / Evening Adhkar) */}
@@ -788,9 +1027,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             </button>
           </div>
 
-          {/* Clear Next-Prayer Adhan Entry Countdown Strip */}
-          <div
-            className="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm"
+          {/* Clear Next-Prayer Adhan Entry Countdown Strip (Tap to view full schedule) */}
+          <button
+            type="button"
+            onClick={() => setIsPrayerTimesModalOpen(true)}
+            aria-label={t.prayerScheduleModalTitle}
+            className="touch-pan-y select-none w-full min-h-[44px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm text-start cursor-pointer transition-all hover:border-[var(--border-luminous)] active:scale-[0.99]"
             style={{
               backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-subtle)',
@@ -811,25 +1053,31 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </span>
               </span>
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" dir="ltr">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span
+                dir="ltr"
                 className="font-bold tabular-nums text-xs sm:text-sm tracking-tight"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {prayerState.countdownText}
               </span>
               <span
-                className="text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border opacity-85"
+                className="text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border opacity-90 inline-flex items-center gap-1"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                {prayerState.nextAdhanFormatted}
+                <bdi dir="ltr">{prayerState.nextAdhan12h.time}</bdi>
+                <span>{prayerState.nextAdhan12h.period === 'am' ? t.amLabel : t.pmLabel}</span>
               </span>
+              <ChevronIcon
+                className="w-3.5 h-3.5 opacity-60 shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+              />
             </div>
-          </div>
+          </button>
 
           {/* Row 2: Full-Width Current Sunnah / Golden Window Capsule (hides smoothly on check) + Solar Track Directly Below */}
           <div className="space-y-2.5">
@@ -1027,6 +1275,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </div>
         </div>
       </div>
+    </section>
+      )}
 
       {/* Modal 1: Golden Window Authentic Supplications */}
       {typeof document !== 'undefined' &&
@@ -1357,6 +1607,235 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </AnimatePresence>,
           document.body
         )}
-    </section>
+      {/* Modal 3: Today's 5 Prayers + Sunrise Schedule (12-hour format) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isPrayerTimesModalOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setIsPrayerTimesModalOpen(false)}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-label={t.prayerScheduleModalTitle}
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-[92vw] max-w-md max-h-[85dvh] flex flex-col overflow-hidden glass-strong border shadow-2xl ${
+                    isHeritage ? 'rounded-md' : 'rounded-3xl'
+                  }`}
+                  style={{
+                    backgroundColor: 'var(--bg-surface-strong)',
+                    borderColor: 'var(--border-luminous)',
+                  }}
+                >
+                  {/* Sticky Modal Header */}
+                  <div
+                    className="sticky top-0 z-30 shrink-0 px-5 py-4 border-b flex items-center justify-between gap-2.5"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-strong)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--accent-rgb), 0.15)',
+                          borderColor: 'var(--border-luminous)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <Clock className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3
+                          className="text-sm sm:text-base font-bold whitespace-normal break-words leading-snug"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {t.prayerScheduleModalTitle}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPrayerTimesModalOpen(false);
+                            openLocationPicker();
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer opacity-85 hover:opacity-100 transition-opacity"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                          <span className="truncate">{locationLabel}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsPrayerTimesModalOpen(false)}
+                      className="touch-pan-y select-none min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      aria-label={t.bannerDismiss}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Scrollable Prayer Schedule Body */}
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-6 space-y-3">
+                    {/* Next Prayer Highlight Card */}
+                    <div
+                      className="rounded-2xl p-3.5 border flex items-center justify-between gap-3"
+                      style={{
+                        backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+                        borderColor: 'var(--accent)',
+                      }}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                          {t.nextPrayerBadge}
+                        </div>
+                        <div className="text-xs sm:text-sm font-bold inline-flex flex-wrap items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                          <span>{t.prayerNames[prayerState.nextPrayerKey]}</span>
+                          <span aria-hidden="true" className="opacity-45">·</span>
+                          <bdi dir="ltr" className="tabular-nums">
+                            {prayerState.nextAdhan12h.time}
+                          </bdi>
+                          <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                            {prayerState.nextAdhan12h.period === 'am' ? t.amLabel : t.pmLabel}
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        dir="ltr"
+                        className="text-lg sm:text-xl font-extrabold tabular-nums shrink-0"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {prayerState.countdownText}
+                      </div>
+                    </div>
+
+                    {/* Five Prayers + Sunrise Chronological Rows */}
+                    <div className="space-y-2">
+                      {(
+                        [
+                          { key: 'fajr', icon: Sunrise },
+                          { key: 'sunrise', icon: Sun },
+                          { key: 'dhuhr', icon: Sun },
+                          { key: 'asr', icon: Sun },
+                          { key: 'maghrib', icon: Sunset },
+                          { key: 'isha', icon: Moon },
+                        ] as const
+                      ).map(({ key, icon: PrayerIcon }) => {
+                        const isNext = key === prayerState.nextPrayerKey;
+                        const isPassed = !isNext && Boolean(prayerState.passedFlags[key]);
+                        const parts =
+                          key === 'fajr' && isNext && prayerState.passedFlags.isha
+                            ? prayerState.nextAdhan12h
+                            : prayerState.times12h[key];
+                        const periodLabel = parts.period === 'am' ? t.amLabel : t.pmLabel;
+
+                        return (
+                          <div
+                            key={key}
+                            className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition-colors ${
+                              isPassed ? 'opacity-60' : ''
+                            }`}
+                            style={{
+                              backgroundColor: isNext
+                                ? 'rgba(var(--accent-rgb), 0.14)'
+                                : 'var(--bg-surface)',
+                              borderColor: isNext ? 'var(--accent)' : 'var(--border-subtle)',
+                              boxShadow: isNext
+                                ? '0 0 18px -6px rgba(var(--accent-rgb), 0.35)'
+                                : undefined,
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                                style={{
+                                  backgroundColor: isNext
+                                    ? 'var(--accent)'
+                                    : key === 'sunrise'
+                                    ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                                    : 'var(--bg-canvas)',
+                                  borderColor: isNext
+                                    ? 'var(--accent)'
+                                    : key === 'sunrise'
+                                    ? 'rgba(var(--accent-gold-rgb), 0.3)'
+                                    : 'var(--border-subtle)',
+                                  color: isNext
+                                    ? 'var(--accent-contrast)'
+                                    : key === 'sunrise'
+                                    ? 'var(--accent-gold)'
+                                    : 'var(--accent)',
+                                }}
+                              >
+                                <PrayerIcon className="w-4 h-4" />
+                              </span>
+
+                              <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span
+                                  className="text-sm font-bold leading-snug"
+                                  style={{
+                                    color: isNext ? 'var(--accent)' : 'var(--text-primary)',
+                                  }}
+                                >
+                                  {t.prayerNames[key]}
+                                </span>
+                                {isNext && (
+                                  <span
+                                    className="text-[11px] font-semibold"
+                                    style={{ color: 'var(--accent-gold)' }}
+                                  >
+                                    · {t.nextPrayerBadge}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-baseline gap-1.5 shrink-0">
+                              <span
+                                dir="ltr"
+                                className="text-sm sm:text-base font-bold tabular-nums"
+                                style={{
+                                  color: isNext ? 'var(--accent)' : 'var(--text-primary)',
+                                }}
+                              >
+                                {parts.time}
+                              </span>
+                              <span
+                                className="text-[11px] font-semibold"
+                                style={{
+                                  color: isNext ? 'var(--accent)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                {periodLabel}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </>
   );
 };

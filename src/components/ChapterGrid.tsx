@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Search, X } from 'lucide-react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Loader2, Pause, Play, Search, X } from 'lucide-react';
 import { LayoutGroup, motion } from 'motion/react';
 import {
   isRtlLanguage,
@@ -11,9 +11,12 @@ import {
 } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
+import { getAudioUiLabels } from '../data/audioLabels';
+import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
 import { expandSearchQuery, stemArabicText } from '../utils/arabicStemmer';
-import { ChapterIcon } from './ChapterIcon';
+import { ChapterIconBadge } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
+import { useUiStyle } from '../contexts/UiStyleContext';
 
 interface ChapterCardSharedProps {
   chapter: Chapter;
@@ -43,93 +46,103 @@ const ChapterListRow = React.memo<ChapterCardSharedProps>(({
   removeFromFavoritesLabel,
   onSelectChapter,
   onToggleFavoriteChapter,
-}) => (
-  <div
-    onClick={() => onSelectChapter(chapter)}
-    role="button"
-    tabIndex={0}
-    onKeyDown={(e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onSelectChapter(chapter);
-      }
-    }}
-    className="glass-card rounded-2xl px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2"
-  >
-    <span
-      className="text-xs font-semibold tabular-nums w-7 text-center shrink-0"
-      style={{ color: 'var(--text-muted)' }}
-    >
-      {String(chapter.id).padStart(2, '0')}
-    </span>
+}) => {
+  const uiStyle = useUiStyle();
+  const isIos = uiStyle === 'ios-glass';
+  const isHeritage = uiStyle === 'islamic-heritage';
 
+  return (
     <div
-      className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105"
-      style={{
-        backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
-        borderColor: 'var(--border-luminous)',
+      onClick={() => onSelectChapter(chapter)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectChapter(chapter);
+        }
       }}
+      className={`glass-card px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+        isIos ? 'rounded-[22px]' : isHeritage ? 'rounded-md' : 'rounded-2xl'
+      }`}
     >
-      <ChapterIcon title={chapter.title} className="w-5 h-5" />
-    </div>
-
-    <div className="min-w-0 flex-1 space-y-1.5">
-      <h3
-        className="text-xs sm:text-sm font-semibold leading-snug break-words"
-        dir={isRtl ? 'rtl' : 'ltr'}
-        style={{ color: 'var(--text-primary)' }}
+      <span
+        className={`text-xs font-semibold tabular-nums w-7 text-center shrink-0 ${
+          isHeritage ? 'font-amiri text-sm' : ''
+        }`}
+        style={{ color: isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)' }}
       >
-        {displayTitle}
-      </h3>
-      <div className="flex items-center gap-2">
-        <div
-          className="h-1 flex-1 rounded-full overflow-hidden"
-          style={{ backgroundColor: 'var(--border-subtle)' }}
+        {String(chapter.id).padStart(2, '0')}
+      </span>
+
+      <ChapterIconBadge
+        title={chapter.title}
+        sizeClassName="w-10 h-10"
+        iconClassName="w-5 h-5"
+      />
+
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <h3
+          className={`leading-snug break-words ${
+            isHeritage ? 'font-amiri text-sm sm:text-base font-bold' : 'text-xs sm:text-sm font-semibold'
+          }`}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          style={{ color: 'var(--text-primary)' }}
         >
+          {displayTitle}
+        </h3>
+        <div className="flex items-center gap-2">
           <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${percent}%`,
-              background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-            }}
-          />
+            className="h-1 flex-1 rounded-full overflow-hidden"
+            style={{ backgroundColor: 'var(--border-subtle)' }}
+          >
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${percent}%`,
+                background: isHeritage
+                  ? 'var(--accent-gold)'
+                  : 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+              }}
+            />
+          </div>
+          <span
+            className="text-[10px] tabular-nums shrink-0"
+            style={{ color: percent > 0 ? (isHeritage ? 'var(--accent-gold)' : 'var(--accent)') : 'var(--text-muted)' }}
+          >
+            {chapter.items.length} {dhikrCountLabel} · {percent}%
+          </span>
         </div>
-        <span
-          className="text-[10px] tabular-nums shrink-0"
-          style={{ color: percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        {isDone && (
+          <span
+            className="w-7 h-7 rounded-lg flex items-center justify-center"
+            style={{ color: isHeritage ? 'var(--accent-gold)' : 'var(--accent)' }}
+            title={completedLabel}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavoriteChapter(chapter.id);
+          }}
+          className="relative min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+          style={{
+            color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
+          }}
+          aria-label={isFav ? removeFromFavoritesLabel : addToFavoritesLabel}
         >
-          {chapter.items.length} {dhikrCountLabel} · {percent}%
-        </span>
+          <ShapeRippleIcon kind="heart" active={isFav} className="w-4 h-4" />
+        </button>
       </div>
     </div>
-
-    <div className="flex items-center gap-1 shrink-0">
-      {isDone && (
-        <span
-          className="w-7 h-7 rounded-lg flex items-center justify-center"
-          style={{ color: 'var(--accent)' }}
-          title={completedLabel}
-        >
-          <CheckCircle2 className="w-4 h-4" />
-        </span>
-      )}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleFavoriteChapter(chapter.id);
-        }}
-        className="relative min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
-        style={{
-          color: isFav ? 'var(--accent-gold)' : 'var(--text-muted)',
-        }}
-        aria-label={isFav ? removeFromFavoritesLabel : addToFavoritesLabel}
-      >
-        <ShapeRippleIcon kind="heart" active={isFav} className="w-4 h-4" />
-      </button>
-    </div>
-  </div>
-));
+  );
+});
 ChapterListRow.displayName = 'ChapterListRow';
 
 interface ChapterGridCardProps extends ChapterCardSharedProps {
@@ -151,8 +164,30 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
   onSelectChapter,
   onToggleFavoriteChapter,
 }) => {
+  const uiStyle = useUiStyle();
+  const isIos = uiStyle === 'ios-glass';
+  const isHeritage = uiStyle === 'islamic-heritage';
   const isFourCol = (layoutMode || 'grid-4') === 'grid-4';
   const isTwoCol = layoutMode === 'grid-2';
+
+  const badgeSize = isFourCol
+    ? isHeritage
+      ? 'w-9 h-9 sm:w-12 sm:h-12'
+      : 'w-8 h-8 sm:w-12 sm:h-12'
+    : isTwoCol
+      ? 'w-12 h-12 sm:w-14 sm:h-14'
+      : 'w-10 h-10 sm:w-12 sm:h-12';
+
+  const iconSize = isFourCol
+    ? 'w-4 h-4 sm:w-6 sm:h-6'
+    : isTwoCol
+      ? 'w-6 h-6 sm:w-7 sm:h-7'
+      : 'w-5 h-5 sm:w-6 sm:h-6';
+
+  /* Mini SVG progress ring for iOS App-Library corner indicator */
+  const miniR = 7;
+  const miniC = 2 * Math.PI * miniR;
+  const miniOff = miniC - (percent / 100) * miniC;
 
   return (
     <div
@@ -165,14 +200,30 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
           onSelectChapter(chapter);
         }
       }}
-      className={`h-full glass-card rounded-xl sm:rounded-2xl flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
+      className={`h-full glass-card flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
+        isIos
+          ? 'rounded-[22px]'
+          : isHeritage
+          ? 'rounded-md'
+          : 'rounded-xl sm:rounded-2xl'
+      } ${
         isFourCol
-          ? 'p-2 sm:p-3 gap-1 sm:gap-2'
+          ? 'p-2 sm:p-3 gap-1.5 sm:gap-2'
           : isTwoCol
             ? 'p-3 sm:p-4 gap-2'
             : 'p-2.5 sm:p-3.5 gap-2'
       }`}
     >
+      {/* Subtle ornamental corner ticks for Islamic Heritage cards */}
+      {isHeritage && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-1 start-1 w-2 h-2 border-t border-s" style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.5)' }} />
+          <span aria-hidden="true" className="pointer-events-none absolute top-1 end-1 w-2 h-2 border-t border-e" style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.5)' }} />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1 start-1 w-2 h-2 border-b border-s" style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.5)' }} />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1 end-1 w-2 h-2 border-b border-e" style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.5)' }} />
+        </>
+      )}
+
       <div
         className={`${
           isFourCol ? 'h-5 sm:h-7' : 'h-6 sm:h-7'
@@ -181,19 +232,35 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
         <span
           className={`${
             isFourCol ? 'text-[9px] sm:text-xs' : 'text-[10px] sm:text-xs'
-          } font-medium tabular-nums`}
-          style={{ color: 'var(--text-muted)' }}
+          } font-semibold tabular-nums ${isHeritage ? 'font-amiri text-[11px] sm:text-sm' : ''}`}
+          style={{ color: isHeritage ? 'var(--accent-gold)' : 'var(--text-muted)' }}
         >
           {String(chapter.id).padStart(2, '0')}
         </span>
 
         <div className="flex items-center gap-0.5">
+          {isIos && percent > 0 && !isDone && (
+            <svg viewBox="0 0 18 18" className="w-4 h-4 -rotate-90 shrink-0" aria-label={`${percent}%`}>
+              <circle cx="9" cy="9" r={miniR} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="2.2" />
+              <circle
+                cx="9"
+                cy="9"
+                r={miniR}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeDasharray={miniC}
+                strokeDashoffset={miniOff}
+              />
+            </svg>
+          )}
           {isDone && (
             <span
               className={`${
                 isFourCol ? 'w-4 h-4 sm:w-6 sm:h-6' : 'w-5 h-5 sm:w-7 sm:h-7'
               } rounded-lg flex items-center justify-center`}
-              style={{ color: 'var(--accent)' }}
+              style={{ color: isHeritage ? 'var(--accent-gold)' : 'var(--accent)' }}
               title={completedLabel}
             >
               <CheckCircle2
@@ -228,40 +295,26 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
         </div>
       </div>
 
-      <div
-        className={`rounded-lg sm:rounded-2xl flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-          isFourCol
-            ? 'w-7 h-7 sm:w-11 sm:h-11'
-            : isTwoCol
-              ? 'w-12 h-12 sm:w-14 sm:h-14'
-              : 'w-9 h-9 sm:w-11 sm:h-11'
-        }`}
-        style={{
-          backgroundColor: 'rgba(var(--accent-rgb), 0.1)',
-          borderColor: 'var(--border-luminous)',
-        }}
-      >
-        <ChapterIcon
-          title={chapter.title}
-          className={
-            isFourCol
-              ? 'w-4 h-4 sm:w-6 sm:h-6'
-              : isTwoCol
-                ? 'w-6 h-6 sm:w-7 sm:h-7'
-                : 'w-5 h-5 sm:w-6 sm:h-6'
-          }
-        />
-      </div>
+      {/* Style-Aware Icon Badge (Outlined / 3D Glossy Squircle / Gold Octagram) */}
+      <ChapterIconBadge
+        title={chapter.title}
+        sizeClassName={badgeSize}
+        iconClassName={iconSize}
+      />
 
       <div className="flex-1 w-full flex items-start justify-center text-center pt-0.5">
         <h3
           className={`${
-            isFourCol
-              ? 'text-[10px] leading-tight'
+            isHeritage
+              ? isFourCol
+                ? 'font-amiri text-[11.5px] leading-snug font-bold'
+                : 'font-amiri text-sm sm:text-base leading-snug font-bold'
+              : isFourCol
+              ? 'text-[10px] leading-tight font-semibold'
               : isTwoCol
-                ? 'text-xs sm:text-sm leading-relaxed'
-                : 'chapter-grid-title-scaled'
-          } font-semibold w-full break-words`}
+                ? 'text-xs sm:text-sm leading-relaxed font-semibold'
+                : 'chapter-grid-title-scaled font-semibold'
+          } w-full break-words`}
           dir={isRtl ? 'rtl' : 'ltr'}
           style={{ color: 'var(--text-primary)' }}
         >
@@ -269,33 +322,45 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
         </h3>
       </div>
 
-      <div className="mt-auto w-full space-y-1 pt-1 shrink-0">
+      {isIos ? (
+        /* iOS App Library style: clean badge count instead of flat bottom bar */
         <div
-          className={`${
-            isFourCol ? 'hidden sm:flex' : isTwoCol ? 'flex' : 'hidden sm:flex'
-          } items-center justify-between text-[10px] tabular-nums`}
-          style={{ color: 'var(--text-muted)' }}
+          className="mt-auto text-[9.5px] sm:text-[10.5px] font-semibold tabular-nums pt-0.5"
+          style={{ color: percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
         >
-          <span>
-            {chapter.items.length} {dhikrCountLabel}
-          </span>
-          <span style={{ color: percent > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
-            {percent}%
-          </span>
+          {percent > 0 ? `${percent}%` : `${chapter.items.length} ${dhikrCountLabel}`}
         </div>
-        <div
-          className="h-1 w-full rounded-full overflow-hidden"
-          style={{ backgroundColor: 'var(--border-subtle)' }}
-        >
+      ) : (
+        <div className="mt-auto w-full space-y-1 pt-1 shrink-0">
           <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${percent}%`,
-              background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-            }}
-          />
+            className={`${
+              isFourCol ? 'hidden sm:flex' : isTwoCol ? 'flex' : 'hidden sm:flex'
+            } items-center justify-between text-[10px] tabular-nums`}
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <span>
+              {chapter.items.length} {dhikrCountLabel}
+            </span>
+            <span style={{ color: percent > 0 ? (isHeritage ? 'var(--accent-gold)' : 'var(--accent)') : 'var(--text-muted)' }}>
+              {percent}%
+            </span>
+          </div>
+          <div
+            className="h-1 w-full rounded-full overflow-hidden"
+            style={{ backgroundColor: 'var(--border-subtle)' }}
+          >
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${percent}%`,
+                background: isHeritage
+                  ? 'var(--accent-gold)'
+                  : 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+              }}
+            />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 });
@@ -335,6 +400,28 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const isElevatedSearch = isSearchFocused || searchQuery.trim().length > 0;
+  const audio = useDhikrAudio();
+  const audioLabels = useMemo(() => getAudioUiLabels(language), [language]);
+  const isPlayingAll = audio.allChaptersMode && Boolean(audio.activeTrack);
+  const hasDockVisible = Boolean(audio.activeTrack || audio.errorMessage);
+
+  const handleTogglePlayAllChapters = useCallback(() => {
+    if (isPlayingAll) {
+      if (audio.status === 'playing') {
+        dhikrAudioPlayer.pause();
+        return;
+      }
+      if (audio.status === 'paused') {
+        dhikrAudioPlayer.resume();
+        return;
+      }
+      if (audio.status === 'loading') {
+        dhikrAudioPlayer.stop();
+        return;
+      }
+    }
+    void dhikrAudioPlayer.playAllChaptersSequentially(chapters, language, 0);
+  }, [isPlayingAll, audio.status, chapters, language]);
 
   const filters: { id: ChapterFilter; label: string }[] = [
     { id: 'all', label: t.allChapters },
@@ -422,7 +509,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className={`space-y-6 ${hasDockVisible ? 'pb-28 sm:pb-20' : 'pb-8'}`}>
       {/* Smart Search & Filter Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Keyboard-Safe Sticky Semantic Search Input with Autocomplete Suggestions Dropdown */}
@@ -552,19 +639,62 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
         </LayoutGroup>
       </div>
 
-      {/* Subtle Dataset Info Line */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 text-xs"
-        style={{ color: 'var(--text-muted)' }}
-      >
-        <div className="flex items-center gap-2">
-          <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+      {/* Compact Single-Row Chapter Count & Play All */}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="tabular-nums font-semibold" style={{ color: 'var(--text-secondary)' }}>
             {filteredChapters.length} {t.chaptersCountLabel}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>{isCompleteDataset ? t.dataSyncComplete : t.dataSyncOffline}</span>
+          {!isCompleteDataset && (
+            <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              · {t.dataSyncOffline}
+            </span>
+          )}
         </div>
-        {!isCompleteDataset && <span>{t.offlineBanner}</span>}
+
+        <button
+          type="button"
+          onClick={handleTogglePlayAllChapters}
+          disabled={chapters.length === 0}
+          aria-label={
+            isPlayingAll && audio.status === 'playing'
+              ? audioLabels.pauseAllChapters
+              : audioLabels.playAllChapters
+          }
+          title={
+            isPlayingAll && audio.status === 'playing'
+              ? audioLabels.pauseAllChapters
+              : audioLabels.playAllChapters
+          }
+          className="h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 transition-all active:scale-95 whitespace-nowrap shrink-0"
+          style={{
+            backgroundColor: isPlayingAll
+              ? 'var(--accent)'
+              : 'rgba(var(--accent-rgb), 0.12)',
+            borderColor: isPlayingAll
+              ? 'var(--accent)'
+              : 'rgba(var(--accent-rgb), 0.32)',
+            color: isPlayingAll ? 'var(--accent-contrast)' : 'var(--accent)',
+          }}
+        >
+          {isPlayingAll && audio.status === 'loading' ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          ) : isPlayingAll && audio.status === 'playing' ? (
+            <Pause className="w-3.5 h-3.5 fill-current shrink-0" />
+          ) : (
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+          )}
+          <span className="sm:hidden">
+            {isPlayingAll && audio.status === 'playing'
+              ? audioLabels.pause
+              : audioLabels.playAllShort}
+          </span>
+          <span className="hidden sm:inline">
+            {isPlayingAll && audio.status === 'playing'
+              ? audioLabels.pauseAllChapters
+              : audioLabels.playAllChapters}
+          </span>
+        </button>
       </div>
 
       {/* Empty Search State */}

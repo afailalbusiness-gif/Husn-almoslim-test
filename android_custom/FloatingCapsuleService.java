@@ -86,7 +86,7 @@ public class FloatingCapsuleService extends Service {
     private boolean wasMissed = true;
     private int currentCount = 0;
     private int targetCount = 5;
-    private String activeTemplate = "dynamic-island";
+    private String activeTemplate = "glass-card";
     private String activeAnimation = "slide-top";
     private String activeLang = "ar";
     private String activeTitle = "الباقيات الصالحات";
@@ -252,7 +252,7 @@ public class FloatingCapsuleService extends Service {
         }
 
         vibrationEnabled = prefs.getBoolean("vibration_enabled", true);
-        String savedTemplate = prefs.getString("popup_template", "dynamic-island");
+        String savedTemplate = prefs.getString("popup_template", "glass-card");
         String savedAnim = prefs.getString("popup_animation", "slide-top");
         String savedLang = prefs.getString("popup_lang", "ar");
 
@@ -405,7 +405,7 @@ public class FloatingCapsuleService extends Service {
     }
 
     private String normalizeTemplate(String raw) {
-        if (raw == null) return "dynamic-island";
+        if (raw == null) return "glass-card";
         switch (raw) {
             case "capsule":
             case "dynamic-island":
@@ -419,7 +419,7 @@ public class FloatingCapsuleService extends Service {
             case "floating-bubble":
                 return "floating-bubble";
             default:
-                return "dynamic-island";
+                return "glass-card";
         }
     }
 
@@ -527,21 +527,20 @@ public class FloatingCapsuleService extends Service {
         View content;
 
         switch (activeTemplate) {
-            case "glass-card":
-                int glassWidth = Math.min((int) (screenWidth * 0.92f), (int) (480 * d));
-                content = buildGlassCard();
+            case "dynamic-island":
+                content = buildSmartCapsule();
                 overlayContentView = content;
-                overlayView = wrapInAnimationHost(content, glassWidth, padSide, padTop, padSide, padBot);
+                overlayView = wrapInAnimationHost(content, maxCardWidth, padSide, padTop, padSide, padBot);
                 overlayParams = createBaseParams(
-                        glassWidth + padSide * 2,
+                        maxCardWidth + padSide * 2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                         0,
-                        topInset + (int) (14 * d) - padTop
+                        topInset + (int) (10 * d) - padTop
                 );
                 break;
 
             case "side-ribbon":
-                int dockWidth = Math.min((int) (screenWidth * 0.92f), (int) (368 * d));
+                int dockWidth = Math.min((int) (screenWidth * 0.92f), (int) (400 * d));
                 content = buildSideRibbonDock();
                 overlayContentView = content;
                 overlayView = wrapInAnimationHost(content, dockWidth, padSide, padTop, padSide, padBot);
@@ -553,16 +552,17 @@ public class FloatingCapsuleService extends Service {
                 );
                 break;
 
-            case "dynamic-island":
+            case "glass-card":
             default:
-                content = buildSmartCapsule();
+                int glassWidth = Math.min((int) (screenWidth * 0.92f), (int) (480 * d));
+                content = buildGlassCard();
                 overlayContentView = content;
-                overlayView = wrapInAnimationHost(content, maxCardWidth, padSide, padTop, padSide, padBot);
+                overlayView = wrapInAnimationHost(content, glassWidth, padSide, padTop, padSide, padBot);
                 overlayParams = createBaseParams(
-                        maxCardWidth + padSide * 2,
+                        glassWidth + padSide * 2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                         0,
-                        topInset + (int) (10 * d) - padTop
+                        topInset + (int) (14 * d) - padTop
                 );
                 break;
         }
@@ -766,58 +766,37 @@ public class FloatingCapsuleService extends Service {
     private View buildSmartCapsule() {
         float d = density;
         LinearLayout capsule = new LinearLayout(this);
-        capsule.setOrientation(LinearLayout.HORIZONTAL);
-        capsule.setGravity(Gravity.CENTER_VERTICAL);
-        capsule.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+        capsule.setOrientation(LinearLayout.VERTICAL);
+        capsule.setPadding((int) (14 * d), (int) (11 * d), (int) (14 * d), (int) (11 * d));
         if (Build.VERSION.SDK_INT >= 21) capsule.setElevation(24 * d);
-        capsule.setBackground(createLuxuryGlassBackground(999f));
+        capsule.setBackground(createLuxuryGlassBackground(26f));
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         VectorBellView bellBadge = new VectorBellView(d, true);
-        LinearLayout.LayoutParams bellP = new LinearLayout.LayoutParams((int) (44 * d), (int) (44 * d));
+        LinearLayout.LayoutParams bellP = new LinearLayout.LayoutParams((int) (42 * d), (int) (42 * d));
         bellP.setMarginEnd((int) (8 * d));
-        capsule.addView(bellBadge, bellP);
-
-        LinearLayout centerCol = new LinearLayout(this);
-        centerCol.setOrientation(LinearLayout.VERTICAL);
-        centerCol.setGravity(Gravity.START);
+        topRow.addView(bellBadge, bellP);
 
         TextView metaTv = new TextView(this);
         metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
         metaTv.setTextColor(themeGoldColor);
-        metaTv.setTextSize(11);
+        metaTv.setTextSize(11.5f);
         metaTv.setTypeface(Typeface.DEFAULT_BOLD);
-        metaTv.setMaxLines(1);
-        metaTv.setEllipsize(TextUtils.TruncateAt.END);
+        metaTv.setLineSpacing(0, 1.15f);
         metaTv.setTextDirection(getLocaleTextDirection());
-        centerCol.addView(metaTv);
-
-        TextView dhikrTv = new TextView(this);
-        dhikrTv.setText(activeBody);
-        dhikrTv.setTextColor(themeTextPrimaryColor);
-        dhikrTv.setTextSize(14);
-        dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
-        dhikrTv.setMaxLines(2);
-        dhikrTv.setEllipsize(TextUtils.TruncateAt.END);
-        dhikrTv.setTextDirection(View.TEXT_DIRECTION_RTL);
-        dhikrTv.setPadding(0, (int) (2 * d), 0, (int) (5 * d));
-        centerCol.addView(dhikrTv);
-
-        ProgressBar progBar = createSmoothProgressBar();
-        progBar.setMax(targetCount * PROGRESS_PRECISION);
-        progBar.setProgress(currentCount * PROGRESS_PRECISION);
-        centerCol.addView(progBar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (int) (4.5f * d)));
-
-        LinearLayout.LayoutParams centerP = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        centerP.setMarginEnd((int) (8 * d));
-        capsule.addView(centerCol, centerP);
+        LinearLayout.LayoutParams metaP = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        metaP.setMarginEnd((int) (8 * d));
+        topRow.addView(metaTv, metaP);
 
         TextView tapBtn = createGradientPillButton(
                 labelTasbihNow,
                 999f,
-                13f,
-                8f,
-                12f,
+                12.5f,
+                7.5f,
+                11.5f,
                 themeAccentColor,
                 themeGoldColor,
                 themeAccentContrastColor
@@ -825,10 +804,30 @@ public class FloatingCapsuleService extends Service {
         LinearLayout.LayoutParams tapP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tapP.setMarginEnd((int) (6 * d));
-        capsule.addView(tapBtn, tapP);
+        topRow.addView(tapBtn, tapP);
 
-        VectorCloseButtonView closeBtn = new VectorCloseButtonView(d, 34, true);
-        capsule.addView(closeBtn, new LinearLayout.LayoutParams((int) (34 * d), (int) (34 * d)));
+        VectorCloseButtonView closeBtn = new VectorCloseButtonView(d, 32, true);
+        topRow.addView(closeBtn, new LinearLayout.LayoutParams((int) (32 * d), (int) (32 * d)));
+        capsule.addView(topRow);
+
+        TextView dhikrTv = new TextView(this);
+        dhikrTv.setText(activeBody);
+        dhikrTv.setTextColor(themeTextPrimaryColor);
+        dhikrTv.setTextSize(15f);
+        dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
+        dhikrTv.setGravity(Gravity.CENTER);
+        dhikrTv.setTextDirection(View.TEXT_DIRECTION_RTL);
+        dhikrTv.setLineSpacing(0, 1.25f);
+        dhikrTv.setPadding((int) (4 * d), (int) (10 * d), (int) (4 * d), (int) (10 * d));
+        capsule.addView(dhikrTv);
+
+        ProgressBar progBar = createSmoothProgressBar();
+        progBar.setMax(targetCount * PROGRESS_PRECISION);
+        progBar.setProgress(currentCount * PROGRESS_PRECISION);
+        LinearLayout.LayoutParams pbP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (4.5f * d));
+        pbP.setMargins(0, 0, 0, (int) (2 * d));
+        capsule.addView(progBar, pbP);
 
         closeBtn.setOnClickListener(v -> closeManually());
         tapBtn.setOnClickListener(v -> {
@@ -1003,8 +1002,7 @@ public class FloatingCapsuleService extends Service {
         catTv.setTextColor(themeGoldColor);
         catTv.setTextSize(12);
         catTv.setTypeface(Typeface.DEFAULT_BOLD);
-        catTv.setMaxLines(1);
-        catTv.setEllipsize(TextUtils.TruncateAt.END);
+        catTv.setLineSpacing(0, 1.15f);
         catTv.setTextDirection(getLocaleTextDirection());
         headerRow.addView(catTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1017,10 +1015,9 @@ public class FloatingCapsuleService extends Service {
         dhikrTv.setTextColor(themeTextPrimaryColor);
         dhikrTv.setTextSize(14.5f);
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
-        dhikrTv.setMaxLines(3);
-        dhikrTv.setEllipsize(TextUtils.TruncateAt.END);
         dhikrTv.setTextDirection(View.TEXT_DIRECTION_RTL);
         dhikrTv.setGravity(Gravity.START);
+        dhikrTv.setLineSpacing(0, 1.25f);
         dhikrTv.setPadding(0, (int) (4 * d), 0, (int) (7 * d));
         bodyCol.addView(dhikrTv);
 
@@ -1222,7 +1219,7 @@ public class FloatingCapsuleService extends Service {
         int padSide = Math.round(HOST_PAD_SIDE_DP * d);
         int padTop = Math.round(HOST_PAD_TOP_DP * d);
         int padBot = Math.round(HOST_PAD_BOT_DP * d);
-        int cardW = Math.min((int) (screenWidth * 0.92f), (int) (368 * d));
+        int cardW = Math.min((int) (screenWidth * 0.92f), (int) (380 * d));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding((int) (15 * d), (int) (14 * d), (int) (15 * d), (int) (14 * d));
@@ -1243,8 +1240,7 @@ public class FloatingCapsuleService extends Service {
         titleTv.setTextColor(themeGoldColor);
         titleTv.setTextSize(12.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-        titleTv.setMaxLines(1);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setLineSpacing(0, 1.15f);
         titleTv.setTextDirection(getLocaleTextDirection());
         topRow.addView(titleTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1264,6 +1260,7 @@ public class FloatingCapsuleService extends Service {
         dhikrTv.setTypeface(Typeface.DEFAULT_BOLD);
         dhikrTv.setGravity(Gravity.CENTER);
         dhikrTv.setTextDirection(View.TEXT_DIRECTION_RTL);
+        dhikrTv.setLineSpacing(0, 1.25f);
         dhikrTv.setPadding((int) (2 * d), (int) (12 * d), (int) (2 * d), (int) (12 * d));
         card.addView(dhikrTv);
 
@@ -1320,7 +1317,7 @@ public class FloatingCapsuleService extends Service {
         });
 
         int refOrbY = orbWindowY >= 0 ? orbWindowY : (int) (screenHeight * 0.45f);
-        int clampedY = Math.max((int) (56 * d), Math.min(refOrbY - (int) (80 * d), screenHeight - (int) (320 * d)));
+        int clampedY = Math.max((int) (56 * d), Math.min(refOrbY - (int) (80 * d), Math.round(screenHeight * 0.45f)));
         overlayContentView = card;
         overlayView = wrapInAnimationHost(card, cardW, padSide, padTop, padSide, padBot);
         overlayParams = createBaseParams(cardW + padSide * 2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, clampedY - padTop);

@@ -2,5 +2,5 @@
   "name": "حصن المسلم — Hisn al-Muslim",
   "description": "تطبيق حصن المسلم الكامل: جميع الأبواب الـ 132 بالتشكيل الكامل وتخريج الأحاديث، مع متابعة أذكار الصباح والمساء وعداد تسبيح تفاعلي وتنبيهات ذَكِّرني الذكية.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

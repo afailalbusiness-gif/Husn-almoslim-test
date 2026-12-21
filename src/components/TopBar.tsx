@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { isRtlLanguage, type ActiveScreen, type LanguageCode, type LocationSelection } from '../types/hisn';
+import { isRtlLanguage, type ActiveScreen, type LanguageCode, type LocationSelection, type UiStyleMode } from '../types/hisn';
 import { SUPPORTED_LANGUAGES, type Translations } from '../data/i18n';
 import { WORLD_COUNTRIES, getLocalizedCountryName, type WorldCountry } from '../data/worldCountries';
 import { detectAutoLocation, getLocationDisplayName } from '../utils/locationStorage';
@@ -40,6 +40,7 @@ interface TopBarProps {
   location?: LocationSelection;
   onSelectLocation?: (loc: LocationSelection) => void;
   introReady?: boolean;
+  uiStyle?: UiStyleMode;
 }
 
 const isAndroidNative =
@@ -71,6 +72,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   location,
   onSelectLocation,
   introReady = true,
+  uiStyle = 'classic',
 }) => {
   const [isStatsChallengeMenuOpen, setIsStatsChallengeMenuOpen] = useState(false);
   const [isLangCountryModalOpen, setIsLangCountryModalOpen] = useState(false);
@@ -166,6 +168,9 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   };
 
+  const isIosGlass = uiStyle === 'ios-glass';
+  const isHeritage = uiStyle === 'islamic-heritage';
+
   const navItems: {
     id: ActiveScreen;
     label: string;
@@ -175,18 +180,52 @@ export const TopBar: React.FC<TopBarProps> = ({
     {
       id: 'chapters',
       label: t.navChapters,
-      icon: <BookOpen className="w-4 h-4" />,
+      icon: isIosGlass ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="currentColor" aria-hidden="true">
+          <path d="M11.2 6.2C9.3 4.9 6.3 4.5 3.4 5.1A1.2 1.2 0 0 0 2.5 6.3V17.9a1.2 1.2 0 0 0 1.4 1.2c2.6-.5 5.4-.1 7.3 1.2V6.2Z" />
+          <path d="M12.8 6.2c1.9-1.3 4.9-1.7 7.8-1.1a1.2 1.2 0 0 1 .9 1.2v11.6a1.2 1.2 0 0 1-1.4 1.2c-2.6-.5-5.4-.1-7.3 1.2V6.2Z" opacity="0.72" />
+        </svg>
+      ) : isHeritage ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+          <path d="M12 2.5l9.5 9.5L12 21.5 2.5 12 12 2.5z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M11.4 8.5C10.2 7.8 8.7 7.6 7.4 7.9v7.7c1.3-.3 2.8-.1 4 .6V8.5zm1.2 0c1.2-.7 2.7-.9 4-.6v7.7c-1.3-.3-2.8-.1-4 .6V8.5z" fill="currentColor" />
+        </svg>
+      ) : (
+        <BookOpen className="w-4 h-4" />
+      ),
     },
     {
       id: 'favorites',
       label: t.navFavorites,
-      icon: <Heart className="w-4 h-4" />,
+      icon: isIosGlass ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="currentColor" aria-hidden="true">
+          <path d="M12 21.2s-8.2-4.8-8.2-11.2C3.8 6.8 6.3 4.5 9.2 4.5c1.6 0 2.8.8 2.8 1.9 0-1.1 1.2-1.9 2.8-1.9 2.9 0 5.4 2.3 5.4 5.5 0 6.4-8.2 11.2-8.2 11.2z" />
+        </svg>
+      ) : isHeritage ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+          <path d="M12 2.5l9.5 9.5L12 21.5 2.5 12 12 2.5z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M12 16.8s-4.5-2.7-4.5-6c0-1.7 1.3-3 2.8-3 .8 0 1.4.4 1.7 1 .3-.6.9-1 1.7-1 1.5 0 2.8 1.3 2.8 3 0 3.3-4.5 6-4.5 6z" fill="currentColor" />
+        </svg>
+      ) : (
+        <Heart className="w-4 h-4" />
+      ),
       count: favoritesCount > 0 ? favoritesCount : undefined,
     },
     {
       id: 'remind',
       label: t.navRemind,
-      icon: <Bell className="w-4 h-4" />,
+      icon: isIosGlass ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="currentColor" aria-hidden="true">
+          <path d="M12 3a6.5 6.5 0 0 0-6.5 6.5v3.8L3.7 15.8A1 1 0 0 0 4.5 17.5h15a1 1 0 0 0 .8-1.7l-1.8-2.5V9.5A6.5 6.5 0 0 0 12 3zm0 18.2a2.8 2.8 0 0 0 2.6-1.8H9.4a2.8 2.8 0 0 0 2.6 1.8z" />
+        </svg>
+      ) : isHeritage ? (
+        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+          <path d="M12 2.5l9.5 9.5L12 21.5 2.5 12 12 2.5z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M12 6.8a3.6 3.6 0 0 0-3.6 3.6v2.1L7 14.3h10l-1.4-1.8v-2.1A3.6 3.6 0 0 0 12 6.8zm0 10.4a1.6 1.6 0 0 0 1.5-1h-3a1.6 1.6 0 0 0 1.5 1z" fill="currentColor" />
+        </svg>
+      ) : (
+        <Bell className="w-4 h-4" />
+      ),
       count: activeRemindersCount > 0 ? activeRemindersCount : undefined,
     },
   ];
@@ -197,16 +236,40 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <>
       <header
-        className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-all duration-300 ease-out will-change-transform ${
+        className={`sticky z-40 transition-all duration-300 ease-out will-change-transform ${
+          isIosGlass
+            ? 'top-2 mx-2.5 sm:mx-6 rounded-[24px] backdrop-blur-3xl border'
+            : isHeritage
+            ? 'top-0 border-b-2'
+            : 'top-0 backdrop-blur-xl border-b'
+        } ${
           effectiveBarsVisible
             ? 'translate-y-0 opacity-100'
             : '-translate-y-full opacity-0 pointer-events-none'
         }`}
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          backgroundColor: 'var(--bg-surface-strong)',
-          borderColor: 'var(--border-subtle)',
-        }}
+        style={
+          isIosGlass
+            ? {
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                background:
+                  'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.16)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
+                borderColor: 'rgba(255, 255, 255, 0.28)',
+                boxShadow:
+                  '0 12px 30px -12px rgba(0, 0, 0, 0.45), inset 0 1.5px 0.5px rgba(255, 255, 255, 0.42)',
+              }
+            : isHeritage
+            ? {
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                backgroundColor: 'var(--bg-canvas-2)',
+                borderColor: 'rgba(var(--accent-gold-rgb), 0.55)',
+                boxShadow: 'inset 0 -3px 0 -2px rgba(var(--accent-gold-rgb), 0.26)',
+              }
+            : {
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'var(--border-subtle)',
+              }
+        }
       >
         <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 min-h-[3.5rem] sm:min-h-[4rem] py-1 flex items-center justify-between gap-1 sm:gap-4">
           {/* Zone 1: Single-line brand wordmark + official icon */}
@@ -219,9 +282,20 @@ export const TopBar: React.FC<TopBarProps> = ({
             <img
               src="/icon.png"
               alt={t.appName}
-              className="w-8 h-8 rounded-xl shadow-sm object-cover shrink-0 transition-transform group-hover:scale-105"
+              className={`w-8 h-8 shadow-sm object-cover shrink-0 transition-transform group-hover:scale-105 ${
+                isIosGlass
+                  ? 'rounded-[28%] ring-1 ring-white/40'
+                  : isHeritage
+                  ? 'rounded-sm ring-1 ring-[rgba(var(--accent-gold-rgb),0.55)]'
+                  : 'rounded-xl'
+              }`}
             />
-            <span className="text-[clamp(0.875rem,3.6vw,1.25rem)] font-bold tracking-tight whitespace-nowrap overflow-visible">
+            <span
+              className={`text-[clamp(0.875rem,3.6vw,1.25rem)] font-bold tracking-tight whitespace-nowrap overflow-visible ${
+                isHeritage ? 'font-amiri tracking-normal text-[clamp(1.05rem,4vw,1.45rem)]' : ''
+              }`}
+              style={isHeritage ? { color: 'var(--accent-gold)' } : undefined}
+            >
               {t.appName}
             </span>
           </button>
@@ -280,16 +354,35 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setIsLangCountryModalOpen(true);
               }}
               aria-expanded={isLangCountryModalOpen}
-              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2"
+              className={`w-10 h-10 sm:w-11 sm:h-11 min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 ${
+                isIosGlass
+                  ? 'rounded-full'
+                  : isHeritage
+                  ? 'rounded-sm'
+                  : 'rounded-full'
+              }`}
               style={{
-                backgroundColor: isLangCountryModalOpen ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                borderColor: isLangCountryModalOpen ? 'var(--accent)' : 'var(--border-luminous)',
+                backgroundColor: isLangCountryModalOpen
+                  ? 'rgba(var(--accent-rgb), 0.16)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.12)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.08)'
+                  : 'var(--bg-surface)',
+                borderColor: isLangCountryModalOpen
+                  ? 'var(--accent)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.28)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.48)'
+                  : 'var(--border-luminous)',
                 color: isLangCountryModalOpen ? 'var(--accent)' : 'var(--text-primary)',
+                boxShadow: isIosGlass ? 'inset 0 1px 0.5px rgba(255,255,255,0.4)' : undefined,
               }}
               aria-label={t.langCountryModalTitle}
               title={t.langCountryModalTitle}
             >
-              <Globe className="w-[18px] h-[18px] shrink-0" style={{ color: 'var(--accent)' }} />
+              <Globe className="w-[18px] h-[18px] shrink-0" style={{ color: isHeritage ? 'var(--accent-gold)' : 'var(--accent)' }} />
             </button>
 
             {/* Upgraded Live Interactive Tasbih Toggle Button (Ripples for 10s on entry, stops immediately on tap or after 10s) */}
@@ -366,17 +459,32 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={() => setIsStatsChallengeMenuOpen(true)}
               aria-expanded={isStatsChallengeMenuOpen}
-              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className={`min-w-[36px] min-h-[40px] sm:min-w-[44px] xl:w-auto xl:px-3 px-1.5 py-2 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none ${
+                isIosGlass
+                  ? 'rounded-full'
+                  : isHeritage
+                  ? 'rounded-sm'
+                  : 'rounded-xl'
+              }`}
               style={{
                 backgroundColor: isStatsChallengeMenuOpen || activeScreen === 'analytics' || activeScreen === 'challenge'
                   ? 'rgba(var(--accent-rgb), 0.16)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.12)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.08)'
                   : 'var(--bg-surface)',
                 borderColor: isStatsChallengeMenuOpen || activeScreen === 'analytics' || activeScreen === 'challenge'
                   ? 'var(--accent)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.28)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.48)'
                   : 'var(--border-luminous)',
                 color: isStatsChallengeMenuOpen || activeScreen === 'analytics' || activeScreen === 'challenge'
                   ? 'var(--accent)'
                   : 'var(--text-primary)',
+                boxShadow: isIosGlass ? 'inset 0 1px 0.5px rgba(255,255,255,0.4)' : undefined,
               }}
               aria-label={t.statsAndChallengeBtn}
               title={t.statsAndChallengeBtn}
@@ -389,15 +497,30 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={onOpenSettings}
               aria-expanded={isSettingsOpen}
-              className="min-w-[34px] min-h-[44px] sm:min-w-[44px] xl:w-auto xl:px-3.5 px-1.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none"
+              className={`min-w-[36px] min-h-[40px] sm:min-w-[44px] xl:w-auto xl:px-3.5 px-1.5 py-2 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 touch-pan-y select-none ${
+                isIosGlass
+                  ? 'rounded-full'
+                  : isHeritage
+                  ? 'rounded-sm'
+                  : 'rounded-xl'
+              }`}
               style={{
                 backgroundColor: isSettingsOpen
                   ? 'rgba(var(--accent-rgb), 0.16)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.12)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.08)'
                   : 'var(--bg-surface)',
                 borderColor: isSettingsOpen
                   ? 'var(--accent)'
+                  : isIosGlass
+                  ? 'rgba(255,255,255,0.28)'
+                  : isHeritage
+                  ? 'rgba(var(--accent-gold-rgb), 0.48)'
                   : 'var(--border-luminous)',
                 color: isSettingsOpen ? 'var(--accent)' : 'var(--text-primary)',
+                boxShadow: isIosGlass ? 'inset 0 1px 0.5px rgba(255,255,255,0.4)' : undefined,
               }}
               aria-label={t.quickSettings}
               title={t.quickSettings}
@@ -418,6 +541,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         activeScreen={activeScreen}
         onSelectScreen={onSelectScreen}
         visible={effectiveBarsVisible}
+        uiStyle={uiStyle}
       />
 
       {/* Unified Language & Country Modal */}

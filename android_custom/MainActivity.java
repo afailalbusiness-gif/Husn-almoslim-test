@@ -637,7 +637,7 @@ public class MainActivity extends BridgeActivity {
             public void setPopupConfig(String template, String animation, String lang) {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 SharedPreferences.Editor editor = prefs.edit()
-                        .putString("popup_template", template != null ? template : "dynamic-island")
+                        .putString("popup_template", template != null ? template : "glass-card")
                         .putString("popup_animation", animation != null ? animation : "slide-top");
                 if (lang != null && !lang.trim().isEmpty()) {
                     editor.putString("popup_lang", lang.trim());
@@ -792,7 +792,7 @@ public class MainActivity extends BridgeActivity {
             public void showCapsule(String title) {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
-                showStyledPopup("dynamic-island", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10, lang);
+                showStyledPopup("glass-card", title, "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", 10, lang);
             }
 
             @JavascriptInterface
@@ -854,7 +854,7 @@ public class MainActivity extends BridgeActivity {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String resolvedTemplate = (template != null && !template.trim().isEmpty())
                         ? template.trim()
-                        : prefs.getString("popup_template", "dynamic-island");
+                        : prefs.getString("popup_template", "glass-card");
                 String resolvedAnim = (animation != null && !animation.trim().isEmpty())
                         ? animation.trim()
                         : prefs.getString("popup_animation", "slide-top");
@@ -913,7 +913,7 @@ public class MainActivity extends BridgeActivity {
             public void scheduleExactCapsule(int id, long triggerAtMillis, String title) {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String lang = prefs.getString("popup_lang", "ar");
-                scheduleExactPopup(id, triggerAtMillis, "dynamic-island", title, "", 0, lang);
+                scheduleExactPopup(id, triggerAtMillis, "glass-card", title, "", 0, lang);
             }
 
             @JavascriptInterface

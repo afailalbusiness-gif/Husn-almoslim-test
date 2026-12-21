@@ -28,9 +28,189 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <style id="hisn-boot-style">
+      html,
+      body {
+        background-color: #0b0f13;
+        color: #fafafa;
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        color-scheme: dark;
+      }
+      #hisn-boot-fallback {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background: #0b0f13;
+        color: #fafafa;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        direction: rtl;
+      }
+      #hisn-boot-fallback[data-visible="true"] {
+        display: flex;
+      }
+      .hisn-boot-card {
+        max-width: 380px;
+        width: 100%;
+        border-radius: 24px;
+        padding: 24px 20px;
+        background: rgba(18, 24, 32, 0.94);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      }
+      .hisn-boot-btn {
+        margin-top: 16px;
+        min-height: 44px;
+        padding: 10px 22px;
+        border: 0;
+        border-radius: 14px;
+        background: #f59e0b;
+        color: #170f02;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="hisn-boot-fallback" role="alert" aria-live="assertive">
+      <div class="hisn-boot-card">
+        <div style="font-size:18px;font-weight:700;margin-bottom:8px;">تعذّر تحميل واجهة التطبيق</div>
+        <div id="hisn-boot-reason" style="font-size:13px;color:#d4d4d8;line-height:1.7;">
+          قد تكون هناك ملفات مؤقتة قديمة في المتصفح أو اتصال متقطع بالخادم. اضغط لإعادة التحميل وتحديث الملفات.
+        </div>
+        <button id="hisn-boot-reload-btn" type="button" class="hisn-boot-btn">
+          إعادة تحميل التطبيق
+        </button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        var fallback = document.getElementById('hisn-boot-fallback');
+        var reloadBtn = document.getElementById('hisn-boot-reload-btn');
+        var RECOVERY_KEY = 'hisn_boot_auto_recover_ts';
+        var cleaned = false;
+        var bootTimer = null;
+
+        function isMounted() {
+          return Boolean(root && root.childElementCount > 0);
+        }
+
+        function clearCachesAndReload() {
+          try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }).catch(function () {});
+            }
+            if (typeof caches !== 'undefined' && caches.keys) {
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              }).catch(function () {});
+            }
+          } catch (_) {}
+          setTimeout(function () {
+            try {
+              var url = new URL(window.location.href);
+              url.searchParams.set('_hisn_refresh', String(Date.now()));
+              window.location.replace(url.toString());
+            } catch (_) {
+              window.location.reload();
+            }
+          }, 180);
+        }
+
+        function showFallback() {
+          if (cleaned || isMounted() || !fallback) return;
+          fallback.setAttribute('data-visible', 'true');
+        }
+
+        function handlePreMountFailure(isAssetOrModuleError) {
+          if (cleaned || isMounted()) return;
+          if (isAssetOrModuleError) {
+            try {
+              var lastAttempt = Number(sessionStorage.getItem(RECOVERY_KEY) || '0');
+              if (!lastAttempt || Date.now() - lastAttempt > 20000) {
+                sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
+                clearCachesAndReload();
+                return;
+              }
+            } catch (_) {}
+          }
+          showFallback();
+        }
+
+        if (reloadBtn) {
+          reloadBtn.addEventListener('click', function () {
+            try {
+              sessionStorage.removeItem(RECOVERY_KEY);
+            } catch (_) {}
+            clearCachesAndReload();
+          });
+        }
+
+        function onResourceOrScriptError(ev) {
+          if (cleaned || isMounted()) return;
+          var target = ev && ev.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            handlePreMountFailure(true);
+            return;
+          }
+          var msg = ev && ev.message ? String(ev.message) : '';
+          if (
+            msg.indexOf('dynamically imported module') !== -1 ||
+            msg.indexOf('Failed to fetch') !== -1 ||
+            msg.indexOf('Importing a module script failed') !== -1 ||
+            msg.indexOf('MIME type') !== -1
+          ) {
+            handlePreMountFailure(true);
+          } else {
+            handlePreMountFailure(false);
+          }
+        }
+
+        function onRejection(ev) {
+          if (cleaned || isMounted()) return;
+          var reason = ev && ev.reason ? String(ev.reason && ev.reason.message ? ev.reason.message : ev.reason) : '';
+          var isModuleErr =
+            reason.indexOf('dynamically imported module') !== -1 ||
+            reason.indexOf('Failed to fetch') !== -1 ||
+            reason.indexOf('MIME type') !== -1;
+          handlePreMountFailure(isModuleErr);
+        }
+
+        window.addEventListener('error', onResourceOrScriptError, true);
+        window.addEventListener('unhandledrejection', onRejection);
+
+        bootTimer = window.setTimeout(function () {
+          if (!isMounted()) {
+            showFallback();
+          }
+        }, 12000);
+
+        if (typeof MutationObserver !== 'undefined' && root) {
+          var obs = new MutationObserver(function () {
+            if (isMounted()) {
+              cleaned = true;
+              if (bootTimer) window.clearTimeout(bootTimer);
+              window.removeEventListener('error', onResourceOrScriptError, true);
+              window.removeEventListener('unhandledrejection', onRejection);
+              if (fallback) fallback.removeAttribute('data-visible');
+              obs.disconnect();
+            }
+          });
+          obs.observe(root, { childList: true });
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

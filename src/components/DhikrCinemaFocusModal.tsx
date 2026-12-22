@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Film,
+  Pause,
+  Play,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -78,6 +80,16 @@ const CINEMA_COPY: Record<LanguageCode, CinemaCopy> = {
   },
 };
 
+const MIN_ZOOM = 0.85;
+const MAX_ZOOM = 4.5;
+const PINCH_CLOSE_THRESHOLD = 0.72;
+const LONG_PRESS_DURATION_MS = 700;
+const LONG_PRESS_RING_DELAY_MS = 80;
+const MOVE_CANCEL_THRESHOLD_PX = 10;
+const AUTO_FOLLOW_PAUSE_MS = 4000;
+const DOUBLE_TAP_WINDOW_MS = 270;
+const DOUBLE_TAP_MAX_DIST_PX = 52;
+
 interface WaterRippleItem {
   id: number;
   x: number;
@@ -91,6 +103,27 @@ interface DropletBox {
   top: number;
   width: number;
   height: number;
+}
+
+interface LongPressRingState {
+  key: number;
+  x: number;
+  y: number;
+  armed: boolean;
+}
+
+interface GestureSession {
+  source: 'touch' | 'mouse';
+  startX: number;
+  startY: number;
+  lastClientX: number;
+  lastClientY: number;
+  anchorWordIdx: number | null;
+  currentWordIdx: number | null;
+  armed: boolean;
+  isDrawing: boolean;
+  movedBeforeArm: boolean;
+  lastShimmerAt: number;
 }
 
 interface DhikrCinemaFocusModalProps {
@@ -119,6 +152,20 @@ function normalizeDegDelta(deg: number): number {
   return d;
 }
 
+/**
+ * Computes an element's vertical offset relative to an ancestor container
+ * using the offsetParent chain so it remains exact under CSS rotate(±90deg).
+ */
+function getOffsetTopRelativeTo(el: HTMLElement, ancestor: HTMLElement): number {
+  let top = 0;
+  let curr: HTMLElement | null = el;
+  while (curr && curr !== ancestor) {
+    top += curr.offsetTop;
+    curr = curr.offsetParent instanceof HTMLElement ? curr.offsetParent : null;
+  }
+  return top;
+}
+
 export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   isOpen,
   onClose,
@@ -128,6 +175,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   initialRotation = 0,
   language,
   t,
+  onListen,
   ambientScene,
   onChangeAmbientScene,
   onOpenMediaExport,
@@ -142,7 +190,9 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   const [liveRotDelta, setLiveRotDelta] = useState(0);
   const [isTwoFingerActive, setIsTwoFingerActive] = useState(false);
 
-  const [internalScene, setInternalScene] = useState<AmbientSceneId>(() => loadAmbientScenePreference());
+  const [internalScene, setInternalScene] = useState<AmbientSceneId>(() =>
+    loadAmbientScenePreference()
+  );
   const [isSceneMenuOpen, setIsSceneMenuOpen] = useState(false);
   const activeAmbientScene = ambientScene ?? internalScene;
 
@@ -160,6 +210,13 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   const [manualReadIdx, setManualReadIdx] = useState<number>(-1);
   const [dropletBox, setDropletBox] = useState<DropletBox | null>(null);
   const [ripples, setRipples] = useState<WaterRippleItem[]>([]);
+  const [longPressRing, setLongPressRing] = useState<LongPressRingState | null>(null);
+  const [toggleBadge, setToggleBadge] = useState<{
+    key: number;
+    x: number;
+    y: number;
+    action: 'play' | 'pause';
+  } | null>(null);
   const [rangeProgress, setRangeProgress] = useState<{
     currentTime: number;
     duration: number;
@@ -169,6 +226,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
 
   const overlayRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textWrapRef = useRef<HTMLDivElement>(null);
   const wordSpanRefs = useRef<Record<number, HTMLSpanElement | null>>({});
 
@@ -181,40 +239,167 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     latestRotDelta: number;
   } | null>(null);
 
-  const pointerDragRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    isDrawing: boolean;
-    anchorWordIdx: number | null;
-    currentWordIdx: number | null;
-    lastShimmerAt: number;
-  } | null>(null);
+  const gestureRef = useRef<GestureSession | null>(null);
+  const longPressRingTimerRef = useRef<number | null>(null);
+  const longPressArmTimerRef = useRef<number | null>(null);
+  const longPressRingHideTimerRef = useRef<number | null>(null);
+  const edgeScrollRafRef = useRef<number | null>(null);
+
+  const manualScrollPausedUntilRef = useRef<number>(0);
+  const resumeAutoFollowTimerRef = useRef<number | null>(null);
+  const lastFollowedLineTopRef = useRef<number | null>(null);
+  const activeWordIdxRef = useRef<number>(-1);
+  const lastQuickTapRef = useRef<{ at: number; x: number; y: number } | null>(null);
+  const pendingSingleTapTimerRef = useRef<number | null>(null);
+  const toggleBadgeTimerRef = useRef<number | null>(null);
 
   const rotationRef = useRef(rotationDeg);
   rotationRef.current = rotationDeg;
   const zoomRef = useRef(zoomScale);
   zoomRef.current = zoomScale;
+  const liveRotDeltaRef = useRef(liveRotDelta);
+  liveRotDeltaRef.current = liveRotDelta;
+  const isTwoFingerActiveRef = useRef(isTwoFingerActive);
+  isTwoFingerActiveRef.current = isTwoFingerActive;
 
-  // Prevent browser native pinch-zoom on the modal viewport (fixes cropped Brave/Chrome zoom)
+  const clearLongPressTimers = useCallback(() => {
+    if (longPressRingTimerRef.current !== null) {
+      window.clearTimeout(longPressRingTimerRef.current);
+      longPressRingTimerRef.current = null;
+    }
+    if (longPressArmTimerRef.current !== null) {
+      window.clearTimeout(longPressArmTimerRef.current);
+      longPressArmTimerRef.current = null;
+    }
+  }, []);
+
+  const hideLongPressRingSoon = useCallback((delayMs = 0) => {
+    if (longPressRingHideTimerRef.current !== null) {
+      window.clearTimeout(longPressRingHideTimerRef.current);
+      longPressRingHideTimerRef.current = null;
+    }
+    if (delayMs <= 0) {
+      setLongPressRing(null);
+      return;
+    }
+    longPressRingHideTimerRef.current = window.setTimeout(() => {
+      longPressRingHideTimerRef.current = null;
+      setLongPressRing(null);
+    }, delayMs);
+  }, []);
+
+  const stopEdgeAutoScroll = useCallback(() => {
+    if (edgeScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(edgeScrollRafRef.current);
+      edgeScrollRafRef.current = null;
+    }
+  }, []);
+
+  // Scroll the given word's line smoothly to the vertical center of the viewport
+  const scrollWordToCenter = useCallback((wordIdx: number, force = false) => {
+    if (wordIdx < 0) return;
+    const scrollEl = scrollContainerRef.current;
+    const wordEl = wordSpanRefs.current[wordIdx];
+    if (!scrollEl || !wordEl) return;
+
+    const wordTop = getOffsetTopRelativeTo(wordEl, scrollEl);
+    const wordHeight = wordEl.offsetHeight || 32;
+    const wordCenterY = wordTop + wordHeight / 2;
+
+    const prevLineTop = lastFollowedLineTopRef.current;
+    const lineChanged = prevLineTop === null || Math.abs(wordCenterY - prevLineTop) > 10;
+
+    if (!force && Date.now() < manualScrollPausedUntilRef.current) {
+      return;
+    }
+    if (!force && !lineChanged) {
+      return;
+    }
+
+    const maxScrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    const targetScrollTop = Math.max(
+      0,
+      Math.min(maxScrollTop, wordCenterY - scrollEl.clientHeight / 2)
+    );
+    const delta = Math.abs(targetScrollTop - scrollEl.scrollTop);
+
+    lastFollowedLineTopRef.current = wordCenterY;
+
+    if (force || delta > 14) {
+      scrollEl.scrollTo({
+        top: targetScrollTop,
+        behavior: 'smooth',
+      });
+    }
+  }, []);
+
+  const pauseAutoFollowTemporarily = useCallback(() => {
+    manualScrollPausedUntilRef.current = Date.now() + AUTO_FOLLOW_PAUSE_MS;
+    if (resumeAutoFollowTimerRef.current !== null) {
+      window.clearTimeout(resumeAutoFollowTimerRef.current);
+    }
+    resumeAutoFollowTimerRef.current = window.setTimeout(() => {
+      resumeAutoFollowTimerRef.current = null;
+      manualScrollPausedUntilRef.current = 0;
+      if (activeWordIdxRef.current >= 0) {
+        scrollWordToCenter(activeWordIdxRef.current, true);
+      }
+    }, AUTO_FOLLOW_PAUSE_MS + 80);
+  }, [scrollWordToCenter]);
+
+  const resumeAutoFollowNow = useCallback(() => {
+    manualScrollPausedUntilRef.current = 0;
+    if (resumeAutoFollowTimerRef.current !== null) {
+      window.clearTimeout(resumeAutoFollowTimerRef.current);
+      resumeAutoFollowTimerRef.current = null;
+    }
+  }, []);
+
+  // Prevent browser native pinch-zoom globally inside the overlay AND prevent native scroll only when armed for line-marking
   useEffect(() => {
     if (!isOpen) return;
     const el = overlayRef.current;
     if (!el) return;
 
-    const preventMultiTouchZoom = (e: TouchEvent) => {
+    const handleOverlayTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2 || pinchRef.current !== null || gestureRef.current?.armed) {
+        e.preventDefault();
+      }
+    };
+
+    const handleOverlayTouchStart = (e: TouchEvent) => {
       if (e.touches.length >= 2 || pinchRef.current !== null) {
         e.preventDefault();
       }
     };
 
-    el.addEventListener('touchstart', preventMultiTouchZoom, { passive: false });
-    el.addEventListener('touchmove', preventMultiTouchZoom, { passive: false });
+    el.addEventListener('touchstart', handleOverlayTouchStart, { passive: false });
+    el.addEventListener('touchmove', handleOverlayTouchMove, { passive: false });
     return () => {
-      el.removeEventListener('touchstart', preventMultiTouchZoom);
-      el.removeEventListener('touchmove', preventMultiTouchZoom);
+      el.removeEventListener('touchstart', handleOverlayTouchStart);
+      el.removeEventListener('touchmove', handleOverlayTouchMove);
     };
   }, [isOpen]);
+
+  // Clean up timers & RAFs on unmount
+  useEffect(() => {
+    return () => {
+      clearLongPressTimers();
+      stopEdgeAutoScroll();
+      if (longPressRingHideTimerRef.current !== null) {
+        window.clearTimeout(longPressRingHideTimerRef.current);
+      }
+      if (resumeAutoFollowTimerRef.current !== null) {
+        window.clearTimeout(resumeAutoFollowTimerRef.current);
+      }
+      if (pendingSingleTapTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleTapTimerRef.current);
+      }
+      if (toggleBadgeTimerRef.current !== null) {
+        window.clearTimeout(toggleBadgeTimerRef.current);
+      }
+    };
+  }, [clearLongPressTimers, stopEdgeAutoScroll]);
 
   // Hardware Back / Escape: dismiss scene palette first, then close Cinema Focus
   const handleBackOrEscape = useCallback(() => {
@@ -230,6 +415,18 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
 
   // Reset per-dhikr word states when switching items
   useEffect(() => {
+    clearLongPressTimers();
+    stopEdgeAutoScroll();
+    hideLongPressRingSoon(0);
+    gestureRef.current = null;
+    lastQuickTapRef.current = null;
+    if (pendingSingleTapTimerRef.current !== null) {
+      window.clearTimeout(pendingSingleTapTimerRef.current);
+      pendingSingleTapTimerRef.current = null;
+    }
+    setToggleBadge(null);
+    lastFollowedLineTopRef.current = null;
+    resumeAutoFollowNow();
     setDrawnRange(null);
     setDragTrailPoints([]);
     setDrawnRowLines([]);
@@ -240,7 +437,17 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     dhikrAudioPlayer.stopExactWord();
     dhikrAudioPlayer.endFingerSyncSession(true);
     wordSpanRefs.current = {};
-  }, [item.id, chapter.id]);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, [
+    item.id,
+    chapter.id,
+    clearLongPressTimers,
+    stopEdgeAutoScroll,
+    hideLongPressRingSoon,
+    resumeAutoFollowNow,
+  ]);
 
   // Apply initialRotation when opening & clean up range/word audio when closing
   useEffect(() => {
@@ -250,7 +457,20 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       setZoomScale(1.12);
       setLivePinchRatio(1);
       setIsSceneMenuOpen(false);
+      lastFollowedLineTopRef.current = null;
+      resumeAutoFollowNow();
     } else {
+      clearLongPressTimers();
+      stopEdgeAutoScroll();
+      hideLongPressRingSoon(0);
+      gestureRef.current = null;
+      lastQuickTapRef.current = null;
+      if (pendingSingleTapTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleTapTimerRef.current);
+        pendingSingleTapTimerRef.current = null;
+      }
+      setToggleBadge(null);
+      resumeAutoFollowNow();
       dhikrAudioPlayer.stopExactWord();
       dhikrAudioPlayer.endFingerSyncSession(true);
       setIsSceneMenuOpen(false);
@@ -260,7 +480,14 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       setRangeSyncWordIdx(null);
       setRangeProgress(null);
     }
-  }, [isOpen, initialRotation]);
+  }, [
+    isOpen,
+    initialRotation,
+    clearLongPressTimers,
+    stopEdgeAutoScroll,
+    hideLongPressRingSoon,
+    resumeAutoFollowNow,
+  ]);
 
   // Silently warm up & acoustically analyze dhikr audio when focus modal is open
   useEffect(() => {
@@ -321,6 +548,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       const timing = getWordTiming(wordIdx);
       const chapterTitle = getTranslatedChapterTitle(chapter.title, language);
       const upcomingItems = chapter.items.slice(itemIndex + 1);
+      resumeAutoFollowNow();
       setManualReadIdx(wordIdx - 1);
       void dhikrAudioPlayer.playSingleFromWord(
         chapter.id,
@@ -334,8 +562,21 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
         chapterTitle,
         upcomingItems
       );
+      window.setTimeout(() => {
+        scrollWordToCenter(wordIdx, true);
+      }, 60);
     },
-    [chapter.id, chapter.title, chapter.items, item, itemIndex, language, getWordTiming]
+    [
+      chapter.id,
+      chapter.title,
+      chapter.items,
+      item,
+      itemIndex,
+      language,
+      getWordTiming,
+      resumeAutoFollowNow,
+      scrollWordToCenter,
+    ]
   );
 
   const handleSelectAmbientScene = useCallback(
@@ -418,6 +659,8 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       : drawnRange?.isDrawing
       ? -1
       : audioSyncState.activeWordIdx;
+
+  activeWordIdxRef.current = effectiveActiveWordIdx;
 
   const effectiveReadThroughIdx =
     rangeSyncWordIdx !== null
@@ -504,6 +747,25 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     updateDrawnRowLines();
   }, [updateDropletPosition, updateDrawnRowLines, zoomScale, rotationDeg, item.text]);
 
+  // Smooth auto-follow: keep the active/tracked word's line centered in the viewport
+  useEffect(() => {
+    if (!isOpen || effectiveActiveWordIdx < 0 || drawnRange?.isDrawing) return;
+    scrollWordToCenter(effectiveActiveWordIdx, false);
+  }, [isOpen, effectiveActiveWordIdx, drawnRange?.isDrawing, scrollWordToCenter]);
+
+  // Re-center active word & re-measure overlays whenever zoom or rotation settles
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = window.setTimeout(() => {
+      updateDropletPosition();
+      updateDrawnRowLines();
+      if (activeWordIdxRef.current >= 0) {
+        scrollWordToCenter(activeWordIdxRef.current, true);
+      }
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [isOpen, zoomScale, rotationDeg, updateDropletPosition, updateDrawnRowLines, scrollWordToCenter]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onResize = () => {
@@ -515,50 +777,44 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   }, [isOpen, updateDropletPosition, updateDrawnRowLines]);
 
   // Convert viewport client coordinates into local unrotated stage coordinates
-  const clientToStageLocal = useCallback(
-    (clientX: number, clientY: number) => {
-      const stageEl = stageRef.current;
-      if (!stageEl) return { x: clientX, y: clientY };
-      const rect = stageEl.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      const totalRotRad = ((rotationRef.current + liveRotDelta) * Math.PI) / 180;
-      const cos = Math.cos(-totalRotRad);
-      const sin = Math.sin(-totalRotRad);
-      const localW = stageEl.clientWidth || rect.width;
-      const localH = stageEl.clientHeight || rect.height;
-      return {
-        x: localW / 2 + (dx * cos - dy * sin),
-        y: localH / 2 + (dx * sin + dy * cos),
-      };
-    },
-    [liveRotDelta]
-  );
+  const clientToStageLocal = useCallback((clientX: number, clientY: number) => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return { x: clientX, y: clientY };
+    const rect = stageEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const totalRotRad = ((rotationRef.current + liveRotDeltaRef.current) * Math.PI) / 180;
+    const cos = Math.cos(-totalRotRad);
+    const sin = Math.sin(-totalRotRad);
+    const localW = stageEl.clientWidth || rect.width;
+    const localH = stageEl.clientHeight || rect.height;
+    return {
+      x: localW / 2 + (dx * cos - dy * sin),
+      y: localH / 2 + (dx * sin + dy * cos),
+    };
+  }, []);
 
   // Convert viewport client coordinates into unrotated textWrapRef local coordinates
-  const clientToTextWrapLocal = useCallback(
-    (clientX: number, clientY: number) => {
-      const wrapEl = textWrapRef.current;
-      if (!wrapEl) return { x: 0, y: 0 };
-      const rect = wrapEl.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      const totalRotRad = ((rotationRef.current + liveRotDelta) * Math.PI) / 180;
-      const cos = Math.cos(-totalRotRad);
-      const sin = Math.sin(-totalRotRad);
-      const localW = wrapEl.clientWidth || rect.width;
-      const localH = wrapEl.clientHeight || rect.height;
-      return {
-        x: localW / 2 + (dx * cos - dy * sin),
-        y: localH / 2 + (dx * sin + dy * cos),
-      };
-    },
-    [liveRotDelta]
-  );
+  const clientToTextWrapLocal = useCallback((clientX: number, clientY: number) => {
+    const wrapEl = textWrapRef.current;
+    if (!wrapEl) return { x: 0, y: 0 };
+    const rect = wrapEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const totalRotRad = ((rotationRef.current + liveRotDeltaRef.current) * Math.PI) / 180;
+    const cos = Math.cos(-totalRotRad);
+    const sin = Math.sin(-totalRotRad);
+    const localW = wrapEl.clientWidth || rect.width;
+    const localH = wrapEl.clientHeight || rect.height;
+    return {
+      x: localW / 2 + (dx * cos - dy * sin),
+      y: localH / 2 + (dx * sin + dy * cos),
+    };
+  }, []);
 
   const spawnWaterEffect = useCallback(
     (clientX: number, clientY: number, kind: 'ripple' | 'shimmer') => {
@@ -591,7 +847,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     }
     // Nearest word fallback within a forgiving radius when finger slides between words/lines
     let bestIdx: number | null = null;
-    let bestDist = 58;
+    let bestDist = 56;
     for (const [k, span] of Object.entries(wordSpanRefs.current)) {
       if (!span) continue;
       const r = span.getBoundingClientRect();
@@ -606,94 +862,70 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     return bestIdx;
   }, []);
 
-  // Two-finger Touch Gestures: Pinch Zoom + Rotation
-  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2) {
-      // Cancel single-finger line drawing so multi-touch never interferes with pinch/rotate
-      if (pointerDragRef.current?.isDrawing) {
-        setDrawnRange(null);
-        setDragTrailPoints([]);
+  // Gentle auto-scroll when dragging a drawn line selection close to the top/bottom edge
+  const updateEdgeAutoScroll = useCallback(
+    (clientX: number, clientY: number) => {
+      const g = gestureRef.current;
+      const scrollEl = scrollContainerRef.current;
+      if (!g || !g.isDrawing || !scrollEl) {
+        stopEdgeAutoScroll();
+        return;
       }
-      pointerDragRef.current = null;
-      setIsTwoFingerActive(true);
+      const { y: localY } = clientToStageLocal(clientX, clientY);
+      const viewH = scrollEl.clientHeight || 500;
+      const edgeZone = 72;
+      let speed = 0;
 
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
-      pinchRef.current = {
-        startDist: Math.max(10, dist),
-        startAngle: angle,
-        startZoom: zoomRef.current,
-        startRot: rotationRef.current,
-        latestZoom: zoomRef.current,
-        latestRotDelta: 0,
-      };
-    }
-  }, []);
+      if (localY < edgeZone + 44) {
+        speed = -Math.max(2, ((edgeZone + 44 - localY) / edgeZone) * 7.5);
+      } else if (localY > viewH - edgeZone) {
+        speed = Math.max(2, ((localY - (viewH - edgeZone)) / edgeZone) * 7.5);
+      }
 
-  const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
-    const p = pinchRef.current;
-    if (!p || e.touches.length !== 2) return;
-    const t0 = e.touches[0];
-    const t1 = e.touches[1];
-    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-    const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+      if (speed === 0) {
+        stopEdgeAutoScroll();
+        return;
+      }
 
-    const scaleRatio = dist / p.startDist;
-    const nextZoom = Math.max(0.55, Math.min(2.25, p.startZoom * scaleRatio));
-    const deltaAngle = normalizeDegDelta(angle - p.startAngle);
-
-    p.latestZoom = nextZoom;
-    p.latestRotDelta = deltaAngle;
-
-    setLivePinchRatio(nextZoom / p.startZoom);
-    setLiveRotDelta(deltaAngle);
-  }, []);
-
-  const handleTouchEnd = useCallback(
-    (e: React.TouchEvent<HTMLDivElement>) => {
-      const p = pinchRef.current;
-      if (!p) return;
-      if (e.touches.length < 2) {
-        pinchRef.current = null;
-        setIsTwoFingerActive(false);
-        setLivePinchRatio(1);
-        setLiveRotDelta(0);
-
-        // Pinch-in below threshold exits Focus Cinema smoothly
-        if (p.latestZoom < 0.76) {
-          onClose();
+      if (edgeScrollRafRef.current !== null) return;
+      const step = () => {
+        const activeG = gestureRef.current;
+        const sc = scrollContainerRef.current;
+        if (!activeG || !activeG.isDrawing || !sc) {
+          edgeScrollRafRef.current = null;
           return;
         }
-
-        const settledZoom = Math.max(0.85, Math.min(2.2, p.latestZoom));
-        setZoomScale(settledZoom);
-
-        // Snap rotation cleanly to Portrait (0°) or Landscape (±90°)
-        const d = p.latestRotDelta;
-        if (p.startRot === 0) {
-          if (d >= 26) setRotationDeg(90);
-          else if (d <= -26) setRotationDeg(-90);
-        } else if (p.startRot === 90) {
-          if (d <= -26) setRotationDeg(0);
-          else if (d >= 110) setRotationDeg(-90);
-        } else if (p.startRot === -90) {
-          if (d >= 26) setRotationDeg(0);
-          else if (d <= -110) setRotationDeg(90);
+        const { y: curLocalY } = clientToStageLocal(activeG.lastClientX, activeG.lastClientY);
+        const curViewH = sc.clientHeight || 500;
+        let curSpeed = 0;
+        if (curLocalY < edgeZone + 44) {
+          curSpeed = -Math.max(2, ((edgeZone + 44 - curLocalY) / edgeZone) * 7.5);
+        } else if (curLocalY > curViewH - edgeZone) {
+          curSpeed = Math.max(2, ((curLocalY - (curViewH - edgeZone)) / edgeZone) * 7.5);
         }
-      }
+        if (curSpeed === 0) {
+          edgeScrollRafRef.current = null;
+          return;
+        }
+        sc.scrollTop += curSpeed;
+        const hit = findWordIndexAtPoint(activeG.lastClientX, activeG.lastClientY);
+        if (hit !== null && activeG.anchorWordIdx !== null) {
+          activeG.currentWordIdx = hit;
+          const sIdx = Math.min(activeG.anchorWordIdx, hit);
+          const eIdx = Math.max(activeG.anchorWordIdx, hit);
+          setDrawnRange({
+            startIdx: sIdx,
+            endIdx: eIdx,
+            isDrawing: true,
+            isReciting: false,
+          });
+        }
+        edgeScrollRafRef.current = window.requestAnimationFrame(step);
+      };
+      edgeScrollRafRef.current = window.requestAnimationFrame(step);
     },
-    [onClose]
+    [clientToStageLocal, findWordIndexAtPoint, stopEdgeAutoScroll]
   );
-
-  // Desktop Ctrl+Wheel smooth zoom
-  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      setZoomScale((prev) => Math.max(0.85, Math.min(2.2, prev - e.deltaY * 0.0025)));
-    }
-  }, []);
 
   // Recite a drawn line passage [minIdx .. maxIdx] cleanly with live word-droplet tracking
   const reciteDrawnRange = useCallback(
@@ -704,6 +936,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       const endTiming = getWordTiming(maxIdx);
       const mainRatio = audio.activeTrack?.mainTextRatio ?? 1;
 
+      resumeAutoFollowNow();
       setDrawnRange({
         startIdx: minIdx,
         endIdx: maxIdx,
@@ -712,6 +945,9 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       });
       setRangeSyncWordIdx(minIdx);
       setManualReadIdx(minIdx - 1);
+      window.setTimeout(() => {
+        scrollWordToCenter(minIdx, true);
+      }, 60);
 
       void dhikrAudioPlayer.playExactRange(
         chapter.id,
@@ -750,148 +986,206 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
         }
       );
     },
-    [chapter.id, item, language, getWordTiming, audio.activeTrack?.mainTextRatio, segments]
+    [
+      chapter.id,
+      item,
+      language,
+      getWordTiming,
+      audio.activeTrack?.mainTextRatio,
+      segments,
+      resumeAutoFollowNow,
+      scrollWordToCenter,
+    ]
   );
 
-  // Single-finger / pointer: Quick tap -> Start recitation directly from that word; Swipe/Drag -> Draw luminous line & read selection
-  const handleTextPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (isTwoFingerActive || pinchRef.current) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-
+  // Unified gesture start: starts 1.0s hold timer for line-marking while leaving native scroll unblocked
+  const beginWordGesture = useCallback(
+    (source: 'touch' | 'mouse', clientX: number, clientY: number) => {
+      if (isTwoFingerActiveRef.current || pinchRef.current) return;
       if (isSceneMenuOpen) {
         setIsSceneMenuOpen(false);
       }
 
-      const hitWord = findWordIndexAtPoint(e.clientX, e.clientY);
-      spawnWaterEffect(e.clientX, e.clientY, 'ripple');
+      clearLongPressTimers();
+      stopEdgeAutoScroll();
 
-      pointerDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        isDrawing: false,
+      const hitWord = findWordIndexAtPoint(clientX, clientY);
+      const stagePt = clientToStageLocal(clientX, clientY);
+      const ringKey = Date.now() + Math.random();
+
+      gestureRef.current = {
+        source,
+        startX: clientX,
+        startY: clientY,
+        lastClientX: clientX,
+        lastClientY: clientY,
         anchorWordIdx: hitWord,
         currentWordIdx: hitWord,
+        armed: false,
+        isDrawing: false,
+        movedBeforeArm: false,
         lastShimmerAt: Date.now(),
       };
 
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if capture unsupported
-      }
-    },
-    [isTwoFingerActive, isSceneMenuOpen, findWordIndexAtPoint, spawnWaterEffect]
-  );
+      // Delay visual ring by 110ms so instant taps feel crisp without flashing a ring
+      longPressRingTimerRef.current = window.setTimeout(() => {
+        longPressRingTimerRef.current = null;
+        const g = gestureRef.current;
+        if (!g || g.source !== source || g.movedBeforeArm || g.armed || pinchRef.current) return;
+        setLongPressRing({
+          key: ringKey,
+          x: stagePt.x,
+          y: stagePt.y,
+          armed: false,
+        });
+      }, LONG_PRESS_RING_DELAY_MS);
 
-  const handleTextPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const drag = pointerDragRef.current;
-      if (!drag || drag.pointerId !== e.pointerId || isTwoFingerActive || pinchRef.current) {
-        return;
-      }
+      // Exact 1.0s long-press activates line-marking/highlighting mode
+      longPressArmTimerRef.current = window.setTimeout(() => {
+        longPressArmTimerRef.current = null;
+        const g = gestureRef.current;
+        if (!g || g.source !== source || g.movedBeforeArm || pinchRef.current) return;
 
-      const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
-      const hitWord = findWordIndexAtPoint(e.clientX, e.clientY);
+        g.armed = true;
+        g.isDrawing = true;
+        const anchor = g.anchorWordIdx ?? findWordIndexAtPoint(g.lastClientX, g.lastClientY);
+        g.anchorWordIdx = anchor;
+        g.currentWordIdx = anchor;
 
-      if (!drag.isDrawing && moved > 7) {
-        drag.isDrawing = true;
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate([22, 32, 14]);
+        }
+
+        setLongPressRing({
+          key: ringKey,
+          x: stagePt.x,
+          y: stagePt.y,
+          armed: true,
+        });
+        hideLongPressRingSoon(340);
+
         dhikrAudioPlayer.stopExactWord();
         setRangeSyncWordIdx(null);
         setRangeProgress(null);
         setManualReadIdx(-1);
 
-        const anchor = drag.anchorWordIdx ?? hitWord;
-        const curr = hitWord ?? anchor;
-        drag.anchorWordIdx = anchor;
-        drag.currentWordIdx = curr;
+        const localPt = clientToTextWrapLocal(g.lastClientX, g.lastClientY);
+        setDragTrailPoints([localPt]);
 
-        const p0 = clientToTextWrapLocal(drag.startX, drag.startY);
-        const p1 = clientToTextWrapLocal(e.clientX, e.clientY);
-        setDragTrailPoints([p0, p1]);
-
-        if (anchor !== null && curr !== null) {
+        if (anchor !== null) {
           setDrawnRange({
-            startIdx: Math.min(anchor, curr),
-            endIdx: Math.max(anchor, curr),
+            startIdx: anchor,
+            endIdx: anchor,
             isDrawing: true,
             isReciting: false,
           });
         }
-      }
-
-      if (drag.isDrawing) {
-        const now = Date.now();
-        if (now - drag.lastShimmerAt > 56) {
-          drag.lastShimmerAt = now;
-          spawnWaterEffect(e.clientX, e.clientY, 'shimmer');
-        }
-
-        const localPt = clientToTextWrapLocal(e.clientX, e.clientY);
-        setDragTrailPoints((prev) => {
-          const last = prev[prev.length - 1];
-          if (!last || Math.hypot(localPt.x - last.x, localPt.y - last.y) >= 4) {
-            return [...prev.slice(-139), localPt];
-          }
-          return prev;
-        });
-
-        if (hitWord !== null) {
-          if (drag.anchorWordIdx === null) {
-            drag.anchorWordIdx = hitWord;
-          }
-          if (hitWord !== drag.currentWordIdx) {
-            drag.currentWordIdx = hitWord;
-            if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-              navigator.vibrate(6);
-            }
-          }
-          const startIdx = Math.min(drag.anchorWordIdx, hitWord);
-          const endIdx = Math.max(drag.anchorWordIdx, hitWord);
-          setDrawnRange((prev) =>
-            prev &&
-            prev.isDrawing &&
-            prev.startIdx === startIdx &&
-            prev.endIdx === endIdx
-              ? prev
-              : {
-                  startIdx,
-                  endIdx,
-                  isDrawing: true,
-                  isReciting: false,
-                }
-          );
-        }
-      }
+      }, LONG_PRESS_DURATION_MS);
     },
     [
-      isTwoFingerActive,
+      isSceneMenuOpen,
+      clearLongPressTimers,
+      stopEdgeAutoScroll,
       findWordIndexAtPoint,
+      clientToStageLocal,
       clientToTextWrapLocal,
-      spawnWaterEffect,
+      hideLongPressRingSoon,
     ]
   );
 
-  const handleTextPointerUp = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const drag = pointerDragRef.current;
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      pointerDragRef.current = null;
+  const moveWordGesture = useCallback(
+    (source: 'touch' | 'mouse', clientX: number, clientY: number) => {
+      const g = gestureRef.current;
+      if (!g || g.source !== source || isTwoFingerActiveRef.current || pinchRef.current) return;
 
-      try {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
+      g.lastClientX = clientX;
+      g.lastClientY = clientY;
+
+      if (!g.armed) {
+        const moved = Math.hypot(clientX - g.startX, clientY - g.startY);
+        if (moved > MOVE_CANCEL_THRESHOLD_PX) {
+          // User is scrolling: cancel 1s hold timer and let native vertical scroll glide freely
+          g.movedBeforeArm = true;
+          clearLongPressTimers();
+          hideLongPressRingSoon(0);
+          pauseAutoFollowTemporarily();
         }
-      } catch {
-        // Ignore
+        return;
       }
 
-      if (drag.isDrawing) {
-        setDragTrailPoints([]);
-        const endWord = drag.currentWordIdx ?? findWordIndexAtPoint(e.clientX, e.clientY);
-        const startWord = drag.anchorWordIdx ?? endWord;
+      // Armed line-marking mode: track finger & highlight words/rows with luminous trail
+      const now = Date.now();
+      if (now - g.lastShimmerAt > 56) {
+        g.lastShimmerAt = now;
+        spawnWaterEffect(clientX, clientY, 'shimmer');
+      }
 
+      const localPt = clientToTextWrapLocal(clientX, clientY);
+      setDragTrailPoints((prev) => {
+        const last = prev[prev.length - 1];
+        if (!last || Math.hypot(localPt.x - last.x, localPt.y - last.y) >= 4) {
+          return [...prev.slice(-139), localPt];
+        }
+        return prev;
+      });
+
+      const hitWord = findWordIndexAtPoint(clientX, clientY);
+      if (hitWord !== null) {
+        if (g.anchorWordIdx === null) {
+          g.anchorWordIdx = hitWord;
+        }
+        if (hitWord !== g.currentWordIdx) {
+          g.currentWordIdx = hitWord;
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate(6);
+          }
+        }
+        const startIdx = Math.min(g.anchorWordIdx, hitWord);
+        const endIdx = Math.max(g.anchorWordIdx, hitWord);
+        setDrawnRange((prev) =>
+          prev &&
+          prev.isDrawing &&
+          prev.startIdx === startIdx &&
+          prev.endIdx === endIdx
+            ? prev
+            : {
+                startIdx,
+                endIdx,
+                isDrawing: true,
+                isReciting: false,
+              }
+        );
+      }
+
+      updateEdgeAutoScroll(clientX, clientY);
+    },
+    [
+      clearLongPressTimers,
+      hideLongPressRingSoon,
+      pauseAutoFollowTemporarily,
+      spawnWaterEffect,
+      clientToTextWrapLocal,
+      findWordIndexAtPoint,
+      updateEdgeAutoScroll,
+    ]
+  );
+
+  const endWordGesture = useCallback(
+    (source: 'touch' | 'mouse', clientX: number, clientY: number, cancelled = false) => {
+      const g = gestureRef.current;
+      if (!g || g.source !== source) return;
+      gestureRef.current = null;
+      clearLongPressTimers();
+      stopEdgeAutoScroll();
+
+      if (g.armed && g.isDrawing) {
+        setDragTrailPoints([]);
+        if (cancelled) {
+          setDrawnRange(null);
+          return;
+        }
+        const endWord = g.currentWordIdx ?? findWordIndexAtPoint(clientX, clientY);
+        const startWord = g.anchorWordIdx ?? endWord;
         if (startWord !== null && endWord !== null) {
           reciteDrawnRange(startWord, endWord);
           if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -903,38 +1197,216 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
         return;
       }
 
-      // Quick tap -> cancel any active drawn-range passage and immediately begin reading from tapped word
-      if (drawnRange) {
-        dhikrAudioPlayer.stopExactWord();
-        setDrawnRange(null);
-        setRangeSyncWordIdx(null);
-        setRangeProgress(null);
+      hideLongPressRingSoon(0);
+      if (cancelled || g.movedBeforeArm) {
+        return;
       }
 
-      const tappedWord = findWordIndexAtPoint(e.clientX, e.clientY);
-      if (tappedWord !== null) {
-        playFromWord(tappedWord);
-        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          navigator.vibrate(10);
+      // Check for double-tap (Play / Pause toggle) within DOUBLE_TAP_WINDOW_MS
+      const now = Date.now();
+      const prevTap = lastQuickTapRef.current;
+      const isDoubleTap =
+        prevTap !== null &&
+        now - prevTap.at <= DOUBLE_TAP_WINDOW_MS &&
+        Math.hypot(clientX - prevTap.x, clientY - prevTap.y) <= DOUBLE_TAP_MAX_DIST_PX;
+
+      if (isDoubleTap) {
+        lastQuickTapRef.current = null;
+        if (pendingSingleTapTimerRef.current !== null) {
+          window.clearTimeout(pendingSingleTapTimerRef.current);
+          pendingSingleTapTimerRef.current = null;
         }
+
+        const stagePt = clientToStageLocal(clientX, clientY);
+        let action: 'play' | 'pause' = 'play';
+
+        if (isRangePlaying || drawnRange?.isReciting) {
+          dhikrAudioPlayer.stopExactWord();
+          setDrawnRange(null);
+          setRangeSyncWordIdx(null);
+          setRangeProgress(null);
+          action = 'pause';
+        } else if (isTrackActive && audio.status === 'playing') {
+          dhikrAudioPlayer.pause();
+          action = 'pause';
+        } else if (isTrackActive && audio.status === 'paused') {
+          resumeAutoFollowNow();
+          dhikrAudioPlayer.resume();
+          action = 'play';
+        } else {
+          resumeAutoFollowNow();
+          onListen(item, itemIndex);
+          action = 'play';
+        }
+
+        if (toggleBadgeTimerRef.current !== null) {
+          window.clearTimeout(toggleBadgeTimerRef.current);
+        }
+        setToggleBadge({
+          key: now + Math.random(),
+          x: stagePt.x,
+          y: stagePt.y,
+          action,
+        });
+        toggleBadgeTimerRef.current = window.setTimeout(() => {
+          toggleBadgeTimerRef.current = null;
+          setToggleBadge(null);
+        }, 560);
+
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate(14);
+        }
+        return;
       }
+
+      // First quick tap: wait briefly for a potential second tap before jumping to the word
+      lastQuickTapRef.current = { at: now, x: clientX, y: clientY };
+      const tappedWord = g.anchorWordIdx ?? findWordIndexAtPoint(clientX, clientY);
+      if (pendingSingleTapTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleTapTimerRef.current);
+      }
+      pendingSingleTapTimerRef.current = window.setTimeout(() => {
+        pendingSingleTapTimerRef.current = null;
+        lastQuickTapRef.current = null;
+        if (drawnRange) {
+          dhikrAudioPlayer.stopExactWord();
+          setDrawnRange(null);
+          setRangeSyncWordIdx(null);
+          setRangeProgress(null);
+        }
+        if (tappedWord !== null) {
+          playFromWord(tappedWord);
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate(10);
+          }
+        }
+      }, DOUBLE_TAP_WINDOW_MS);
+
+      spawnWaterEffect(clientX, clientY, 'ripple');
     },
     [
+      clearLongPressTimers,
+      stopEdgeAutoScroll,
+      hideLongPressRingSoon,
       findWordIndexAtPoint,
       reciteDrawnRange,
+      spawnWaterEffect,
+      clientToStageLocal,
+      isRangePlaying,
       drawnRange,
+      isTrackActive,
+      audio.status,
+      resumeAutoFollowNow,
+      onListen,
+      item,
+      itemIndex,
       playFromWord,
     ]
   );
 
-  const handleTextPointerCancel = useCallback(() => {
-    const drag = pointerDragRef.current;
-    pointerDragRef.current = null;
-    setDragTrailPoints([]);
-    if (drag?.isDrawing) {
-      setDrawnRange(null);
-    }
+  // Two-finger Touch Gestures: Pinch Zoom (up to 4.5×) + Rotation
+  const handleOverlayTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (e.touches.length === 2) {
+        clearLongPressTimers();
+        stopEdgeAutoScroll();
+        hideLongPressRingSoon(0);
+        if (gestureRef.current?.isDrawing) {
+          setDrawnRange(null);
+          setDragTrailPoints([]);
+        }
+        gestureRef.current = null;
+        lastQuickTapRef.current = null;
+        if (pendingSingleTapTimerRef.current !== null) {
+          window.clearTimeout(pendingSingleTapTimerRef.current);
+          pendingSingleTapTimerRef.current = null;
+        }
+        setIsTwoFingerActive(true);
+
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+        pinchRef.current = {
+          startDist: Math.max(10, dist),
+          startAngle: angle,
+          startZoom: zoomRef.current,
+          startRot: rotationRef.current,
+          latestZoom: zoomRef.current,
+          latestRotDelta: 0,
+        };
+      }
+    },
+    [clearLongPressTimers, stopEdgeAutoScroll, hideLongPressRingSoon]
+  );
+
+  const handleOverlayTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    const p = pinchRef.current;
+    if (!p || e.touches.length !== 2) return;
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+
+    const scaleRatio = dist / p.startDist;
+    const nextZoom = Math.max(0.55, Math.min(MAX_ZOOM + 0.15, p.startZoom * scaleRatio));
+    const deltaAngle = normalizeDegDelta(angle - p.startAngle);
+
+    p.latestZoom = nextZoom;
+    p.latestRotDelta = deltaAngle;
+
+    setLivePinchRatio(nextZoom / p.startZoom);
+    setLiveRotDelta(deltaAngle);
   }, []);
+
+  const handleOverlayTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const p = pinchRef.current;
+      if (!p) return;
+      if (e.touches.length < 2) {
+        pinchRef.current = null;
+        setIsTwoFingerActive(false);
+        setLivePinchRatio(1);
+        setLiveRotDelta(0);
+
+        // Pinch-in below threshold exits Focus Cinema smoothly
+        if (p.latestZoom < PINCH_CLOSE_THRESHOLD) {
+          onClose();
+          return;
+        }
+
+        const settledZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, p.latestZoom));
+        setZoomScale(settledZoom);
+
+        // Snap rotation cleanly to Portrait (0°) or Landscape (±90°)
+        const d = p.latestRotDelta;
+        if (p.startRot === 0) {
+          if (d >= 26) setRotationDeg(90);
+          else if (d <= -26) setRotationDeg(-90);
+        } else if (p.startRot === 90) {
+          if (d <= -26) setRotationDeg(0);
+          else if (d >= 110) setRotationDeg(-90);
+        } else if (p.startRot === -90) {
+          if (d >= 26) setRotationDeg(0);
+          else if (d <= -110) setRotationDeg(90);
+        }
+      }
+    },
+    [onClose]
+  );
+
+  // Desktop Ctrl+Wheel smooth zoom (up to 4.5×); regular wheel scrolls vertically & pauses auto-follow
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        setZoomScale((prev) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prev - e.deltaY * 0.0032)));
+      } else {
+        pauseAutoFollowTemporarily();
+      }
+    },
+    [pauseAutoFollowTemporarily]
+  );
 
   // Audio progress bar for tracking strip integrated with the Source & Takhrij bar
   const clipStart = isTrackActive ? audio.activeTrack?.clipStartSec ?? 0 : 0;
@@ -958,7 +1430,11 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
 
   const isLandscape = Math.abs(rotationDeg) === 90;
   const totalStageRotation = rotationDeg + liveRotDelta;
-  const effectiveZoom = Math.max(0.75, Math.min(2.35, zoomScale * livePinchRatio));
+  const effectiveZoom = Math.max(0.75, Math.min(MAX_ZOOM, zoomScale * livePinchRatio));
+  // Gently tighten leading at very high zoom so Arabic diacritics breathe without vast vertical gaps
+  const effectiveLineHeight = Number(
+    Math.max(1.66, 2.05 - Math.max(0, effectiveZoom - 1.4) * 0.12).toFixed(2)
+  );
 
   const dragTrailPathD = useMemo(() => {
     if (dragTrailPoints.length < 2) return '';
@@ -1010,14 +1486,13 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="fixed inset-0 z-[60] overflow-hidden select-none"
-          style={{ touchAction: 'none' }}
           role="dialog"
           aria-modal="true"
           aria-label={copy.focusLabel}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
+          onTouchStart={handleOverlayTouchStart}
+          onTouchMove={handleOverlayTouchMove}
+          onTouchEnd={handleOverlayTouchEnd}
+          onTouchCancel={handleOverlayTouchEnd}
           onWheel={handleWheel}
         >
           {/* Animated Ambient Atmospheric Scene (when selected) */}
@@ -1054,7 +1529,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           <div
             ref={stageRef}
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="absolute left-1/2 top-1/2 flex flex-col justify-center overflow-hidden"
+            className="absolute left-1/2 top-1/2 overflow-hidden"
             style={{
               width: isLandscape ? '100dvh' : '100%',
               height: isLandscape ? '100dvw' : '100%',
@@ -1062,28 +1537,45 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
               transition: isTwoFingerActive
                 ? 'none'
                 : 'transform 340ms cubic-bezier(0.16, 1, 0.3, 1), width 340ms cubic-bezier(0.16, 1, 0.3, 1), height 340ms cubic-bezier(0.16, 1, 0.3, 1)',
-              touchAction: 'none',
             }}
           >
+            {/* Subtle Top & Bottom Edge Scrims so scrolled text glides smoothly behind controls */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-[calc(max(14px,env(safe-area-inset-top,14px))+58px)] z-30"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(4, 7, 14, 0.58) 0%, rgba(4, 7, 14, 0.28) 55%, rgba(4, 7, 14, 0) 100%)',
+              }}
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 z-30"
+              style={{
+                background:
+                  'linear-gradient(0deg, rgba(4, 7, 14, 0.42) 0%, rgba(4, 7, 14, 0) 100%)',
+              }}
+              aria-hidden="true"
+            />
+
             {/* Discreet Top-End Controls: Scene Switcher, Export Image/Video, Close */}
             <div className="absolute top-[max(14px,env(safe-area-inset-top,14px))] end-4 z-40 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsSceneMenuOpen((prev) => !prev)}
-                className="w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-all"
+                className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer transition-all"
                 style={{
                   backgroundColor: isSceneMenuOpen
                     ? 'rgba(var(--accent-gold-rgb), 0.25)'
-                    : 'rgba(0, 0, 0, 0.28)',
+                    : 'rgba(0, 0, 0, 0.38)',
                   borderColor:
                     isSceneMenuOpen || activeAmbientScene !== 'fog'
                       ? 'rgba(var(--accent-gold-rgb), 0.65)'
-                      : 'rgba(255, 255, 255, 0.18)',
+                      : 'rgba(255, 255, 255, 0.22)',
                   color:
                     isSceneMenuOpen || activeAmbientScene !== 'fog'
                       ? 'var(--accent-gold)'
                       : '#FFFFFF',
-                  opacity: isSceneMenuOpen ? 1 : 0.65,
+                  opacity: isSceneMenuOpen ? 1 : 0.78,
                 }}
                 title={copy.sceneButton}
                 aria-label={copy.sceneButton}
@@ -1099,10 +1591,10 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                     setIsSceneMenuOpen(false);
                     onOpenMediaExport();
                   }}
-                  className="w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer opacity-65 hover:opacity-100 transition-opacity"
+                  className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer opacity-78 hover:opacity-100 transition-opacity"
                   style={{
-                    backgroundColor: 'rgba(0, 0, 0, 0.28)',
-                    borderColor: 'rgba(255, 255, 255, 0.18)',
+                    backgroundColor: 'rgba(0, 0, 0, 0.38)',
+                    borderColor: 'rgba(255, 255, 255, 0.22)',
                     color: '#FFFFFF',
                   }}
                   title={copy.exportMedia}
@@ -1115,10 +1607,10 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer opacity-65 hover:opacity-100 transition-opacity"
+                className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer opacity-78 hover:opacity-100 transition-opacity"
                 style={{
-                  backgroundColor: 'rgba(0, 0, 0, 0.28)',
-                  borderColor: 'rgba(255, 255, 255, 0.18)',
+                  backgroundColor: 'rgba(0, 0, 0, 0.38)',
+                  borderColor: 'rgba(255, 255, 255, 0.22)',
                   color: '#FFFFFF',
                 }}
                 title={copy.closeCinema}
@@ -1136,9 +1628,9 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -8, scale: 0.96 }}
                   transition={{ duration: 0.18 }}
-                  className="absolute top-[calc(max(14px,env(safe-area-inset-top,14px))+46px)] end-4 start-4 sm:start-auto z-40 rounded-2xl border p-2 backdrop-blur-xl shadow-2xl flex items-center gap-1.5 overflow-x-auto max-w-full sm:max-w-lg"
+                  className="absolute top-[calc(max(14px,env(safe-area-inset-top,14px))+50px)] end-4 start-4 sm:start-auto z-40 rounded-2xl border p-2 backdrop-blur-xl shadow-2xl flex items-center gap-1.5 overflow-x-auto max-w-full sm:max-w-lg"
                   style={{
-                    backgroundColor: 'rgba(7, 11, 20, 0.78)',
+                    backgroundColor: 'rgba(7, 11, 20, 0.82)',
                     borderColor: 'rgba(255, 255, 255, 0.16)',
                   }}
                 >
@@ -1173,7 +1665,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Interactive Water-Ripples & Finger-Slide Shimmer Layer */}
+            {/* Interactive Water-Ripples, Shimmer Trail & 1-Second Long-Press Pulse Ring */}
             <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden" aria-hidden="true">
               {ripples.map((rp) => (
                 <span
@@ -1187,11 +1679,90 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                   }}
                 />
               ))}
+
+              {longPressRing && (
+                <div
+                  key={longPressRing.key}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center ${
+                    longPressRing.armed ? 'cinema-longpress-armed' : ''
+                  }`}
+                  style={{
+                    left: longPressRing.x,
+                    top: Math.max(44, longPressRing.y - 68),
+                  }}
+                >
+                  <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90 drop-shadow-[0_0_12px_rgba(251,191,36,0.55)]">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill={
+                        longPressRing.armed
+                          ? 'rgba(var(--accent-gold-rgb), 0.24)'
+                          : 'rgba(var(--accent-gold-rgb), 0.08)'
+                      }
+                      stroke="rgba(255, 255, 255, 0.22)"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill="none"
+                      stroke={longPressRing.armed ? '#FFFFFF' : 'var(--accent-gold)'}
+                      strokeWidth={longPressRing.armed ? '4' : '3.5'}
+                      strokeLinecap="round"
+                      className={longPressRing.armed ? '' : 'cinema-longpress-progress'}
+                      style={
+                        longPressRing.armed
+                          ? { strokeDasharray: 163.36, strokeDashoffset: 0 }
+                          : undefined
+                      }
+                    />
+                  </svg>
+                </div>
+              )}
+
+              <AnimatePresence>
+                {toggleBadge && (
+                  <motion.div
+                    key={toggleBadge.key}
+                    initial={{ opacity: 0, scale: 0.68 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 1.28 }}
+                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border backdrop-blur-md flex items-center justify-center shadow-2xl"
+                    style={{
+                      left: toggleBadge.x,
+                      top: toggleBadge.y,
+                      backgroundColor: 'rgba(8, 12, 20, 0.68)',
+                      borderColor: 'rgba(var(--accent-gold-rgb), 0.65)',
+                      color: 'var(--accent-gold)',
+                    }}
+                  >
+                    {toggleBadge.action === 'pause' ? (
+                      <Pause className="w-7 h-7 fill-current" />
+                    ) : (
+                      <Play className="w-7 h-7 fill-current ms-0.5" />
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Pure Center Stage: ONLY the Dhikr text & the Source/Takhrij Strip over Fog / Ambient Scene */}
+            {/* Vertical-Only Free Scroll Stage (uses my-auto so short texts center & long texts start cleanly below top controls) */}
             <div
-              className="relative z-10 w-full h-full overflow-y-auto overscroll-contain flex flex-col items-center justify-center px-6 sm:px-10 py-10"
+              ref={scrollContainerRef}
+              className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col items-center px-5 sm:px-10 pt-[calc(max(14px,env(safe-area-inset-top,14px))+62px)] pb-[calc(max(24px,env(safe-area-inset-bottom,24px))+32px)]"
+              style={{
+                touchAction: 'pan-y',
+                WebkitOverflowScrolling: 'touch',
+              }}
+              onTouchMove={(e) => {
+                if (e.touches.length === 1 && !gestureRef.current?.armed && !pinchRef.current) {
+                  pauseAutoFollowTemporarily();
+                }
+              }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
                   if (isSceneMenuOpen) {
@@ -1207,24 +1778,59 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: 10 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="relative w-full max-w-4xl mx-auto flex flex-col items-center"
+                className="relative w-full max-w-4xl min-w-0 mx-auto my-auto flex flex-col items-center"
               >
                 {/* Floating Borderless Dhikr Typography + Liquid Water-Droplet Lens */}
                 <div
                   ref={textWrapRef}
                   dir="rtl"
                   lang="ar"
-                  onPointerDown={handleTextPointerDown}
-                  onPointerMove={handleTextPointerMove}
-                  onPointerUp={handleTextPointerUp}
-                  onPointerCancel={handleTextPointerCancel}
-                  className="relative w-full font-amiri text-center mx-auto cursor-pointer break-words"
+                  onTouchStart={(e) => {
+                    if (e.touches.length === 1 && !pinchRef.current) {
+                      const t0 = e.touches[0];
+                      beginWordGesture('touch', t0.clientX, t0.clientY);
+                    }
+                  }}
+                  onTouchMove={(e) => {
+                    if (e.touches.length === 1 && !pinchRef.current) {
+                      const t0 = e.touches[0];
+                      moveWordGesture('touch', t0.clientX, t0.clientY);
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    const t0 = e.changedTouches[0];
+                    if (t0) {
+                      endWordGesture('touch', t0.clientX, t0.clientY, false);
+                    }
+                  }}
+                  onTouchCancel={(e) => {
+                    const t0 = e.changedTouches[0];
+                    endWordGesture('touch', t0?.clientX ?? 0, t0?.clientY ?? 0, true);
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                    beginWordGesture('mouse', e.clientX, e.clientY);
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    moveWordGesture('mouse', e.clientX, e.clientY);
+                  }}
+                  onPointerUp={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    endWordGesture('mouse', e.clientX, e.clientY, false);
+                  }}
+                  onPointerCancel={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    endWordGesture('mouse', e.clientX, e.clientY, true);
+                  }}
+                  className="relative w-full max-w-full min-w-0 font-amiri text-center mx-auto cursor-pointer break-words overflow-x-hidden"
                   style={{
-                    fontSize: `calc(clamp(1.35rem, 4.6vw, 1.95rem) * ${effectiveZoom.toFixed(3)})`,
-                    lineHeight: 2.05,
+                    fontSize: `calc(clamp(1.25rem, 4.4vw, 1.9rem) * ${effectiveZoom.toFixed(3)})`,
+                    lineHeight: effectiveLineHeight,
                     color: '#FFFFFF',
                     textShadow: '0 2px 18px rgba(0, 0, 0, 0.65), 0 1px 3px rgba(0, 0, 0, 0.75)',
-                    touchAction: 'none',
+                    overflowWrap: 'anywhere',
+                    touchAction: 'pan-y',
                   }}
                 >
                   {/* Drawn Line & Per-Row Passage Highlight Overlay */}
@@ -1351,7 +1957,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                     )}
                   </AnimatePresence>
 
-                  <div className="relative z-20">
+                  <div className="relative z-20 w-full max-w-full break-words">
                     {wordCount === 0
                       ? item.text
                       : segments.map((seg, i) => {

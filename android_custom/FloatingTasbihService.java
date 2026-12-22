@@ -63,13 +63,13 @@ public class FloatingTasbihService extends Service {
     private static volatile boolean serviceRunning = false;
     private static volatile boolean currentlyActive = false;
 
-    private static final float ORB_SIZE_DP = 64f;
+    private static final float ORB_SIZE_DP = 68f;
     private static final float ORB_HOST_PAD_DP = 20f;
     private static final float SETTINGS_BTN_DP = 28f;
     private static final float EDGE_MARGIN_DP = 12f;
     private static final float TOP_SAFE_DP = 72f;
     private static final float BOTTOM_SAFE_DP = 84f;
-    private static final int[] TARGET_PRESETS = new int[]{0, 33, 100, 1000};
+    private static final int[] TARGET_PRESETS = new int[]{0, 5, 10, 15, 20, 30, 33, 50, 100, 1000};
 
     private static final class DhikrPreset {
         final String id;
@@ -298,6 +298,8 @@ public class FloatingTasbihService extends Service {
     private String activeLang = "ar";
     private boolean vibrationEnabled = true;
 
+    private String activeShapeStyle = "golden-rosary";
+
     private boolean isPanelExpanded = false;
     private int orbWindowX = -1;
     private int orbWindowY = -1;
@@ -328,6 +330,30 @@ public class FloatingTasbihService extends Service {
     private boolean suppressCustomInputWatcher = false;
     private final List<TextView> presetChipViews = new ArrayList<>();
     private final List<TextView> targetChipViews = new ArrayList<>();
+    private final List<TextView> shapeChipViews = new ArrayList<>();
+
+    private static class ShapeMeta {
+        final String id;
+        final String ar;
+        final String en;
+        ShapeMeta(String id, String ar, String en) {
+            this.id = id;
+            this.ar = ar;
+            this.en = en;
+        }
+        String getTitle(String lang) {
+            return "ar".equals(lang) ? ar : en;
+        }
+    }
+
+    private static final ShapeMeta[] SHAPE_METAS = new ShapeMeta[]{
+            new ShapeMeta("classic-ring", "الحلقة الكلاسيكية", "Classic Ring"),
+            new ShapeMeta("golden-rosary", "المسبحة الذهبية", "Golden Rosary"),
+            new ShapeMeta("modern-capsule", "الكبسولة العصرية", "Modern Capsule"),
+            new ShapeMeta("digital-tally", "العداد الذكي", "Smart Tally"),
+            new ShapeMeta("arabesque-octagram", "النجمة الثمانية", "Arabesque Star"),
+            new ShapeMeta("lotus-mihrab", "المحراب المضيء", "Luminous Mihrab")
+    };
 
     public static boolean isServiceRunning() {
         return serviceRunning;
@@ -524,6 +550,9 @@ public class FloatingTasbihService extends Service {
         accentColor = parseHexSafe(prefs.getString("theme_accent", "#F59E0B"), Color.parseColor("#F59E0B"));
         goldColor = parseHexSafe(prefs.getString("theme_gold", "#FBBF24"), Color.parseColor("#FBBF24"));
         accentContrastColor = parseHexSafe(prefs.getString("theme_accent_contrast", "#141008"), Color.parseColor("#141008"));
+
+        String savedShape = prefs.getString("floating_tasbih_shape", "golden-rosary");
+        activeShapeStyle = (savedShape != null && !savedShape.trim().isEmpty()) ? savedShape.trim() : "golden-rosary";
     }
 
     private int clampOrbY(int y) {
@@ -542,6 +571,7 @@ public class FloatingTasbihService extends Service {
                 .putInt("floating_tasbih_target", targetCount)
                 .putString("floating_tasbih_preset_id", activePresetId)
                 .putString("floating_tasbih_dhikr", activeDhikr)
+                .putString("floating_tasbih_shape", activeShapeStyle)
                 .putInt("floating_tasbih_x", orbWindowX)
                 .putInt("floating_tasbih_y", orbWindowY)
                 .putString("floating_tasbih_edge", orbEdge)
@@ -866,8 +896,8 @@ public class FloatingTasbihService extends Service {
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 210 : 200));
-        cardBg.setStroke(Math.max(2, Math.round(1.2f * d)), withAlpha(accentColor, 0x6E));
+        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 216 : 208));
+        cardBg.setStroke(Math.max(2, Math.round(1.35f * d)), withAlpha(goldColor, 0x8C));
         card.setBackground(cardBg);
 
         // --- Header Row ---
@@ -875,7 +905,7 @@ public class FloatingTasbihService extends Service {
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        SlidersIconView badgeIcon = new SlidersIconView(d, true);
+        RosaryCrestBadgeView badgeIcon = new RosaryCrestBadgeView(d);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(Math.round(32f * d), Math.round(32f * d));
         badgeLp.setMarginEnd(Math.round(8f * d));
         headerRow.addView(badgeIcon, badgeLp);
@@ -1004,46 +1034,58 @@ public class FloatingTasbihService extends Service {
         targetLblLp.bottomMargin = Math.round(6f * d);
         card.addView(targetSectionLabel, targetLblLp);
 
-        LinearLayout targetGrid = new LinearLayout(this);
-        targetGrid.setOrientation(LinearLayout.HORIZONTAL);
-        targetGrid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        LinearLayout targetContainer = new LinearLayout(this);
+        targetContainer.setOrientation(LinearLayout.VERTICAL);
+        targetContainer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         targetChipViews.clear();
 
-        int gapPx = Math.round(6f * d);
-        for (final int val : TARGET_PRESETS) {
-            TextView targetBtn = new TextView(this);
-            targetBtn.setText(val == 0 ? "∞" : String.valueOf(val));
-            targetBtn.setTag(val);
-            targetBtn.setTextSize(11.5f);
-            targetBtn.setTypeface(null, Typeface.BOLD);
-            targetBtn.setGravity(Gravity.CENTER);
-            targetBtn.setMinHeight(Math.round(36f * d));
-            if (Build.VERSION.SDK_INT >= 21) {
-                targetBtn.setFontFeatureSettings("tnum");
-            }
-            targetBtn.setOnClickListener(v -> {
-                setOverlayFocusable(false);
-                targetCount = val;
-                if (panelCustomTargetEt != null) {
-                    suppressCustomInputWatcher = true;
-                    panelCustomTargetEt.setText("");
-                    suppressCustomInputWatcher = false;
+        int gapPx = Math.round(5f * d);
+        for (int rowStart = 0; rowStart < TARGET_PRESETS.length; rowStart += 5) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            for (int col = 0; col < 5 && (rowStart + col) < TARGET_PRESETS.length; col++) {
+                final int val = TARGET_PRESETS[rowStart + col];
+                TextView targetBtn = new TextView(this);
+                targetBtn.setText(val == 0 ? "∞" : String.valueOf(val));
+                targetBtn.setTag(val);
+                targetBtn.setTextSize(11f);
+                targetBtn.setTypeface(null, Typeface.BOLD);
+                targetBtn.setGravity(Gravity.CENTER);
+                targetBtn.setMinHeight(Math.round(34f * d));
+                if (Build.VERSION.SDK_INT >= 21) {
+                    targetBtn.setFontFeatureSettings("tnum");
                 }
-                savePreferences();
-                broadcastConfigChanged();
-                updatePanelVisualState();
-            });
-            LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            btnLp.rightMargin = gapPx;
-            targetChipViews.add(targetBtn);
-            targetGrid.addView(targetBtn, btnLp);
+                targetBtn.setOnClickListener(v -> {
+                    setOverlayFocusable(false);
+                    targetCount = val;
+                    if (panelCustomTargetEt != null) {
+                        suppressCustomInputWatcher = true;
+                        panelCustomTargetEt.setText("");
+                        suppressCustomInputWatcher = false;
+                    }
+                    savePreferences();
+                    broadcastConfigChanged();
+                    updatePanelVisualState();
+                });
+                LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col < 4) {
+                    btnLp.rightMargin = gapPx;
+                }
+                targetChipViews.add(targetBtn);
+                row.addView(targetBtn, btnLp);
+            }
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = gapPx;
+            targetContainer.addView(row, rowLp);
         }
 
         panelCustomTargetEt = new EditText(this);
         panelCustomTargetEt.setHint(getCustomTargetPlaceholder());
         panelCustomTargetEt.setHintTextColor(withAlpha(secondaryTextColor, 175));
         panelCustomTargetEt.setTextColor(primaryTextColor);
-        panelCustomTargetEt.setTextSize(11f);
+        panelCustomTargetEt.setTextSize(11.5f);
         panelCustomTargetEt.setTypeface(null, Typeface.BOLD);
         panelCustomTargetEt.setGravity(Gravity.CENTER);
         panelCustomTargetEt.setSingleLine(true);
@@ -1051,7 +1093,7 @@ public class FloatingTasbihService extends Service {
         panelCustomTargetEt.setImeOptions(EditorInfo.IME_ACTION_DONE);
         panelCustomTargetEt.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
         panelCustomTargetEt.setMinHeight(Math.round(36f * d));
-        panelCustomTargetEt.setPadding(Math.round(4f * d), Math.round(6f * d), Math.round(4f * d), Math.round(6f * d));
+        panelCustomTargetEt.setPadding(Math.round(8f * d), Math.round(6f * d), Math.round(8f * d), Math.round(6f * d));
         if (Build.VERSION.SDK_INT >= 21) {
             panelCustomTargetEt.setFontFeatureSettings("tnum");
         }
@@ -1100,9 +1142,51 @@ public class FloatingTasbihService extends Service {
                 }
             }
         });
-        LinearLayout.LayoutParams customLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f);
-        targetGrid.addView(panelCustomTargetEt, customLp);
-        card.addView(targetGrid, new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams customLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        targetContainer.addView(panelCustomTargetEt, customLp);
+        card.addView(targetContainer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // --- 6 Shapes Selection Section ---
+        TextView shapeSectionLabel = new TextView(this);
+        shapeSectionLabel.setText("ar".equals(activeLang) ? "شكل المسبحة العائمة" : "Floating Tasbih Shape");
+        shapeSectionLabel.setTextColor(accentColor);
+        shapeSectionLabel.setTextSize(11f);
+        shapeSectionLabel.setTypeface(null, Typeface.BOLD);
+        shapeSectionLabel.setTextDirection(isRtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        LinearLayout.LayoutParams shapeLblLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shapeLblLp.topMargin = Math.round(12f * d);
+        shapeLblLp.bottomMargin = Math.round(6f * d);
+        card.addView(shapeSectionLabel, shapeLblLp);
+
+        FlowWrapLayout shapesWrap = new FlowWrapLayout(this, Math.round(6f * d), Math.round(6f * d));
+        shapesWrap.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        shapeChipViews.clear();
+        for (final ShapeMeta shape : SHAPE_METAS) {
+            TextView chip = new TextView(this);
+            chip.setText(shape.getTitle(activeLang));
+            chip.setTag(shape.id);
+            chip.setTextSize(11f);
+            chip.setTypeface(null, Typeface.BOLD);
+            chip.setPadding(Math.round(10f * d), Math.round(7f * d), Math.round(10f * d), Math.round(7f * d));
+            chip.setMinHeight(Math.round(34f * d));
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                setOverlayFocusable(false);
+                activeShapeStyle = shape.id;
+                savePreferences();
+                broadcastConfigChanged();
+                updatePanelVisualState();
+                if (orbCanvasView != null) {
+                    orbCanvasView.invalidate();
+                }
+            });
+            shapeChipViews.add(chip);
+            shapesWrap.addView(chip);
+        }
+        card.addView(shapesWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // --- Actions Footer: Reset + Full-width Gradient +1 Tap Button ---
@@ -1340,6 +1424,20 @@ public class FloatingTasbihService extends Service {
             panelCustomTargetEt.setBackground(bg);
         }
 
+        for (TextView chip : shapeChipViews) {
+            String sid = String.valueOf(chip.getTag());
+            boolean active = sid.equals(activeShapeStyle);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(12f * d);
+            bg.setColor(active ? withAlpha(goldColor, 51) : withAlpha(surfaceColor, 175));
+            bg.setStroke(
+                    Math.max(1, Math.round((active ? 1.4f : 1f) * d)),
+                    active ? goldColor : withAlpha(secondaryTextColor, 0x33)
+            );
+            chip.setBackground(bg);
+            chip.setTextColor(active ? goldColor : secondaryTextColor);
+        }
+
         if (panelTapBtnTv != null) {
             panelTapBtnTv.setText("✓  " + getTapNowLabel() + "  (" + currentCount + ")");
         }
@@ -1490,10 +1588,14 @@ public class FloatingTasbihService extends Service {
     }
 
     private class CircularOrbView extends View {
+        private static final int ROSARY_BEAD_COUNT = 12;
         private final float d;
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cordPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint beadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint beadSpecPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ripplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1515,28 +1617,36 @@ public class FloatingTasbihService extends Service {
 
             fillPaint.setStyle(Paint.Style.FILL);
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(1.1f * d);
+            borderPaint.setStrokeWidth(1.5f * d);
+
+            cordPaint.setStyle(Paint.Style.STROKE);
+            cordPaint.setStrokeWidth(1.4f * d);
+            cordPaint.setColor(withAlpha(goldColor, 76));
+
+            beadPaint.setStyle(Paint.Style.FILL);
+            beadSpecPaint.setStyle(Paint.Style.FILL);
+            beadSpecPaint.setColor(Color.parseColor("#FFFBEB"));
 
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setStrokeWidth(5f * d);
-            trackPaint.setColor(withAlpha(accentColor, 56));
+            trackPaint.setStrokeWidth(3.2f * d);
+            trackPaint.setColor(withAlpha(goldColor, 48));
 
             arcPaint.setStyle(Paint.Style.STROKE);
             arcPaint.setStrokeCap(Paint.Cap.ROUND);
-            arcPaint.setStrokeWidth(5f * d);
+            arcPaint.setStrokeWidth(3.5f * d);
 
             ripplePaint.setStyle(Paint.Style.STROKE);
 
             countTextPaint.setTextAlign(Paint.Align.CENTER);
             countTextPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            countTextPaint.setTextSize(16f * d);
+            countTextPaint.setTextSize(15f * d);
             if (Build.VERSION.SDK_INT >= 21) {
                 countTextPaint.setFontFeatureSettings("tnum");
             }
 
             targetTextPaint.setTextAlign(Paint.Align.CENTER);
             targetTextPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            targetTextPaint.setTextSize(10f * d);
+            targetTextPaint.setTextSize(9.5f * d);
             if (Build.VERSION.SDK_INT >= 21) {
                 targetTextPaint.setFontFeatureSettings("tnum");
             }
@@ -1604,14 +1714,46 @@ public class FloatingTasbihService extends Service {
             arcAnimator.start();
         }
 
+        private void drawShapeContour(Canvas canvas, float cx, float cy, float r, Paint paint) {
+            if ("modern-capsule".equals(activeShapeStyle)) {
+                canvas.drawRoundRect(cx - r, cy - r, cx + r, cy + r, 24f * d, 24f * d, paint);
+            } else if ("digital-tally".equals(activeShapeStyle)) {
+                canvas.drawRoundRect(cx - r, cy - r, cx + r, cy + r, 18f * d, 18f * d, paint);
+            } else if ("arabesque-octagram".equals(activeShapeStyle)) {
+                float sqHalf = r * 0.82f;
+                canvas.drawRoundRect(cx - sqHalf, cy - sqHalf, cx + sqHalf, cy + sqHalf, 7f * d, 7f * d, paint);
+                canvas.save();
+                canvas.rotate(45, cx, cy);
+                canvas.drawRoundRect(cx - sqHalf, cy - sqHalf, cx + sqHalf, cy + sqHalf, 7f * d, 7f * d, paint);
+                canvas.restore();
+            } else if ("lotus-mihrab".equals(activeShapeStyle)) {
+                Path p = new Path();
+                float left = cx - r * 0.72f;
+                float right = cx + r * 0.72f;
+                float bot = cy + r * 0.88f;
+                float shoulderY = cy - r * 0.12f;
+                float topY = cy - r * 0.88f;
+                p.moveTo(left, bot);
+                p.lineTo(right, bot);
+                p.lineTo(right, shoulderY);
+                p.quadTo(right, topY + r * 0.28f, cx, topY);
+                p.quadTo(left, topY + r * 0.28f, left, shoulderY);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else {
+                canvas.drawCircle(cx, cy, r, paint);
+            }
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f;
             float cy = getHeight() / 2f;
-            float orbR = (ORB_SIZE_DP * d) / 2f; // 32dp
-            float ringR = 26f * d;
+            float orbR = (ORB_SIZE_DP * d) / 2f; // 34dp
+            float beadOrbitR = orbR - 5.2f * d;  // ~28.8dp
+            float ringR = orbR - 11.2f * d;      // ~22.8dp
 
-            // 1) Outer golden & accent expanding tap ripples
+            // 1) Outer shaped expanding tap ripples
             long now = SystemClock.uptimeMillis();
             boolean keepAnimatingRipples = false;
             for (int i = ripples.size() - 1; i >= 0; i--) {
@@ -1623,35 +1765,34 @@ public class FloatingTasbihService extends Service {
                 }
                 keepAnimatingRipples = true;
 
-                // Wave 1: 0..700ms accent color
+                // Wave 1: 0..700ms warm gold ring
                 if (elapsed <= 700L) {
                     float t1 = rippleInterp.getInterpolation(elapsed / 700f);
                     float rr1 = orbR + t1 * (21f * d);
-                    int a1 = Math.max(0, Math.round((1f - t1) * 230f));
+                    int a1 = Math.max(0, Math.round((1f - t1) * 235f));
                     ripplePaint.setStrokeWidth(2.0f * d);
-                    ripplePaint.setColor(withAlpha(accentColor, a1));
-                    canvas.drawCircle(cx, cy, rr1, ripplePaint);
+                    ripplePaint.setColor(withAlpha(goldColor, a1));
+                    drawShapeContour(canvas, cx, cy, rr1, ripplePaint);
                 }
 
-                // Wave 2: 110..960ms gold color
+                // Wave 2: 110..960ms accent-gold halo
                 if (elapsed >= 110L && elapsed <= 960L) {
                     float t2 = rippleInterp.getInterpolation((elapsed - 110L) / 850f);
                     float rr2 = orbR + t2 * (21f * d);
-                    int a2 = Math.max(0, Math.round((1f - t2) * 215f));
+                    int a2 = Math.max(0, Math.round((1f - t2) * 210f));
                     ripplePaint.setStrokeWidth(1.5f * d);
-                    ripplePaint.setColor(withAlpha(goldColor, a2));
-                    canvas.drawCircle(cx, cy, rr2, ripplePaint);
+                    ripplePaint.setColor(withAlpha(accentColor, a2));
+                    drawShapeContour(canvas, cx, cy, rr2, ripplePaint);
                 }
             }
 
-            // 2) Soft ambient outer aura outside 32dp orb (keep orb interior crystal-clear translucent)
-            int glowColor = reachedTarget ? goldColor : accentColor;
+            // 2) Soft ambient aura
             glowPaint.setShader(new RadialGradient(
                     cx, cy, orbR + 10f * d,
                     new int[]{
                             Color.TRANSPARENT,
-                            withAlpha(glowColor, themeIsLight ? 52 : 76),
-                            withAlpha(glowColor, themeIsLight ? 18 : 26),
+                            withAlpha(goldColor, themeIsLight ? 60 : 88),
+                            withAlpha(accentColor, themeIsLight ? 20 : 30),
                             Color.TRANSPARENT
                     },
                     new float[]{0.68f, 0.78f, 0.90f, 1f},
@@ -1659,42 +1800,171 @@ public class FloatingTasbihService extends Service {
             ));
             canvas.drawCircle(cx, cy, orbR + 10f * d, glowPaint);
 
-            // 3) Translucent frosted radial gradient glass surface inside 32dp orb
-            int topGlowBase = Color.rgb(
-                    Math.min(255, Math.round(Color.red(surfaceStrongColor) * 0.78f + Color.red(accentColor) * 0.22f)),
-                    Math.min(255, Math.round(Color.green(surfaceStrongColor) * 0.78f + Color.green(accentColor) * 0.22f)),
-                    Math.min(255, Math.round(Color.blue(surfaceStrongColor) * 0.78f + Color.blue(accentColor) * 0.22f))
-            );
-            int topGlow = withAlpha(topGlowBase, themeIsLight ? 174 : 168);
-            int glassSurface = withAlpha(surfaceStrongColor, themeIsLight ? 148 : 142);
-            fillPaint.setShader(new RadialGradient(
-                    cx - orbR * 0.40f,
-                    cy - orbR * 0.44f,
-                    orbR * 1.55f,
-                    new int[]{topGlow, glassSurface},
-                    new float[]{0f, 0.82f},
-                    Shader.TileMode.CLAMP
-            ));
-            canvas.drawCircle(cx, cy, orbR, fillPaint);
+            // 3) Body and Interior according to activeShapeStyle
+            if ("classic-ring".equals(activeShapeStyle)) {
+                fillPaint.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 165 : 150));
+                canvas.drawCircle(cx, cy, orbR, fillPaint);
+                borderPaint.setColor(reachedTarget ? goldColor : withAlpha(accentColor, 180));
+                canvas.drawCircle(cx, cy, orbR - 0.75f * d, borderPaint);
 
-            // Crisp perimeter rim
-            borderPaint.setColor(withAlpha(reachedTarget ? goldColor : accentColor, themeIsLight ? 128 : 110));
-            canvas.drawCircle(cx, cy, orbR - 0.6f * d, borderPaint);
+                arcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR);
+                canvas.drawCircle(cx, cy, ringR, trackPaint);
+                float sweep = Math.max(0f, Math.min(360f, animatedFraction * 360f));
+                if (sweep > 0.2f) {
+                    arcPaint.setColor(reachedTarget ? goldColor : accentColor);
+                    canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
+                }
+                for (int q = 0; q < 4; q++) {
+                    double qRad = Math.toRadians(q * 90.0 - 90.0);
+                    float qx = cx + (float) (Math.cos(qRad) * (ringR - 5f * d));
+                    float qy = cy + (float) (Math.sin(qRad) * (ringR - 5f * d));
+                    beadPaint.setColor(reachedTarget ? goldColor : accentColor);
+                    canvas.drawCircle(qx, qy, 1.8f * d, beadPaint);
+                }
+            } else if ("modern-capsule".equals(activeShapeStyle)) {
+                fillPaint.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 165 : 150));
+                canvas.drawRoundRect(cx - orbR, cy - orbR, cx + orbR, cy + orbR, 24f * d, 24f * d, fillPaint);
+                borderPaint.setColor(reachedTarget ? goldColor : withAlpha(accentColor, 180));
+                canvas.drawRoundRect(cx - orbR + 0.75f * d, cy - orbR + 0.75f * d, cx + orbR - 0.75f * d, cy + orbR - 0.75f * d, 24f * d, 24f * d, borderPaint);
 
-            // 4) Progress Track & Animated Arc (matches SVG r=26, strokeWidth=5, -90 deg start)
-            arcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR);
-            canvas.drawCircle(cx, cy, ringR, trackPaint);
+                beadPaint.setColor(reachedTarget ? goldColor : accentColor);
+                canvas.drawCircle(cx, cy - orbR * 0.65f, 2.4f * d, beadPaint);
 
-            float sweep = Math.max(0f, Math.min(360f, animatedFraction * 360f));
-            if (sweep > 0.2f) {
+                float pillW = 38f * d;
+                float pillH = 3.8f * d;
+                float pillY = cy + orbR * 0.58f;
+                trackPaint.setStrokeWidth(pillH);
+                canvas.drawRoundRect(cx - pillW / 2f, pillY, cx + pillW / 2f, pillY + pillH, pillH / 2f, pillH / 2f, trackPaint);
+                float pw = Math.max(pillH, animatedFraction * pillW);
                 arcPaint.setColor(reachedTarget ? goldColor : accentColor);
-                canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
+                canvas.drawRoundRect(cx - pillW / 2f, pillY, cx - pillW / 2f + pw, pillY + pillH, pillH / 2f, pillH / 2f, arcPaint);
+            } else if ("digital-tally".equals(activeShapeStyle)) {
+                fillPaint.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 175 : 160));
+                canvas.drawRoundRect(cx - orbR, cy - orbR, cx + orbR, cy + orbR, 18f * d, 18f * d, fillPaint);
+                borderPaint.setColor(reachedTarget ? goldColor : withAlpha(accentColor, 175));
+                canvas.drawRoundRect(cx - orbR + 0.75f * d, cy - orbR + 0.75f * d, cx + orbR - 0.75f * d, cy + orbR - 0.75f * d, 18f * d, 18f * d, borderPaint);
+
+                for (int i = 0; i < 16; i++) {
+                    double aRad = Math.toRadians(i * 22.5 - 90.0);
+                    float x1 = cx + (float) (Math.cos(aRad) * (orbR - 9.5f * d));
+                    float y1 = cy + (float) (Math.sin(aRad) * (orbR - 9.5f * d));
+                    float x2 = cx + (float) (Math.cos(aRad) * (orbR - 4.5f * d));
+                    float y2 = cy + (float) (Math.sin(aRad) * (orbR - 4.5f * d));
+                    boolean isLit = (displayTarget <= 0 || reachedTarget || (i / 16f) <= animatedFraction);
+                    ripplePaint.setStrokeWidth(i % 4 == 0 ? 2f * d : 1.2f * d);
+                    ripplePaint.setColor(isLit ? (reachedTarget ? goldColor : accentColor) : withAlpha(secondaryTextColor, 40));
+                    canvas.drawLine(x1, y1, x2, y2, ripplePaint);
+                }
+            } else if ("arabesque-octagram".equals(activeShapeStyle)) {
+                fillPaint.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 175 : 160));
+                borderPaint.setColor(withAlpha(goldColor, 210));
+                float sqHalf = orbR * 0.76f;
+                RectF sqRect = new RectF(cx - sqHalf, cy - sqHalf, cx + sqHalf, cy + sqHalf);
+                canvas.drawRoundRect(sqRect, 8f * d, 8f * d, fillPaint);
+                canvas.drawRoundRect(sqRect, 8f * d, 8f * d, borderPaint);
+                canvas.save();
+                canvas.rotate(45, cx, cy);
+                canvas.drawRoundRect(sqRect, 8f * d, 8f * d, fillPaint);
+                canvas.drawRoundRect(sqRect, 8f * d, 8f * d, borderPaint);
+                canvas.restore();
+
+                arcRect.set(cx - ringR * 0.85f, cy - ringR * 0.85f, cx + ringR * 0.85f, cy + ringR * 0.85f);
+                canvas.drawCircle(cx, cy, ringR * 0.85f, trackPaint);
+                float sweep = Math.max(0f, Math.min(360f, animatedFraction * 360f));
+                if (sweep > 0.2f) {
+                    arcPaint.setColor(reachedTarget ? goldColor : accentColor);
+                    canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
+                }
+            } else if ("lotus-mihrab".equals(activeShapeStyle)) {
+                fillPaint.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 175 : 160));
+                borderPaint.setColor(withAlpha(goldColor, 215));
+                Path mihrab = new Path();
+                float left = cx - orbR * 0.65f;
+                float right = cx + orbR * 0.65f;
+                float bot = cy + orbR * 0.82f;
+                float shoulderY = cy - orbR * 0.08f;
+                float topY = cy - orbR * 0.85f;
+                mihrab.moveTo(left, bot);
+                mihrab.lineTo(right, bot);
+                mihrab.lineTo(right, shoulderY);
+                mihrab.quadTo(right, topY + orbR * 0.26f, cx, topY);
+                mihrab.quadTo(left, topY + orbR * 0.26f, left, shoulderY);
+                mihrab.close();
+                canvas.drawPath(mihrab, fillPaint);
+
+                canvas.save();
+                canvas.clipPath(mihrab);
+                float fillY = bot - animatedFraction * (bot - topY);
+                glowPaint.setColor(withAlpha(reachedTarget ? goldColor : accentColor, 65));
+                glowPaint.setStyle(Paint.Style.FILL);
+                canvas.drawRect(left, fillY, right, bot, glowPaint);
+                glowPaint.setStyle(Paint.Style.STROKE);
+                glowPaint.setStrokeWidth(1.5f * d);
+                glowPaint.setColor(reachedTarget ? goldColor : accentColor);
+                canvas.drawLine(left, fillY, right, fillY, glowPaint);
+                canvas.restore();
+
+                canvas.drawPath(mihrab, borderPaint);
+                beadPaint.setColor(goldColor);
+                canvas.drawCircle(cx, topY + 4f * d, 1.8f * d, beadPaint);
+            } else {
+                // Golden Rosary (Default)
+                int topGlowBase = Color.rgb(
+                        Math.min(255, Math.round(Color.red(surfaceStrongColor) * 0.78f + Color.red(goldColor) * 0.22f)),
+                        Math.min(255, Math.round(Color.green(surfaceStrongColor) * 0.78f + Color.green(goldColor) * 0.22f)),
+                        Math.min(255, Math.round(Color.blue(surfaceStrongColor) * 0.78f + Color.blue(goldColor) * 0.22f))
+                );
+                int topGlow = withAlpha(topGlowBase, themeIsLight ? 182 : 176);
+                int glassSurface = withAlpha(surfaceStrongColor, themeIsLight ? 156 : 150);
+                fillPaint.setShader(new RadialGradient(
+                        cx - orbR * 0.40f,
+                        cy - orbR * 0.44f,
+                        orbR * 1.55f,
+                        new int[]{topGlow, glassSurface},
+                        new float[]{0f, 0.82f},
+                        Shader.TileMode.CLAMP
+                ));
+                canvas.drawCircle(cx, cy, orbR, fillPaint);
+
+                borderPaint.setColor(withAlpha(goldColor, themeIsLight ? 190 : 175));
+                canvas.drawCircle(cx, cy, orbR - 0.75f * d, borderPaint);
+
+                canvas.drawCircle(cx, cy, beadOrbitR, cordPaint);
+                int litBeads = (displayTarget <= 0 || reachedTarget)
+                        ? ROSARY_BEAD_COUNT
+                        : Math.round(animatedFraction * ROSARY_BEAD_COUNT);
+                for (int i = 0; i < ROSARY_BEAD_COUNT; i++) {
+                    double angleRad = Math.toRadians(i * 30.0 - 90.0);
+                    float bx = cx + (float) (Math.cos(angleRad) * beadOrbitR);
+                    float by = cy + (float) (Math.sin(angleRad) * beadOrbitR);
+                    boolean isCrown = (i == 0);
+                    boolean isLit = (displayTarget <= 0) || reachedTarget || (i < litBeads);
+                    float br = isCrown ? 3.5f * d : 2.3f * d;
+
+                    if (isLit) {
+                        beadPaint.setColor(goldColor);
+                        canvas.drawCircle(bx, by, br, beadPaint);
+                        canvas.drawCircle(bx - br * 0.30f, by - br * 0.30f, br * 0.36f, beadSpecPaint);
+                    } else {
+                        beadPaint.setColor(withAlpha(goldColor, themeIsLight ? 92 : 76));
+                        canvas.drawCircle(bx, by, br, beadPaint);
+                    }
+                }
+
+                arcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR);
+                canvas.drawCircle(cx, cy, ringR, trackPaint);
+
+                float sweep = Math.max(0f, Math.min(360f, animatedFraction * 360f));
+                if (sweep > 0.2f) {
+                    arcPaint.setColor(goldColor);
+                    canvas.drawArc(arcRect, -90f, sweep, false, arcPaint);
+                }
             }
 
-            // 5) Centered Count + Target Labels with soft contrast halo over translucent glass
+            // 4) Centered Count + Target Labels
             countTextPaint.setColor(reachedTarget ? goldColor : primaryTextColor);
             countTextPaint.setShadowLayer(2.4f * d, 0f, 0.5f * d, withAlpha(surfaceStrongColor, 185));
-            targetTextPaint.setColor(accentColor);
+            targetTextPaint.setColor(goldColor);
             targetTextPaint.setShadowLayer(1.8f * d, 0f, 0.5f * d, withAlpha(surfaceStrongColor, 175));
 
             String countStr = String.valueOf(displayCount);
@@ -1702,7 +1972,7 @@ public class FloatingTasbihService extends Service {
 
             Paint.FontMetrics countFm = countTextPaint.getFontMetrics();
             Paint.FontMetrics targetFm = targetTextPaint.getFontMetrics();
-            float gap = 2f * d;
+            float gap = 1.5f * d;
             float countH = countFm.descent - countFm.ascent;
             float targetH = targetFm.descent - targetFm.ascent;
             float blockTop = cy - (countH + gap + targetH) / 2f;
@@ -1730,17 +2000,17 @@ public class FloatingTasbihService extends Service {
 
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 168 : 162));
-            bg.setStroke(Math.max(1, Math.round(1.15f * d)), withAlpha(accentColor, 0x99));
+            bg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 176 : 170));
+            bg.setStroke(Math.max(1, Math.round(1.25f * d)), withAlpha(goldColor, 0xB8));
             setBackground(bg);
 
             iconPaint.setStyle(Paint.Style.STROKE);
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeWidth(1.5f * d);
-            iconPaint.setColor(accentColor);
+            iconPaint.setColor(goldColor);
 
             knobFillPaint.setStyle(Paint.Style.FILL);
-            knobFillPaint.setColor(withAlpha(surfaceStrongColor, 200));
+            knobFillPaint.setColor(withAlpha(surfaceStrongColor, 210));
         }
 
         @Override
@@ -1750,7 +2020,6 @@ public class FloatingTasbihService extends Service {
             float half = 5.4f * d;
             float rowOffset = 3.5f * d;
 
-            // SlidersHorizontal vector matching Lucide SlidersHorizontal
             float y1 = cy - rowOffset;
             float y2 = cy;
             float y3 = cy + rowOffset;
@@ -1775,42 +2044,41 @@ public class FloatingTasbihService extends Service {
         }
     }
 
-    private class SlidersIconView extends View {
+    private class RosaryCrestBadgeView extends View {
         private final float d;
-        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint beadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        SlidersIconView(float density, boolean withBadge) {
+        RosaryCrestBadgeView(float density) {
             super(FloatingTasbihService.this);
             this.d = density;
-            if (withBadge) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(10f * d);
-                bg.setColor(withAlpha(accentColor, 36));
-                bg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(accentColor, 0x55));
-                setBackground(bg);
-            }
-            linePaint.setStyle(Paint.Style.STROKE);
-            linePaint.setStrokeCap(Paint.Cap.ROUND);
-            linePaint.setStrokeWidth(1.6f * d);
-            linePaint.setColor(accentColor);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(10f * d);
+            bg.setColor(withAlpha(goldColor, 42));
+            bg.setStroke(Math.max(1, Math.round(1.1f * d)), withAlpha(goldColor, 0x80));
+            setBackground(bg);
+
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(1.25f * d);
+            ringPaint.setColor(withAlpha(goldColor, 0xB8));
+
+            beadPaint.setStyle(Paint.Style.FILL);
+            beadPaint.setColor(goldColor);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f;
-            float cy = getHeight() / 2f;
-            float half = 6f * d;
-            float rowOffset = 3.8f * d;
-            float tickH = 1.7f * d;
-
-            canvas.drawLine(cx - half, cy - rowOffset, cx + half, cy - rowOffset, linePaint);
-            canvas.drawLine(cx + 2f * d, cy - rowOffset - tickH, cx + 2f * d, cy - rowOffset + tickH, linePaint);
-
-            canvas.drawLine(cx - half, cy, cx + half, cy, linePaint);
-            canvas.drawLine(cx - 2.2f * d, cy - tickH, cx - 2.2f * d, cy + tickH, linePaint);
-
-            canvas.drawLine(cx - half, cy + rowOffset, cx + half, cy + rowOffset, linePaint);
-            canvas.drawLine(cx + 1.5f * d, cy + rowOffset - tickH, cx + 1.5f * d, cy + rowOffset + tickH, linePaint);
+            float cy = getHeight() / 2f + 1.2f * d;
+            float r = 7.4f * d;
+            canvas.drawCircle(cx, cy, r, ringPaint);
+            for (int i = 0; i < 10; i++) {
+                double a = Math.toRadians(i * 36.0 - 90.0);
+                float bx = cx + (float) (Math.cos(a) * r);
+                float by = cy + (float) (Math.sin(a) * r);
+                canvas.drawCircle(bx, by, i == 0 ? 2.1f * d : 1.4f * d, beadPaint);
+            }
+            canvas.drawCircle(cx, cy - r - 2.3f * d, 1.4f * d, beadPaint);
         }
     }
 

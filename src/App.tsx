@@ -13,6 +13,8 @@ import {
   type DailyTasbihLog,
   type LocationSelection,
   type PopupAnimationOption,
+  type PopupColorThemeOption,
+  type PopupIconStyleOption,
   type PopupPositionOption,
   type PopupStyleOption,
   type ReminderFrequency,
@@ -21,6 +23,7 @@ import {
   type SunnahTimesConfig,
   type FastingReminderConfig,
   type UiStyleMode,
+  type FloatingTasbihShapeOption,
 } from './types/hisn';
 import { UiStyleProvider } from './contexts/UiStyleContext';
 import { TRANSLATIONS } from './data/i18n';
@@ -276,23 +279,90 @@ function getTodayDateKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+const VALID_POPUP_STYLES: PopupStyleOption[] = [
+  'glass-card',
+  'dynamic-island',
+  'side-ribbon',
+  'floating-bubble',
+  'arch-mihrab',
+  'royal-banner',
+  'crystal-prism',
+  'compact-ticker',
+];
+
+const VALID_POPUP_ANIMATIONS: PopupAnimationOption[] = [
+  'slide-top',
+  'glow-fade',
+  'elastic-bounce',
+  'center-expand',
+  'bottom-rise',
+  'side-glide',
+  'flip-unfold',
+  'ripple-bloom',
+];
+
+const VALID_POPUP_COLOR_THEMES: PopupColorThemeOption[] = [
+  'theme',
+  'emerald-gold',
+  'midnight-sapphire',
+  'desert-amber',
+  'rose-pearl',
+  'royal-violet',
+  'ivory-gold',
+];
+
+const VALID_POPUP_ICON_STYLES: PopupIconStyleOption[] = [
+  'bell',
+  'gem',
+  'crescent',
+  'beads',
+  'lantern',
+  'star-eight',
+];
+
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings> & { popupStyle?: string };
+      const parsedStyle = parsed.popupStyle as PopupStyleOption | undefined;
       const hasExplicitNonCapsule =
-        parsed.popupStyle === 'glass-card' ||
-        parsed.popupStyle === 'side-ribbon' ||
-        parsed.popupStyle === 'floating-bubble';
+        Boolean(parsedStyle) &&
+        parsedStyle !== 'dynamic-island' &&
+        VALID_POPUP_STYLES.includes(parsedStyle as PopupStyleOption);
       const isCustomized = Boolean(parsed.popupStyleCustomized) || hasExplicitNonCapsule;
 
       const sanitizedStyle: PopupStyleOption =
         hasExplicitNonCapsule
-          ? (parsed.popupStyle as PopupStyleOption)
-          : parsed.popupStyle === 'dynamic-island' && isCustomized
+          ? (parsedStyle as PopupStyleOption)
+          : parsedStyle === 'dynamic-island' && isCustomized
           ? 'dynamic-island'
           : 'glass-card';
+
+      const sanitizedAnim: PopupAnimationOption = VALID_POPUP_ANIMATIONS.includes(
+        parsed.popupAnimation as PopupAnimationOption
+      )
+        ? (parsed.popupAnimation as PopupAnimationOption)
+        : 'slide-top';
+
+      const sanitizedColorTheme: PopupColorThemeOption = VALID_POPUP_COLOR_THEMES.includes(
+        parsed.popupColorTheme as PopupColorThemeOption
+      )
+        ? (parsed.popupColorTheme as PopupColorThemeOption)
+        : 'theme';
+
+      const sanitizedIconStyle: PopupIconStyleOption = VALID_POPUP_ICON_STYLES.includes(
+        parsed.popupIconStyle as PopupIconStyleOption
+      )
+        ? (parsed.popupIconStyle as PopupIconStyleOption)
+        : 'bell';
+
+      const sanitizedDefaultTarget =
+        typeof parsed.popupDefaultTarget === 'number' &&
+        Number.isFinite(parsed.popupDefaultTarget) &&
+        parsed.popupDefaultTarget >= 0
+          ? Math.min(10000, Math.floor(parsed.popupDefaultTarget))
+          : 0;
 
       const theme = parsed.theme || 'obsidian-titanium';
       const customAccent =
@@ -311,13 +381,16 @@ function loadSettings(): AppSettings {
         language: 'ar',
         fontSizeStep: 1,
         autoAdvance: true,
-        popupAnimation: 'slide-top',
         chapterLayout: 'grid-4',
         ...parsed,
         uiStyle: sanitizedUiStyle,
         customAccent,
         popupStyle: sanitizedStyle,
         popupStyleCustomized: isCustomized,
+        popupAnimation: sanitizedAnim,
+        popupColorTheme: sanitizedColorTheme,
+        popupIconStyle: sanitizedIconStyle,
+        popupDefaultTarget: sanitizedDefaultTarget,
         popupPosition:
           parsed.popupPosition === 'center' || parsed.popupPosition === 'bottom'
             ? parsed.popupPosition
@@ -336,6 +409,9 @@ function loadSettings(): AppSettings {
     popupStyle: 'glass-card',
     popupStyleCustomized: false,
     popupAnimation: 'slide-top',
+    popupColorTheme: 'theme',
+    popupIconStyle: 'bell',
+    popupDefaultTarget: 0,
     popupPosition: 'top',
     chapterLayout: 'grid-4',
     uiStyle: 'classic',
@@ -443,11 +519,25 @@ function loadFloatingTasbihState(): FloatingTasbihState {
     const raw = localStorage.getItem(FLOATING_TASBIH_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FloatingTasbihState>;
+      const validShapes: FloatingTasbihShapeOption[] = [
+        'classic-ring',
+        'golden-rosary',
+        'modern-capsule',
+        'digital-tally',
+        'arabesque-octagram',
+        'lotus-mihrab',
+      ];
+      const shapeStyle =
+        parsed.shapeStyle && validShapes.includes(parsed.shapeStyle as FloatingTasbihShapeOption)
+          ? (parsed.shapeStyle as FloatingTasbihShapeOption)
+          : 'golden-rosary';
+
       return {
         enabled: isAndroidNative ? false : Boolean(parsed.enabled),
         count: Math.max(0, Number(parsed.count) || 0),
         target: Math.max(0, Number(parsed.target ?? 33) || 0),
         presetId: typeof parsed.presetId === 'string' ? parsed.presetId : 'free',
+        shapeStyle,
       };
     }
   } catch {
@@ -458,6 +548,7 @@ function loadFloatingTasbihState(): FloatingTasbihState {
     count: 0,
     target: 33,
     presetId: 'free',
+    shapeStyle: 'golden-rosary',
   };
 }
 
@@ -570,6 +661,11 @@ export default function App() {
   const [activeFilter, setActiveFilter] = useState<ChapterFilter>('all');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<ActiveBannerAlert | null>(null);
+  const bannerAlertRef = useRef<ActiveBannerAlert | null>(null);
+  bannerAlertRef.current = bannerAlert;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const lastBrowserAlertAtRef = useRef<number>(0);
   const [showSplash, setShowSplash] = useState(true);
   const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(() => {
     if (!isAndroidNative) return false;
@@ -1515,6 +1611,8 @@ export default function App() {
       const targetCount =
         overrideTargetCount && overrideTargetCount > 0
           ? overrideTargetCount
+          : settings.popupDefaultTarget && settings.popupDefaultTarget > 0
+          ? settings.popupDefaultTarget
           : pickRandomTargetCount();
       const categoryLabel = t.absoluteCategories[picked.category];
       const alertId = String(Date.now());
@@ -1531,6 +1629,18 @@ export default function App() {
           settings.language
         );
         return;
+      }
+
+      // Prevent interrupting an active tasbih session or stacking overlapping non-preview popups & audio
+      if (!inAppOnly) {
+        const active = bannerAlertRef.current;
+        if (active && !active.completed && active.currentCount > 0) {
+          return;
+        }
+        if (Date.now() - lastBrowserAlertAtRef.current < 30_000) {
+          return;
+        }
+        lastBrowserAlertAtRef.current = Date.now();
       }
 
       if (!inAppOnly && isNativePlatform()) {
@@ -1611,13 +1721,19 @@ export default function App() {
         }
       }
     },
-    [settings.language, settings.popupStyle, t]
+    [settings.language, settings.popupDefaultTarget, settings.popupStyle, t]
   );
 
   // Pre-schedule upcoming Dhikr + Sunnah & Golden Window alarms + Fasting reminders whenever rules/toggles/language change on Android
   useEffect(() => {
     if (!isNativePlatform() && !hasHisnNativeBridge()) return;
-    setNativePopupConfig(settings.popupStyle, settings.popupAnimation, settings.language);
+    setNativePopupConfig(
+      settings.popupStyle,
+      settings.popupAnimation,
+      settings.language,
+      settings.popupColorTheme || 'theme',
+      settings.popupIconStyle || 'bell'
+    );
     setNativePopupPosition(settings.popupPosition || 'top');
     void scheduleNativeReminders(
       reminders,
@@ -1629,13 +1745,34 @@ export default function App() {
       coords,
       fastingConfig,
       settings.popupStyle,
-      sunnahTimes
+      sunnahTimes,
+      settings.popupDefaultTarget || 0
     );
-  }, [reminders, sunnahAlerts, sunnahTimes, sunnahSoundRevision, coords, settings.language, settings.popupStyle, settings.popupAnimation, fastingConfig, t.absoluteCategories, t.targetLabel, t.timesLabel]);
+  }, [
+    reminders,
+    sunnahAlerts,
+    sunnahTimes,
+    sunnahSoundRevision,
+    coords,
+    settings.language,
+    settings.popupStyle,
+    settings.popupAnimation,
+    settings.popupColorTheme,
+    settings.popupIconStyle,
+    settings.popupDefaultTarget,
+    settings.popupPosition,
+    fastingConfig,
+    t.absoluteCategories,
+    t.targetLabel,
+    t.timesLabel,
+  ]);
 
-  // Auto-dismiss banner: 2.2s after completion, custom preview duration, or 25s if untouched
+  // Never auto-dismiss once user begins tapping tasbih; otherwise 2.2s after completion or 25s if untouched
   useEffect(() => {
     if (!bannerAlert) return;
+    if (!bannerAlert.completed && bannerAlert.currentCount > 0 && !bannerAlert.previewAutoCloseMs) {
+      return;
+    }
     const delay = bannerAlert.completed ? 2200 : (bannerAlert.previewAutoCloseMs ?? 25000);
     const timer = window.setTimeout(() => setBannerAlert(null), delay);
     return () => window.clearTimeout(timer);
@@ -1649,6 +1786,14 @@ export default function App() {
       const nowMs = now.getTime();
       const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const todayKey = getTodayDateKey();
+
+      // Never overwrite an active tasbih session or fire multiple overlapping popups together
+      const activeSession = bannerAlertRef.current;
+      const isUserDoingTasbih = Boolean(
+        activeSession && !activeSession.completed && activeSession.currentCount > 0
+      );
+      let dispatchedThisTick =
+        isUserDoingTasbih || nowMs - lastBrowserAlertAtRef.current < 30_000;
 
       let changed = false;
       const updated = reminders.map((rule) => {
@@ -1686,7 +1831,8 @@ export default function App() {
           }
         }
 
-        if (shouldFire) {
+        if (shouldFire && !dispatchedThisTick) {
+          dispatchedThisTick = true;
           changed = true;
           const cat: AbsoluteDhikrCategory = rule.category || 'baqiyat';
           void fireAbsoluteNotification(cat, rule.dhikrText, false, rule.targetCount);
@@ -1705,15 +1851,17 @@ export default function App() {
       }
 
       // Check upcoming Sunnah & Golden Window events (1-minute grace window per event per day)
-      const events = getUpcomingSunnahScheduleEvents(
-        new Date(nowMs - 60000),
-        coords,
-        sunnahAlerts,
-        settings.language,
-        1,
-        sunnahTimes
-      );
-      if (events.length > 0) {
+      const events = !dispatchedThisTick
+        ? getUpcomingSunnahScheduleEvents(
+            new Date(nowMs - 60000),
+            coords,
+            sunnahAlerts,
+            settings.language,
+            1,
+            sunnahTimes
+          )
+        : [];
+      if (events.length > 0 && !dispatchedThisTick) {
         let firedMap: Record<string, boolean> = {};
         try {
           firedMap = JSON.parse(localStorage.getItem('hisn_sunnah_fired_v1') || '{}');
@@ -1726,6 +1874,8 @@ export default function App() {
             const dedupeKey = ev.idKey;
             if (!firedMap[dedupeKey]) {
               firedMap[dedupeKey] = true;
+              dispatchedThisTick = true;
+              lastBrowserAlertAtRef.current = nowMs;
               try {
                 localStorage.setItem('hisn_sunnah_fired_v1', JSON.stringify(firedMap));
               } catch {
@@ -1777,7 +1927,7 @@ export default function App() {
       }
 
       // Check upcoming Voluntary Fasting events (1-minute grace window)
-      if (fastingConfig.enabled) {
+      if (fastingConfig.enabled && !dispatchedThisTick) {
         const fastingEvents = getUpcomingFastingEvents(
           new Date(nowMs - 60000),
           fastingConfig,
@@ -1797,6 +1947,8 @@ export default function App() {
               const dedupeKey = ev.idKey;
               if (!firedFastingMap[dedupeKey]) {
                 firedFastingMap[dedupeKey] = true;
+                dispatchedThisTick = true;
+                lastBrowserAlertAtRef.current = nowMs;
                 try {
                   localStorage.setItem('hisn_fasting_fired_v1', JSON.stringify(firedFastingMap));
                 } catch {
@@ -1943,7 +2095,8 @@ export default function App() {
           coords,
           fastingConfig,
           settings.popupStyle,
-          sunnahTimes
+          sunnahTimes,
+          settings.popupDefaultTarget || 0
         );
       }
       return res;
@@ -2011,6 +2164,23 @@ export default function App() {
     );
   };
 
+  const handleBannerChangeTarget = useCallback(
+    (nextTarget: number) => {
+      if (!Number.isFinite(nextTarget) || nextTarget < 1) return;
+      const clampedTarget = Math.min(10000, Math.floor(nextTarget));
+      setBannerAlert((prev) => {
+        if (!prev) return null;
+        const isCompleted = prev.currentCount >= clampedTarget;
+        return {
+          ...prev,
+          targetCount: clampedTarget,
+          completed: isCompleted,
+        };
+      });
+    },
+    []
+  );
+
   const handleSelectScreen = (screen: ActiveScreen) => {
     setActiveScreen(screen);
     setSelectedChapterId(null);
@@ -2031,78 +2201,166 @@ export default function App() {
     setAudioJumpTarget({ chapterId, dhikrId, token: Date.now() });
   }, []);
 
+  const triggerStudioPreview = useCallback(
+    (
+      next: AppSettings,
+      opts?: { liveUpdate?: boolean; replayAnim?: boolean; autoCloseMs?: number }
+    ) => {
+      const target =
+        next.popupDefaultTarget && next.popupDefaultTarget > 0
+          ? next.popupDefaultTarget
+          : bannerAlertRef.current?.targetCount || 10;
+      const replayAnim = opts?.replayAnim ?? false;
+      const liveUpdate = opts?.liveUpdate ?? !replayAnim;
+      const autoCloseMs = opts?.autoCloseMs ?? 0;
+
+      setNativePopupConfig(
+        next.popupStyle,
+        next.popupAnimation,
+        next.language,
+        next.popupColorTheme || 'theme',
+        next.popupIconStyle || 'bell'
+      );
+
+      if (isAndroidNative || hasHisnNativeBridge()) {
+        const bridge = (window as any).HisnNative;
+        const title = t.absoluteCategories['baqiyat'];
+        const body = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ';
+        if (typeof bridge?.previewStyledPopup === 'function') {
+          bridge.previewStyledPopup(
+            next.popupStyle,
+            next.popupAnimation,
+            next.popupColorTheme || 'theme',
+            next.popupIconStyle || 'bell',
+            title,
+            body,
+            target,
+            next.language,
+            liveUpdate,
+            autoCloseMs
+          );
+          return;
+        }
+        if (replayAnim && autoCloseMs > 0 && typeof bridge?.previewPopupAnimation === 'function') {
+          bridge.previewPopupAnimation(
+            next.popupStyle,
+            next.popupAnimation,
+            title,
+            body,
+            target,
+            next.language
+          );
+          return;
+        }
+        bridge?.showStyledPopup?.(
+          next.popupStyle,
+          title,
+          body,
+          target,
+          next.language
+        );
+        return;
+      }
+
+      const existing = bannerAlertRef.current;
+      if (existing) {
+        setBannerAlert((prev) =>
+          prev
+            ? {
+                ...prev,
+                targetCount:
+                  next.popupDefaultTarget && next.popupDefaultTarget > 0
+                    ? next.popupDefaultTarget
+                    : prev.targetCount,
+                completed:
+                  prev.currentCount >=
+                  (next.popupDefaultTarget && next.popupDefaultTarget > 0
+                    ? next.popupDefaultTarget
+                    : prev.targetCount),
+                previewAutoCloseMs: autoCloseMs > 0 ? autoCloseMs : undefined,
+                animNonce: replayAnim ? (prev.animNonce ?? 0) + 1 : prev.animNonce ?? 0,
+              }
+            : null
+        );
+        return;
+      }
+
+      void fireAbsoluteNotification(
+        'baqiyat',
+        undefined,
+        true,
+        next.popupDefaultTarget && next.popupDefaultTarget > 0 ? next.popupDefaultTarget : undefined,
+        autoCloseMs > 0 ? autoCloseMs : undefined
+      );
+    },
+    [fireAbsoluteNotification, t.absoluteCategories]
+  );
+
   const handleUpdatePopupSettings = (
     style: PopupStyleOption,
     anim: PopupAnimationOption
   ) => {
-    setSettings((prev) => ({
-      ...prev,
+    const curr = settingsRef.current;
+    const next: AppSettings = {
+      ...curr,
       popupStyle: style,
       popupStyleCustomized: true,
       popupAnimation: anim,
-    }));
-    setNativePopupConfig(style, anim, settings.language);
-    if (isAndroidNative || hasHisnNativeBridge()) {
-      (window as any).HisnNative?.showStyledPopup?.(
-        style,
-        t.absoluteCategories['baqiyat'],
-        'سُبحان الله وبحمده، سُبحان الله العظيم',
-        33,
-        settings.language
-      );
-      return;
-    }
-    void fireAbsoluteNotification('baqiyat', undefined, true);
+    };
+    settingsRef.current = next;
+    setSettings(next);
+    triggerStudioPreview(next, { liveUpdate: true, replayAnim: false, autoCloseMs: 0 });
   };
+
+  const handleUpdatePopupExtras = useCallback(
+    (partial: {
+      popupColorTheme?: PopupColorThemeOption;
+      popupIconStyle?: PopupIconStyleOption;
+      popupDefaultTarget?: number;
+    }) => {
+      const curr = settingsRef.current;
+      const next: AppSettings = { ...curr, ...partial };
+      settingsRef.current = next;
+      setSettings(next);
+      triggerStudioPreview(next, { liveUpdate: true, replayAnim: false, autoCloseMs: 0 });
+    },
+    [triggerStudioPreview]
+  );
 
   const handleChangePopupPosition = useCallback(
     (pos: PopupPositionOption, preview = false) => {
       if (preview) {
         writePersistedPopupRatio(presetToRatio(pos));
       }
-      setSettings((prev) => ({ ...prev, popupPosition: pos }));
+      const curr = settingsRef.current;
+      const next: AppSettings = { ...curr, popupPosition: pos };
+      settingsRef.current = next;
+      setSettings(next);
       setNativePopupPosition(pos);
-      if (preview && !isAndroidNative && !hasHisnNativeBridge()) {
-        void fireAbsoluteNotification('baqiyat', undefined, true);
+      if (preview) {
+        triggerStudioPreview(next, { liveUpdate: true, replayAnim: false, autoCloseMs: 0 });
       }
     },
-    [fireAbsoluteNotification, isAndroidNative]
+    [triggerStudioPreview]
   );
 
   const handlePreviewEntryExit = useCallback(
-    (animId?: PopupAnimationOption) => {
-      const targetAnim = animId ?? settings.popupAnimation;
-      if (animId && animId !== settings.popupAnimation) {
-        setSettings((prev) => ({ ...prev, popupAnimation: animId }));
+    (animId?: PopupAnimationOption, autoCloseAfterPreview = false) => {
+      const curr = settingsRef.current;
+      const targetAnim = animId ?? curr.popupAnimation;
+      const next: AppSettings =
+        targetAnim !== curr.popupAnimation ? { ...curr, popupAnimation: targetAnim } : curr;
+      if (next !== curr) {
+        settingsRef.current = next;
+        setSettings(next);
       }
-      setNativePopupConfig(settings.popupStyle, targetAnim, settings.language);
-
-      if (isAndroidNative || hasHisnNativeBridge()) {
-        const bridge = (window as any).HisnNative;
-        if (typeof bridge?.previewPopupAnimation === 'function') {
-          bridge.previewPopupAnimation(
-            settings.popupStyle,
-            targetAnim,
-            t.absoluteCategories['baqiyat'],
-            'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-            10,
-            settings.language
-          );
-          return;
-        }
-        bridge?.showStyledPopup?.(
-          settings.popupStyle,
-          t.absoluteCategories['baqiyat'],
-          'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-          10,
-          settings.language
-        );
-        return;
-      }
-
-      void fireAbsoluteNotification('baqiyat', undefined, true, 10, 1850);
+      triggerStudioPreview(next, {
+        liveUpdate: false,
+        replayAnim: true,
+        autoCloseMs: autoCloseAfterPreview ? 2400 : 0,
+      });
     },
-    [fireAbsoluteNotification, settings.language, settings.popupAnimation, settings.popupStyle, t.absoluteCategories]
+    [triggerStudioPreview]
   );
 
   const viewKey = selectedChapter ? `reader-${selectedChapter.id}` : activeScreen;
@@ -2127,6 +2385,7 @@ export default function App() {
       target: nextState.target,
       presetId: nextState.presetId,
       dhikr: preset?.arabic ?? '',
+      shapeStyle: nextState.shapeStyle || 'golden-rosary',
     });
   }, []);
 
@@ -2176,6 +2435,17 @@ export default function App() {
       const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, presetId };
       floatingTasbihRef.current = nextState;
       setFloatingTasbih(nextState);
+      pushTasbihToNative(nextState);
+    },
+    [pushTasbihToNative]
+  );
+
+  const handleFloatingTasbihShape = useCallback(
+    (shapeStyle: FloatingTasbihShapeOption) => {
+      const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, shapeStyle };
+      floatingTasbihRef.current = nextState;
+      setFloatingTasbih(nextState);
+      setSettings((prev) => ({ ...prev, floatingTasbihShape: shapeStyle }));
       pushTasbihToNative(nextState);
     },
     [pushTasbihToNative]
@@ -2269,8 +2539,11 @@ export default function App() {
           language={settings.language}
           popupStyle={settings.popupStyle}
           popupAnimation={settings.popupAnimation}
+          popupColorTheme={settings.popupColorTheme || 'theme'}
+          popupIconStyle={settings.popupIconStyle || 'bell'}
           popupPosition={settings.popupPosition || 'top'}
           onChangePopupPosition={(pos) => handleChangePopupPosition(pos, false)}
+          onChangeTarget={handleBannerChangeTarget}
           onDismiss={() => setBannerAlert(null)}
           onTapTasbih={handleBannerTasbihTap}
         />
@@ -2285,6 +2558,7 @@ export default function App() {
           onReset={handleFloatingTasbihReset}
           onChangeTarget={handleFloatingTasbihTarget}
           onChangePreset={handleFloatingTasbihPreset}
+          onChangeShape={handleFloatingTasbihShape}
           onHide={() => setFloatingTasbih((prev) => ({ ...prev, enabled: false }))}
         />
       )}
@@ -2402,8 +2676,12 @@ export default function App() {
                 tasbihLog={tasbihLog}
                 popupStyle={settings.popupStyle}
                 popupAnimation={settings.popupAnimation}
+                popupColorTheme={settings.popupColorTheme || 'theme'}
+                popupIconStyle={settings.popupIconStyle || 'bell'}
+                popupDefaultTarget={settings.popupDefaultTarget || 0}
                 popupPosition={settings.popupPosition || 'top'}
                 onUpdatePopupSettings={handleUpdatePopupSettings}
+                onUpdatePopupExtras={handleUpdatePopupExtras}
                 onChangePopupPosition={handleChangePopupPosition}
                 onPreviewEntryExitAnimation={handlePreviewEntryExit}
                 permissionState={permissionState}
@@ -2420,6 +2698,10 @@ export default function App() {
                   nativeFloatingTasbihVisible || floatingTasbih.enabled
                 }
                 onToggleFloatingTasbih={handleToggleFloatingTasbih}
+                floatingTasbihShape={
+                  floatingTasbih.shapeStyle || settings.floatingTasbihShape || 'golden-rosary'
+                }
+                onChangeFloatingTasbihShape={handleFloatingTasbihShape}
                 fastingConfig={fastingConfig}
                 onUpdateFastingConfig={handleUpdateFastingConfig}
                 onTestFastingAlert={handleTestFastingAlert}
@@ -2458,6 +2740,8 @@ export default function App() {
                   favoriteChapterIds={favoriteChapterIds}
                   onToggleFavoriteChapter={handleToggleFavoriteChapter}
                   onSelectChapter={handleOpenChapter}
+                  onTapDhikr={handleTapDhikr}
+                  onChangeLayoutMode={(mode) => handleUpdateSettings({ chapterLayout: mode })}
                   progress={progress}
                   isCompleteDataset={isCompleteDataset}
                 />

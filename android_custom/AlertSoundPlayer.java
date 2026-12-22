@@ -11,6 +11,7 @@ import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -30,6 +31,8 @@ public final class AlertSoundPlayer {
     private static MediaPlayer activeMediaPlayer;
     private static Runnable stopTimerRunnable;
     private static long playbackToken = 0L;
+    private static String lastPlayedSoundId = null;
+    private static long lastPlayedAtMs = 0L;
 
     private AlertSoundPlayer() {}
 
@@ -97,6 +100,14 @@ public final class AlertSoundPlayer {
 
     public static void playSound(Context context, String soundId) {
         if (context == null || soundId == null) return;
+        long nowMs = SystemClock.elapsedRealtime();
+        synchronized (LOCK) {
+            if (soundId.equals(lastPlayedSoundId) && (nowMs - lastPlayedAtMs) < 450L) {
+                return;
+            }
+            lastPlayedSoundId = soundId;
+            lastPlayedAtMs = nowMs;
+        }
         stop();
         if ("silent".equals(soundId) || soundId.endsWith("-silent")) return;
 
@@ -202,9 +213,11 @@ public final class AlertSoundPlayer {
                 mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
             }
             mp.setDataSource(audioFile.getAbsolutePath());
+            mp.setLooping(false);
             mp.prepare();
 
             final MediaPlayer created = mp;
+            created.setLooping(false);
             created.setOnCompletionListener(player -> {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {
@@ -365,9 +378,11 @@ public final class AlertSoundPlayer {
                 return false;
             }
 
+            mp.setLooping(false);
             mp.prepare();
 
             final MediaPlayer created = mp;
+            created.setLooping(false);
             created.setOnCompletionListener(player -> {
                 synchronized (LOCK) {
                     if (activeMediaPlayer == created) {

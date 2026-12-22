@@ -138,9 +138,38 @@ export type PopupStyleOption =
   | 'dynamic-island'
   | 'glass-card'
   | 'side-ribbon'
-  | 'floating-bubble';
+  | 'floating-bubble'
+  | 'arch-mihrab'
+  | 'royal-banner'
+  | 'crystal-prism'
+  | 'compact-ticker';
 
-export type PopupAnimationOption = 'slide-top' | 'glow-fade' | 'elastic-bounce' | 'center-expand';
+export type PopupAnimationOption =
+  | 'slide-top'
+  | 'glow-fade'
+  | 'elastic-bounce'
+  | 'center-expand'
+  | 'bottom-rise'
+  | 'side-glide'
+  | 'flip-unfold'
+  | 'ripple-bloom';
+
+export type PopupColorThemeOption =
+  | 'theme'
+  | 'emerald-gold'
+  | 'midnight-sapphire'
+  | 'desert-amber'
+  | 'rose-pearl'
+  | 'royal-violet'
+  | 'ivory-gold';
+
+export type PopupIconStyleOption =
+  | 'bell'
+  | 'gem'
+  | 'crescent'
+  | 'beads'
+  | 'lantern'
+  | 'star-eight';
 
 export type PopupPositionOption = 'top' | 'center' | 'bottom';
 
@@ -193,6 +222,14 @@ export interface LocationSelection {
   adjustments?: PrayerTimeAdjustments;
 }
 
+export type FloatingTasbihShapeOption =
+  | 'classic-ring'
+  | 'golden-rosary'
+  | 'modern-capsule'
+  | 'digital-tally'
+  | 'arabesque-octagram'
+  | 'lotus-mihrab';
+
 export interface AppSettings {
   theme: ThemeId;
   customAccent: string | null;
@@ -202,7 +239,11 @@ export interface AppSettings {
   popupStyle: PopupStyleOption;
   popupStyleCustomized?: boolean;
   popupAnimation: PopupAnimationOption;
+  popupColorTheme?: PopupColorThemeOption;
+  popupIconStyle?: PopupIconStyleOption;
+  popupDefaultTarget?: number; // 0 = auto random
   popupPosition?: PopupPositionOption;
+  floatingTasbihShape?: FloatingTasbihShapeOption;
   chapterLayout?: ChapterLayoutMode;
   uiStyle?: UiStyleMode;
 }

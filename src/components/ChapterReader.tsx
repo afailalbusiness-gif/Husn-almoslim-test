@@ -754,6 +754,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const [audioPanelOpen, setAudioPanelOpen] = useState(false);
   const [cinemaState, setCinemaState] = useState<{ index: number; initialRotation: number } | null>(null);
   const [mediaExportIndex, setMediaExportIndex] = useState<number | null>(null);
+  const [mediaExportMultiOpen, setMediaExportMultiOpen] = useState(false);
   const [ambientScene, setAmbientScene] = useState<AmbientSceneId>(() => loadAmbientScenePreference());
   const [burstIds, setBurstIds] = useState<Record<number, number>>({});
   const [flashIds, setFlashIds] = useState<Record<number, number>>({});
@@ -990,6 +991,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   );
 
   const handleOpenMediaExport = useCallback((_item: DhikrItem, idx: number) => {
+    setMediaExportMultiOpen(false);
     setMediaExportIndex(idx);
   }, []);
 
@@ -1237,6 +1239,26 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate max-w-[110px] sm:max-w-none">{audioLabels.audioSettings}</span>
             </button>
+            {chapter.items.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaExportMultiOpen(true);
+                  setMediaExportIndex(0);
+                }}
+                title="تحديد وتنزيل عدة أذكار"
+                aria-label="تحديد وتنزيل عدة أذكار"
+                className="h-9 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
+                  borderColor: 'rgba(var(--accent-gold-rgb), 0.34)',
+                  color: 'var(--accent-gold)',
+                }}
+              >
+                <Film className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">تنزيل متعدد</span>
+              </button>
+            )}
           </div>
 
           {allChapterCached && !isChapterDownloading && (
@@ -1656,7 +1678,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           }}
           ambientScene={ambientScene}
           onChangeAmbientScene={handleChangeAmbientScene}
-          onOpenMediaExport={() => setMediaExportIndex(cinemaState.index)}
+          onOpenMediaExport={() => {
+            setMediaExportMultiOpen(false);
+            setMediaExportIndex(cinemaState.index);
+          }}
         />
       )}
 
@@ -1664,12 +1689,16 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       {mediaExportIndex !== null && chapter.items[mediaExportIndex] && (
         <DhikrMediaExportModal
           isOpen={mediaExportIndex !== null}
-          onClose={() => setMediaExportIndex(null)}
+          onClose={() => {
+            setMediaExportIndex(null);
+            setMediaExportMultiOpen(false);
+          }}
           chapter={chapter}
           item={chapter.items[mediaExportIndex]}
           language={language}
           ambientScene={ambientScene}
           onChangeAmbientScene={handleChangeAmbientScene}
+          initialMultiSelectOpen={mediaExportMultiOpen}
         />
       )}
     </div>

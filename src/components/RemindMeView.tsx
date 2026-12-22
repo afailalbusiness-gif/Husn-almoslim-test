@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Activity,
   ArrowDownToLine,
+  ArrowUpFromLine,
   Award,
   BellOff,
   BellRing,
@@ -10,6 +11,7 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
+  ChevronUp,
   Clock,
   CloudRain,
   Crown,
@@ -17,18 +19,22 @@ import {
   Droplets,
   Eye,
   FileAudio,
+  Gem,
   Maximize2,
   Moon,
+  MoveHorizontal,
   Palette,
   Play,
   Radio,
   RefreshCw,
+  RotateCw,
   Settings,
   ShieldCheck,
   Shuffle,
   Sparkles,
   Square,
   Sun,
+  SunMedium,
   Trash2,
   Upload,
   Vibrate,
@@ -43,8 +49,11 @@ import type {
   AbsoluteDhikrCategory,
   DailyTasbihLog,
   FastingReminderConfig,
+  FloatingTasbihShapeOption,
   LanguageCode,
   PopupAnimationOption,
+  PopupColorThemeOption,
+  PopupIconStyleOption,
   PopupPositionOption,
   PopupStyleOption,
   RawatibCustomTimes,
@@ -56,6 +65,7 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
+import { FLOATING_TASBIH_SHAPES, FloatingTasbihShapePreview } from './FloatingTasbihOrb';
 import {
   openNativeAppSettings,
   openNativeOverlayNoticeSettings,
@@ -104,10 +114,21 @@ interface RemindMeViewProps {
   tasbihLog: DailyTasbihLog;
   popupStyle: PopupStyleOption;
   popupAnimation: PopupAnimationOption;
+  popupColorTheme?: PopupColorThemeOption;
+  popupIconStyle?: PopupIconStyleOption;
+  popupDefaultTarget?: number;
   popupPosition?: PopupPositionOption;
   onUpdatePopupSettings: (style: PopupStyleOption, anim: PopupAnimationOption) => void;
+  onUpdatePopupExtras?: (partial: {
+    popupColorTheme?: PopupColorThemeOption;
+    popupIconStyle?: PopupIconStyleOption;
+    popupDefaultTarget?: number;
+  }) => void;
   onChangePopupPosition?: (pos: PopupPositionOption, preview?: boolean) => void;
-  onPreviewEntryExitAnimation?: (animId?: PopupAnimationOption) => void;
+  onPreviewEntryExitAnimation?: (
+    animId?: PopupAnimationOption,
+    autoCloseAfterPreview?: boolean
+  ) => void;
   permissionState: NotificationPermission | 'unsupported';
   onRequestPermission: () => Promise<NotificationPermission | 'unsupported' | void> | void;
   onAddReminder: (rule: Omit<ReminderRule, 'id'>) => void;
@@ -120,6 +141,8 @@ interface RemindMeViewProps {
   onUpdateSunnahTimes: (next: SunnahTimesConfig) => void;
   floatingTasbihEnabled: boolean;
   onToggleFloatingTasbih: () => void;
+  floatingTasbihShape?: FloatingTasbihShapeOption;
+  onChangeFloatingTasbihShape?: (shape: FloatingTasbihShapeOption) => void;
   fastingConfig: FastingReminderConfig;
   onUpdateFastingConfig: (partial: Partial<FastingReminderConfig>) => void;
   onTestFastingAlert: () => void;
@@ -154,6 +177,10 @@ const POPUP_STYLES: PopupStyleOption[] = [
   'dynamic-island',
   'side-ribbon',
   'floating-bubble',
+  'arch-mihrab',
+  'royal-banner',
+  'crystal-prism',
+  'compact-ticker',
 ];
 
 const POPUP_ANIMATIONS: PopupAnimationOption[] = [
@@ -161,7 +188,71 @@ const POPUP_ANIMATIONS: PopupAnimationOption[] = [
   'glow-fade',
   'elastic-bounce',
   'center-expand',
+  'bottom-rise',
+  'side-glide',
+  'flip-unfold',
+  'ripple-bloom',
 ];
+
+const POPUP_COLOR_THEMES: Array<{
+  id: PopupColorThemeOption;
+  surface: string;
+  accent: string;
+  gold: string;
+}> = [
+  { id: 'theme', surface: 'var(--bg-surface-strong)', accent: 'var(--accent)', gold: 'var(--accent-gold)' },
+  { id: 'emerald-gold', surface: '#0B241E', accent: '#10B981', gold: '#F59E0B' },
+  { id: 'midnight-sapphire', surface: '#0E172E', accent: '#38BDF8', gold: '#FBBF24' },
+  { id: 'desert-amber', surface: '#25190E', accent: '#F59E0B', gold: '#FDE68A' },
+  { id: 'rose-pearl', surface: '#27121E', accent: '#F472B6', gold: '#FCD34D' },
+  { id: 'royal-violet', surface: '#1C1330', accent: '#A78BFA', gold: '#F59E0B' },
+  { id: 'ivory-gold', surface: '#FBF7EE', accent: '#B45309', gold: '#047857' },
+];
+
+const POPUP_ICON_STYLES: PopupIconStyleOption[] = [
+  'bell',
+  'gem',
+  'crescent',
+  'beads',
+  'lantern',
+  'star-eight',
+];
+
+const POPUP_TARGET_SUGGESTIONS = [0, 5, 10, 15, 20, 30, 33, 50, 100];
+
+const PopupIconMiniGlyph: React.FC<{ iconId: PopupIconStyleOption; active: boolean }> = ({
+  iconId,
+  active,
+}) => {
+  const color = active ? 'var(--accent)' : 'var(--text-secondary)';
+  const gold = 'var(--accent-gold)';
+  if (iconId === 'bell') return <BellRing className="w-3.5 h-3.5" style={{ color }} />;
+  if (iconId === 'gem') return <Gem className="w-3.5 h-3.5" style={{ color }} />;
+  if (iconId === 'crescent') return <Moon className="w-3.5 h-3.5" style={{ color }} />;
+  if (iconId === 'beads') {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" aria-hidden="true">
+        <circle cx="12" cy="10" r="6" stroke={color} strokeWidth="1.9" strokeDasharray="2 2.2" strokeLinecap="round" />
+        <circle cx="12" cy="16" r="1.8" fill={gold} />
+      </svg>
+    );
+  }
+  if (iconId === 'lantern') {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" aria-hidden="true">
+        <path d="M12 2.5v2M9 6.5h6l1.5 3.5-1.5 7H9l-1.5-7L9 6.5ZM9.5 19.5h5" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="12" cy="12" r="1.6" fill={gold} />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" aria-hidden="true">
+      <rect x="6" y="6" width="12" height="12" rx="1.5" stroke={color} strokeWidth="1.6" />
+      <rect x="6" y="6" width="12" height="12" rx="1.5" transform="rotate(45 12 12)" stroke={gold} strokeWidth="1.4" />
+      <circle cx="12" cy="12" r="1.7" fill={color} />
+    </svg>
+  );
+};
 
 const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean }> = ({
   styleId,
@@ -204,6 +295,52 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
     );
   }
 
+  if (styleId === 'arch-mihrab') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <path d="M9 26V13.5C9 8.8 14.5 5.5 22 5.5C29.5 5.5 35 8.8 35 13.5V26Z" fill="rgba(var(--accent-rgb), 0.16)" stroke={gold} strokeWidth="1.2" />
+        <line x1="15" y1="15" x2="29" y2="15" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="17" y1="19.5" x2="27" y2="19.5" stroke={gold} strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (styleId === 'royal-banner') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <rect x="5" y="6" width="34" height="19" rx="3" fill="rgba(var(--accent-gold-rgb), 0.14)" stroke={gold} strokeWidth="1.2" />
+        <rect x="5" y="6" width="34" height="4" rx="1.5" fill={gold} fillOpacity="0.45" />
+        <line x1="11" y1="15" x2="33" y2="15" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <rect x="15" y="19" width="14" height="3.5" rx="1.75" fill={gold} />
+      </svg>
+    );
+  }
+
+  if (styleId === 'crystal-prism') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <polygon points="10,6 34,6 38,16 34,26 10,26 6,16" fill="rgba(var(--accent-rgb), 0.16)" stroke={stroke} strokeWidth="1.2" />
+        <line x1="13" y1="14" x2="31" y2="14" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="16" y1="19" x2="28" y2="19" stroke={gold} strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (styleId === 'compact-ticker') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
+        <rect x="5" y="10" width="34" height="12" rx="6" fill="rgba(var(--accent-rgb), 0.18)" stroke={stroke} strokeWidth="1.2" />
+        <circle cx="10.5" cy="16" r="2.6" fill={gold} />
+        <line x1="16" y1="16" x2="28" y2="16" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="33.5" cy="16" r="2.8" fill={stroke} />
+      </svg>
+    );
+  }
+
   return (
     <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
       <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
@@ -222,6 +359,10 @@ const AnimationMiniIcon: React.FC<{ animId: PopupAnimationOption; active: boolea
   if (animId === 'slide-top') return <ArrowDownToLine className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'glow-fade') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'elastic-bounce') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'bottom-rise') return <ArrowUpFromLine className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'side-glide') return <MoveHorizontal className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'flip-unfold') return <RotateCw className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'ripple-bloom') return <SunMedium className="w-4 h-4 shrink-0" style={{ color }} />;
   return <Maximize2 className="w-4 h-4 shrink-0" style={{ color }} />;
 };
 
@@ -552,8 +693,12 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   tasbihLog,
   popupStyle,
   popupAnimation,
+  popupColorTheme = 'theme',
+  popupIconStyle = 'bell',
+  popupDefaultTarget = 0,
   popupPosition = 'top',
   onUpdatePopupSettings,
+  onUpdatePopupExtras,
   onChangePopupPosition,
   onPreviewEntryExitAnimation,
   onAddReminder,
@@ -566,6 +711,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   onUpdateSunnahTimes,
   floatingTasbihEnabled,
   onToggleFloatingTasbih,
+  floatingTasbihShape = 'golden-rosary',
+  onChangeFloatingTasbihShape,
   fastingConfig,
   onUpdateFastingConfig,
   onTestFastingAlert,
@@ -576,6 +723,9 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [frequency, setFrequency] = useState<ReminderFrequency>('smart-random');
   const [dailyTime, setDailyTime] = useState('05:00');
   const [targetCountChoice, setTargetCountChoice] = useState<number>(0);
+  const [customReminderTargetInput, setCustomReminderTargetInput] = useState('');
+  const [customPopupTargetInput, setCustomPopupTargetInput] = useState('');
+  const [isSettingsShapeOpen, setIsSettingsShapeOpen] = useState(false);
 
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isAlertSoundOpen, setIsAlertSoundOpen] = useState(false);
@@ -762,13 +912,26 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
 
   const handlePreviewStyledPopup = () => {
     if (isAndroidNative) {
-      (window as any).HisnNative?.showStyledPopup?.(
-        popupStyle,
-        t.absoluteCategories.baqiyat,
-        'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-        10,
-        language
-      );
+      const bridge = (window as any).HisnNative;
+      const target = popupDefaultTarget > 0 ? popupDefaultTarget : 10;
+      const title = t.absoluteCategories.baqiyat;
+      const body = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ';
+      if (typeof bridge?.previewStyledPopup === 'function') {
+        bridge.previewStyledPopup(
+          popupStyle,
+          popupAnimation,
+          popupColorTheme,
+          popupIconStyle,
+          title,
+          body,
+          target,
+          language,
+          false,
+          0
+        );
+        return;
+      }
+      bridge?.showStyledPopup?.(popupStyle, title, body, target, language);
       return;
     }
     onTestPopup('baqiyat');
@@ -818,7 +981,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
     { id: '5h', label: t.freq5h },
   ];
 
-  const tasbihCountChoices = [0, 3, 7, 10, 33, 100];
+  const tasbihCountChoices = [0, 3, 5, 7, 10, 15, 20, 30, 33, 50, 100];
 
   const timePresets = [
     { id: 'fajr', label: t.presetFajr, time: '05:00' },
@@ -1222,7 +1385,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 {t.popupStudioTitle}
               </h2>
               <p className="text-[11px] sm:text-xs font-medium mt-0.5 whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
-                {t.popupStyles[popupStyle]} · {t.popupAnimations[popupAnimation]}
+                {t.popupStyles[popupStyle]} · {t.popupColorThemes[popupColorTheme]} · {t.popupAnimations[popupAnimation]}
               </p>
             </div>
           </div>
@@ -1321,8 +1484,93 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
                 </div>
 
-                {/* 2. Entrance & Exit Animations */}
-                <div className="space-y-3">
+                {/* 2. Creative Pop-up Color Palette */}
+                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                    {t.popupColorThemeLabel}
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                    {POPUP_COLOR_THEMES.map((pal) => {
+                      const active = popupColorTheme === pal.id;
+                      return (
+                        <button
+                          key={pal.id}
+                          type="button"
+                          onClick={() => onUpdatePopupExtras?.({ popupColorTheme: pal.id })}
+                          className="touch-pan-y select-none flex items-center gap-2.5 p-2.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span
+                            className="w-7 h-7 rounded-xl border shrink-0 flex items-center justify-center relative overflow-hidden"
+                            style={{
+                              background: pal.surface,
+                              borderColor: pal.accent,
+                            }}
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full"
+                              style={{
+                                background: `linear-gradient(135deg, ${pal.accent}, ${pal.gold})`,
+                              }}
+                            />
+                          </span>
+                          <span className="text-[11px] font-bold leading-snug line-clamp-2 flex-1">
+                            {t.popupColorThemes[pal.id] || pal.id}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Creative Pop-up Icon Shape */}
+                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                    {t.popupIconStyleLabel}
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {POPUP_ICON_STYLES.map((iconId) => {
+                      const active = popupIconStyle === iconId;
+                      return (
+                        <button
+                          key={iconId}
+                          type="button"
+                          onClick={() => onUpdatePopupExtras?.({ popupIconStyle: iconId })}
+                          className="touch-pan-y select-none min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-7 h-7 rounded-xl border flex items-center justify-center shrink-0"
+                              style={{
+                                backgroundColor: active ? 'rgba(var(--accent-rgb), 0.18)' : 'var(--bg-canvas)',
+                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                              }}
+                            >
+                              <PopupIconMiniGlyph iconId={iconId} active={active} />
+                            </span>
+                            <span className="text-[11px] font-bold leading-snug truncate">
+                              {t.popupIconStyles[iconId] || iconId}
+                            </span>
+                          </div>
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 4. Entrance & Exit Animations */}
+                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
                       {t.popupAnimationStyleLabel}
@@ -1331,7 +1579,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                       type="button"
                       onClick={() => {
                         if (onPreviewEntryExitAnimation) {
-                          onPreviewEntryExitAnimation(popupAnimation);
+                          onPreviewEntryExitAnimation(popupAnimation, true);
                         } else {
                           onUpdatePopupSettings(popupStyle, popupAnimation);
                         }
@@ -1356,7 +1604,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           type="button"
                           onClick={() => {
                             if (onPreviewEntryExitAnimation) {
-                              onPreviewEntryExitAnimation(animId);
+                              onPreviewEntryExitAnimation(animId, false);
                             } else {
                               onUpdatePopupSettings(popupStyle, animId);
                             }
@@ -1410,7 +1658,67 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Vertical Screen Position Control (Top / Center / Bottom) */}
+                {/* 5. Suggested Popup Tasbih Count Presets (5, 10, 15, 20, 30, 33, 50, 100...) */}
+                <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div className="space-y-0.5">
+                    <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                      {t.popupDefaultTargetLabel}
+                    </label>
+                    <p className="text-[11px] opacity-80 text-start" style={{ color: 'var(--text-secondary)' }}>
+                      {t.popupDefaultTargetHint}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5" dir="ltr">
+                    {POPUP_TARGET_SUGGESTIONS.map((cnt) => {
+                      const active = (popupDefaultTarget || 0) === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => {
+                            setCustomPopupTargetInput('');
+                            onUpdatePopupExtras?.({ popupDefaultTarget: cnt });
+                          }}
+                          className="touch-pan-y select-none min-h-[40px] py-1.5 px-1 rounded-xl border text-xs font-bold cursor-pointer tabular-nums transition-all active:scale-95"
+                          style={{
+                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.18)' : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                          }}
+                          dir={cnt === 0 ? undefined : 'ltr'}
+                        >
+                          {cnt === 0 ? t.tasbihCountAuto : cnt}
+                        </button>
+                      );
+                    })}
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={customPopupTargetInput}
+                      onChange={(e) => {
+                        const valStr = e.target.value;
+                        setCustomPopupTargetInput(valStr);
+                        const num = Math.floor(Number(valStr));
+                        if (Number.isFinite(num) && num >= 1 && num <= 10000) {
+                          onUpdatePopupExtras?.({ popupDefaultTarget: num });
+                        }
+                      }}
+                      placeholder="..."
+                      className="min-h-[40px] py-1.5 px-1.5 rounded-xl border text-xs font-bold text-center tabular-nums focus:outline-none focus:ring-1"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor:
+                          popupDefaultTarget > 0 && !POPUP_TARGET_SUGGESTIONS.includes(popupDefaultTarget)
+                            ? 'var(--accent-gold)'
+                            : 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* 6. Vertical Screen Position Control (Top / Center / Bottom) */}
                 <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
@@ -1593,6 +1901,108 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           />
         </button>
       </section>
+
+      {floatingTasbihEnabled && (
+        <section
+          className="glass-card rounded-2xl p-4 sm:px-5 space-y-3 border"
+          style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.35)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsSettingsShapeOpen(!isSettingsShapeOpen)}
+            className="w-full flex items-center justify-between text-xs font-bold cursor-pointer py-1"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                style={{
+                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                  borderColor: 'rgba(var(--accent-gold-rgb), 0.45)',
+                  color: 'var(--accent-gold)',
+                }}
+              >
+                <FloatingTasbihShapePreview shapeId={floatingTasbihShape} className="w-5 h-5" />
+              </span>
+              <div className="text-start">
+                <h3 className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {t.floatingTasbihShapeLabel}
+                </h3>
+                <p className="text-[11px] font-semibold" style={{ color: 'var(--accent-gold)' }}>
+                  {FLOATING_TASBIH_SHAPES.find((s) => s.id === floatingTasbihShape)?.title[language] ??
+                    FLOATING_TASBIH_SHAPES.find((s) => s.id === floatingTasbihShape)?.title.ar}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5" style={{ color: 'var(--accent-gold)' }}>
+              <span className="text-xs font-semibold">
+                {isSettingsShapeOpen ? (language === 'ar' ? 'إخفاء' : 'Hide') : (language === 'ar' ? 'تخصيص الشكل' : 'Customize')}
+              </span>
+              {isSettingsShapeOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </div>
+          </button>
+
+          <AnimatePresence>
+            {isSettingsShapeOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden pt-2"
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {FLOATING_TASBIH_SHAPES.map((shape) => {
+                    const isSelected = floatingTasbihShape === shape.id;
+                    return (
+                      <button
+                        key={shape.id}
+                        type="button"
+                        onClick={() => onChangeFloatingTasbihShape?.(shape.id)}
+                        className={`touch-pan-y select-none p-3 rounded-2xl border text-start flex items-center gap-3 cursor-pointer transition-all ${
+                          isSelected ? 'scale-[1.02] shadow-md ring-1 ring-[var(--accent-gold)]' : 'hover:scale-[1.01]'
+                        }`}
+                        style={{
+                          backgroundColor: isSelected
+                            ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                            : 'var(--bg-surface)',
+                          borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                          boxShadow: isSelected
+                            ? '0 6px 18px -4px rgba(var(--accent-gold-rgb), 0.35)'
+                            : undefined,
+                        }}
+                      >
+                        <div
+                          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+                          style={{
+                            backgroundColor: isSelected
+                              ? 'rgba(var(--accent-gold-rgb), 0.22)'
+                              : 'var(--bg-canvas)',
+                            borderColor: isSelected
+                              ? 'var(--accent-gold)'
+                              : 'var(--border-subtle)',
+                            color: isSelected ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <FloatingTasbihShapePreview shapeId={shape.id} className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className="text-xs font-bold truncate leading-tight"
+                            style={{ color: isSelected ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                          >
+                            {shape.title[language] ?? shape.title.ar}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+      )}
 
       {(isAndroidNative || floatingTasbihEnabled) && (
         <section
@@ -5183,15 +5593,18 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                       <label className="block text-xs font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>
                         {t.tasbihCountSelectorLabel}
                       </label>
-                      <div className="grid grid-cols-3 min-[380px]:grid-cols-6 gap-1.5">
+                      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
                         {tasbihCountChoices.map((cnt) => {
                           const active = targetCountChoice === cnt;
                           return (
                             <button
                               key={cnt}
                               type="button"
-                              onClick={() => setTargetCountChoice(cnt)}
-                              className="touch-pan-y select-none relative min-h-[44px] py-2 px-1 rounded-xl border text-xs font-bold leading-relaxed cursor-pointer transition-colors tabular-nums"
+                              onClick={() => {
+                                setCustomReminderTargetInput('');
+                                setTargetCountChoice(cnt);
+                              }}
+                              className="touch-pan-y select-none relative min-h-[42px] py-2 px-1 rounded-xl border text-xs font-bold leading-relaxed cursor-pointer transition-colors tabular-nums"
                               style={{
                                 borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
                                 color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
@@ -5215,6 +5628,30 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             </button>
                           );
                         })}
+                        <input
+                          type="number"
+                          min={1}
+                          max={100000}
+                          value={customReminderTargetInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCustomReminderTargetInput(raw);
+                            const num = Math.floor(Number(raw));
+                            if (Number.isFinite(num) && num >= 1 && num <= 100000) {
+                              setTargetCountChoice(num);
+                            }
+                          }}
+                          placeholder="..."
+                          className="min-h-[42px] py-2 px-1.5 rounded-xl border text-xs font-bold text-center tabular-nums focus:outline-none focus:ring-1"
+                          style={{
+                            backgroundColor: 'var(--bg-canvas)',
+                            borderColor:
+                              targetCountChoice > 0 && !tasbihCountChoices.includes(targetCountChoice)
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
                       </div>
                     </div>
 

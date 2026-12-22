@@ -9,7 +9,7 @@ export interface AbsoluteDhikrOption {
   translations: Record<NonArabicLang, string>;
 }
 
-export const TARGET_COUNT_CHOICES = [5, 10, 15, 20] as const;
+export const TARGET_COUNT_CHOICES = [5, 10, 15, 20, 30, 33, 50, 100] as const;
 
 export const ABSOLUTE_ADHKAR_POOL: Record<
   Exclude<AbsoluteDhikrCategory, 'custom' | 'auto'>,

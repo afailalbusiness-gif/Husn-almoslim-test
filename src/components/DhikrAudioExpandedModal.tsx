@@ -316,12 +316,29 @@ export const DhikrAudioExpandedModal: React.FC<DhikrAudioExpandedModalProps> = (
                       ) : null}
                     </div>
 
-                    <h2
-                      className="text-base sm:text-lg font-bold leading-relaxed whitespace-normal break-words max-w-md mx-auto"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {activeTrack?.title || activeReciterName}
-                    </h2>
+                    {activeTrack && onJumpToTrack ? (
+                      <button
+                        type="button"
+                        onClick={handleJump}
+                        className="group block w-full max-w-md mx-auto cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-white/5 focus-visible:outline-none"
+                        title={labels.jumpToActiveDhikr}
+                        aria-label={labels.jumpToActiveDhikr}
+                      >
+                        <h2
+                          className="text-base sm:text-lg font-bold leading-relaxed whitespace-normal break-words transition-opacity group-hover:opacity-85 underline decoration-transparent group-hover:decoration-current underline-offset-4"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {activeTrack.title || activeReciterName}
+                        </h2>
+                      </button>
+                    ) : (
+                      <h2
+                        className="text-base sm:text-lg font-bold leading-relaxed whitespace-normal break-words max-w-md mx-auto"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {activeTrack?.title || activeReciterName}
+                      </h2>
+                    )}
 
                     <div
                       className="text-xs font-medium space-x-2 space-x-reverse"

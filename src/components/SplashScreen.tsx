@@ -2,6 +2,7 @@ import React, { memo, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import type { LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface SplashScreenProps {
   t: Translations;
@@ -54,6 +55,7 @@ const VERSE_CLUSTERS = segmentArabicGraphemes(VERSE_TEXT);
 const REF_CLUSTERS = segmentArabicGraphemes(VERSE_REF);
 
 export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, onComplete }) => {
+  useBodyScrollLock(true);
   const [verseCount, setVerseCount] = useState(0);
   const [refCount, setRefCount] = useState(0);
 

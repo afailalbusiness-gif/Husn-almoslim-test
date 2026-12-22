@@ -55,10 +55,24 @@ jobs:
 
             // 4. تحديث AndroidManifest.xml
             let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
-            const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/>`;
+            const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>`;
             const authIntent = `<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="hisnmuslim" android:host="auth"/></intent-filter>`;
-            const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
+            const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".MediaPlaybackService" android:foregroundServiceType="mediaPlayback" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
             fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("</intent-filter>", "</intent-filter>" + authIntent).replace("<application", p + "<application").replace("</application>", s + "</application>"));
+
+            // 4b. التأكد من إتاحة مجلد shared_media داخل FileProvider لمشاركة الصور والفيديو في APK
+            const xmlDir = "android/app/src/main/res/xml";
+            const fpPath = xmlDir + "/file_paths.xml";
+            fs.mkdirSync(xmlDir, { recursive: true });
+            if (fs.existsSync(fpPath)) {
+              let fp = fs.readFileSync(fpPath, "utf8");
+              if (!fp.includes("shared_media")) {
+                fp = fp.replace("</paths>", "    <cache-path name=\"shared_media\" path=\"shared_media/\" />\n</paths>");
+                fs.writeFileSync(fpPath, fp);
+              }
+            } else {
+              fs.writeFileSync(fpPath, `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <cache-path name="shared_media" path="shared_media/" />\n</paths>\n`);
+            }
 
             // 5. إضافة حزمة Google Sign-In الأصلية في build.gradle
             const gradlePath = "android/app/build.gradle";

@@ -1,6 +1,16 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, Pause, Play, Search, X } from 'lucide-react';
-import { LayoutGroup, motion } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  FolderCheck,
+  LayoutGrid,
+  List,
+  Loader2,
+  Pause,
+  Play,
+  Search,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import {
   isRtlLanguage,
   type Chapter,
@@ -16,7 +26,62 @@ import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
 import { expandSearchQuery, stemArabicText } from '../utils/arabicStemmer';
 import { ChapterIconBadge } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
+import { ChapterPeekModal } from './ChapterPeekModal';
+import { SavedMediaLibraryModal } from './SavedMediaLibraryModal';
+import { countSavedMedia, SAVED_MEDIA_CHANGED_EVENT } from '../utils/savedMediaStore';
 import { useUiStyle } from '../contexts/UiStyleContext';
+
+const CHAPTER_LONG_PRESS_DELAY_MS = 80;
+const CHAPTER_LONG_PRESS_TOTAL_MS = 700;
+const CHAPTER_SCROLL_CANCEL_PX = 8;
+
+const LAYOUT_ORDER: ChapterLayoutMode[] = ['grid-4', 'grid-2', 'list'];
+const PINCH_SPREAD_RATIO = 1.18;
+const PINCH_CLOSE_RATIO = 0.82;
+const PINCH_MIN_DELTA_PX = 42;
+const LAYOUT_TOAST_DURATION_MS = 1100;
+
+const LAYOUT_TOAST_LABELS: Record<LanguageCode, Record<ChapterLayoutMode, string>> = {
+  ar: {
+    'grid-4': 'عرض 4 شبكات',
+    'grid-2': 'عرض شبكتين',
+    list: 'قائمة عمودية',
+  },
+  en: {
+    'grid-4': '4-column grid',
+    'grid-2': '2-column grid',
+    list: 'Vertical list',
+  },
+  fr: {
+    'grid-4': 'Grille 4 colonnes',
+    'grid-2': 'Grille 2 colonnes',
+    list: 'Liste verticale',
+  },
+  es: {
+    'grid-4': 'Cuadrícula de 4',
+    'grid-2': 'Cuadrícula de 2',
+    list: 'Lista vertical',
+  },
+  tr: {
+    'grid-4': '4 sütunlu ızgara',
+    'grid-2': '2 sütunlu ızgara',
+    list: 'Dikey liste',
+  },
+  ur: {
+    'grid-4': '4 کالم گرڈ',
+    'grid-2': '2 کالم گرڈ',
+    list: 'عمودی فہرست',
+  },
+  id: {
+    'grid-4': 'Kisi 4 kolom',
+    'grid-2': 'Kisi 2 kolom',
+    list: 'Daftar vertikal',
+  },
+};
+
+function getTouchDistance(t1: Touch, t2: Touch): number {
+  return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+}
 
 interface ChapterCardSharedProps {
   chapter: Chapter;
@@ -31,6 +96,10 @@ interface ChapterCardSharedProps {
   removeFromFavoritesLabel: string;
   onSelectChapter: (chapter: Chapter) => void;
   onToggleFavoriteChapter: (id: number) => void;
+  onPressStart: (e: React.PointerEvent<HTMLDivElement>, chapterId: number) => void;
+  onPressMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPressEnd: () => void;
+  shouldSuppressClick: () => boolean;
 }
 
 const ChapterListRow = React.memo<ChapterCardSharedProps>(({
@@ -46,6 +115,10 @@ const ChapterListRow = React.memo<ChapterCardSharedProps>(({
   removeFromFavoritesLabel,
   onSelectChapter,
   onToggleFavoriteChapter,
+  onPressStart,
+  onPressMove,
+  onPressEnd,
+  shouldSuppressClick,
 }) => {
   const uiStyle = useUiStyle();
   const isIos = uiStyle === 'ios-glass';
@@ -53,7 +126,15 @@ const ChapterListRow = React.memo<ChapterCardSharedProps>(({
 
   return (
     <div
-      onClick={() => onSelectChapter(chapter)}
+      onClick={() => {
+        if (shouldSuppressClick()) return;
+        onSelectChapter(chapter);
+      }}
+      onPointerDown={(e) => onPressStart(e, chapter.id)}
+      onPointerMove={onPressMove}
+      onPointerUp={onPressEnd}
+      onPointerCancel={onPressEnd}
+      onContextMenu={(e) => e.preventDefault()}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -62,7 +143,7 @@ const ChapterListRow = React.memo<ChapterCardSharedProps>(({
           onSelectChapter(chapter);
         }
       }}
-      className={`glass-card px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+      className={`glass-card px-3.5 py-3 flex items-center gap-3 group hover:-translate-y-0.5 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 ${
         isIos ? 'rounded-[22px]' : isHeritage ? 'rounded-md' : 'rounded-2xl'
       }`}
     >
@@ -127,6 +208,7 @@ const ChapterListRow = React.memo<ChapterCardSharedProps>(({
         )}
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onToggleFavoriteChapter(chapter.id);
@@ -163,6 +245,10 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
   removeFromFavoritesLabel,
   onSelectChapter,
   onToggleFavoriteChapter,
+  onPressStart,
+  onPressMove,
+  onPressEnd,
+  shouldSuppressClick,
 }) => {
   const uiStyle = useUiStyle();
   const isIos = uiStyle === 'ios-glass';
@@ -191,7 +277,15 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
 
   return (
     <div
-      onClick={() => onSelectChapter(chapter)}
+      onClick={() => {
+        if (shouldSuppressClick()) return;
+        onSelectChapter(chapter);
+      }}
+      onPointerDown={(e) => onPressStart(e, chapter.id)}
+      onPointerMove={onPressMove}
+      onPointerUp={onPressEnd}
+      onPointerCancel={onPressEnd}
+      onContextMenu={(e) => e.preventDefault()}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -200,7 +294,7 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
           onSelectChapter(chapter);
         }
       }}
-      className={`h-full glass-card flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
+      className={`h-full glass-card flex flex-col items-center justify-start relative group hover:-translate-y-0.5 cursor-pointer select-none overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${
         isIos
           ? 'rounded-[22px]'
           : isHeritage
@@ -272,6 +366,7 @@ const ChapterGridCard = React.memo<ChapterGridCardProps>(({
           )}
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               onToggleFavoriteChapter(chapter.id);
@@ -378,6 +473,8 @@ interface ChapterGridProps {
   favoriteChapterIds: number[];
   onToggleFavoriteChapter: (id: number) => void;
   onSelectChapter: (chapter: Chapter) => void;
+  onTapDhikr?: (chapterId: number, dhikrId: number, targetCount: number) => void;
+  onChangeLayoutMode?: (mode: ChapterLayoutMode) => void;
   progress: DailyProgressMap;
   isCompleteDataset: boolean;
 }
@@ -394,16 +491,286 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
   favoriteChapterIds,
   onToggleFavoriteChapter,
   onSelectChapter,
+  onTapDhikr,
+  onChangeLayoutMode,
   progress,
   isCompleteDataset,
 }) => {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [peekChapterId, setPeekChapterId] = useState<number | null>(null);
+  const [isSavedMediaOpen, setIsSavedMediaOpen] = useState(false);
+  const [savedMediaCount, setSavedMediaCount] = useState(0);
+  const [layoutToast, setLayoutToast] = useState<{ mode: ChapterLayoutMode; key: number } | null>(null);
+  const [longPressRing, setLongPressRing] = useState<{
+    x: number;
+    y: number;
+    armed: boolean;
+    key: number;
+  } | null>(null);
+
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const chaptersListRef = useRef<HTMLDivElement>(null);
+  const layoutModeRef = useRef<ChapterLayoutMode>(layoutMode);
+  const layoutToastTimerRef = useRef<number | null>(null);
+  const layoutToastKeyRef = useRef(0);
+  const pinchRef = useRef<{ startDist: number; handled: boolean } | null>(null);
+  const pressRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    chapterId: number;
+    active: boolean;
+  } | null>(null);
+  const showRingTimerRef = useRef<number | null>(null);
+  const triggerPeekTimerRef = useRef<number | null>(null);
+  const armedClearTimerRef = useRef<number | null>(null);
+  const ringKeyRef = useRef(0);
+  const suppressClickRef = useRef(false);
+
   const isElevatedSearch = isSearchFocused || searchQuery.trim().length > 0;
   const audio = useDhikrAudio();
   const audioLabels = useMemo(() => getAudioUiLabels(language), [language]);
   const isPlayingAll = audio.allChaptersMode && Boolean(audio.activeTrack);
   const hasDockVisible = Boolean(audio.activeTrack || audio.errorMessage);
+
+  const clearLongPressTimers = useCallback((hideRing = true) => {
+    if (showRingTimerRef.current !== null) {
+      window.clearTimeout(showRingTimerRef.current);
+      showRingTimerRef.current = null;
+    }
+    if (triggerPeekTimerRef.current !== null) {
+      window.clearTimeout(triggerPeekTimerRef.current);
+      triggerPeekTimerRef.current = null;
+    }
+    if (hideRing) {
+      setLongPressRing(null);
+    }
+  }, []);
+
+  const cancelChapterPress = useCallback(() => {
+    pressRef.current = null;
+    clearLongPressTimers(true);
+  }, [clearLongPressTimers]);
+
+  const handleChapterPressStart = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, chapterId: number) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('button')) return;
+
+      clearLongPressTimers(true);
+      suppressClickRef.current = false;
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      pressRef.current = {
+        pointerId: e.pointerId,
+        startX,
+        startY,
+        chapterId,
+        active: true,
+      };
+
+      const ringX = Math.max(40, Math.min(window.innerWidth - 40, startX));
+      const ringY = Math.max(44, startY - 68);
+      const key = ++ringKeyRef.current;
+
+      showRingTimerRef.current = window.setTimeout(() => {
+        showRingTimerRef.current = null;
+        if (!pressRef.current || !pressRef.current.active) return;
+        setLongPressRing({ x: ringX, y: ringY, armed: false, key });
+      }, CHAPTER_LONG_PRESS_DELAY_MS);
+
+      triggerPeekTimerRef.current = window.setTimeout(() => {
+        triggerPeekTimerRef.current = null;
+        const current = pressRef.current;
+        if (!current || !current.active) return;
+        current.active = false;
+        suppressClickRef.current = true;
+
+        setLongPressRing({ x: ringX, y: ringY, armed: true, key });
+        if (armedClearTimerRef.current !== null) {
+          window.clearTimeout(armedClearTimerRef.current);
+        }
+        armedClearTimerRef.current = window.setTimeout(() => {
+          armedClearTimerRef.current = null;
+          setLongPressRing(null);
+        }, 320);
+
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate(18);
+        }
+
+        setPeekChapterId(current.chapterId);
+      }, CHAPTER_LONG_PRESS_TOTAL_MS);
+    },
+    [clearLongPressTimers]
+  );
+
+  const handleChapterPressMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const p = pressRef.current;
+      if (!p || !p.active || p.pointerId !== e.pointerId) return;
+      if (
+        Math.hypot(e.clientX - p.startX, e.clientY - p.startY) >
+        CHAPTER_SCROLL_CANCEL_PX
+      ) {
+        cancelChapterPress();
+      }
+    },
+    [cancelChapterPress]
+  );
+
+  const handleChapterPressEnd = useCallback(() => {
+    if (pressRef.current?.active) {
+      pressRef.current = null;
+      clearLongPressTimers(true);
+    }
+    if (suppressClickRef.current) {
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 220);
+    }
+  }, [clearLongPressTimers]);
+
+  const shouldSuppressClick = useCallback(() => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return true;
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    layoutModeRef.current = layoutMode;
+  }, [layoutMode]);
+
+  useEffect(() => {
+    let active = true;
+    const syncCount = async () => {
+      const n = await countSavedMedia();
+      if (active) setSavedMediaCount(n);
+    };
+    void syncCount();
+    const onChanged = () => {
+      void syncCount();
+    };
+    window.addEventListener(SAVED_MEDIA_CHANGED_EVENT, onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(SAVED_MEDIA_CHANGED_EVENT, onChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (pressRef.current?.active) {
+        cancelChapterPress();
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll, { capture: true });
+      clearLongPressTimers(false);
+      if (armedClearTimerRef.current !== null) {
+        window.clearTimeout(armedClearTimerRef.current);
+        armedClearTimerRef.current = null;
+      }
+      if (layoutToastTimerRef.current !== null) {
+        window.clearTimeout(layoutToastTimerRef.current);
+        layoutToastTimerRef.current = null;
+      }
+    };
+  }, [cancelChapterPress, clearLongPressTimers]);
+
+  // Two-finger pinch-to-switch-layout (spread: grid-4 -> grid-2 -> list; pinch: reverse)
+  useEffect(() => {
+    const el = chaptersListRef.current;
+    if (!el || !onChangeLayoutMode) return;
+
+    const triggerLayoutStep = (direction: 1 | -1) => {
+      const currentIdx = Math.max(0, LAYOUT_ORDER.indexOf(layoutModeRef.current));
+      const nextIdx = Math.max(0, Math.min(LAYOUT_ORDER.length - 1, currentIdx + direction));
+      if (nextIdx === currentIdx) return;
+
+      const nextMode = LAYOUT_ORDER[nextIdx];
+      layoutModeRef.current = nextMode;
+      onChangeLayoutMode(nextMode);
+
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(14);
+      }
+
+      const key = ++layoutToastKeyRef.current;
+      setLayoutToast({ mode: nextMode, key });
+      if (layoutToastTimerRef.current !== null) {
+        window.clearTimeout(layoutToastTimerRef.current);
+      }
+      layoutToastTimerRef.current = window.setTimeout(() => {
+        layoutToastTimerRef.current = null;
+        setLayoutToast(null);
+      }, LAYOUT_TOAST_DURATION_MS);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (peekChapterId !== null || isSearchFocused) return;
+      if (e.touches.length >= 2) {
+        cancelChapterPress();
+        pinchRef.current = {
+          startDist: Math.max(1, getTouchDistance(e.touches[0], e.touches[1])),
+          handled: false,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (peekChapterId !== null || isSearchFocused) return;
+      if (e.touches.length !== 2) return;
+
+      cancelChapterPress();
+      e.preventDefault();
+
+      const currentDist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (!pinchRef.current) {
+        pinchRef.current = {
+          startDist: Math.max(1, currentDist),
+          handled: false,
+        };
+        return;
+      }
+
+      if (pinchRef.current.handled) return;
+
+      const delta = currentDist - pinchRef.current.startDist;
+      const ratio = currentDist / pinchRef.current.startDist;
+
+      if (ratio >= PINCH_SPREAD_RATIO || delta >= PINCH_MIN_DELTA_PX) {
+        pinchRef.current.handled = true;
+        triggerLayoutStep(1);
+      } else if (ratio <= PINCH_CLOSE_RATIO || delta <= -PINCH_MIN_DELTA_PX) {
+        pinchRef.current.handled = true;
+        triggerLayoutStep(-1);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchRef.current = null;
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [onChangeLayoutMode, peekChapterId, isSearchFocused, cancelChapterPress]);
 
   const handleTogglePlayAllChapters = useCallback(() => {
     if (isPlayingAll) {
@@ -652,145 +1019,302 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleTogglePlayAllChapters}
-          disabled={chapters.length === 0}
-          aria-label={
-            isPlayingAll && audio.status === 'playing'
-              ? audioLabels.pauseAllChapters
-              : audioLabels.playAllChapters
-          }
-          title={
-            isPlayingAll && audio.status === 'playing'
-              ? audioLabels.pauseAllChapters
-              : audioLabels.playAllChapters
-          }
-          className="h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 transition-all active:scale-95 whitespace-nowrap shrink-0"
-          style={{
-            backgroundColor: isPlayingAll
-              ? 'var(--accent)'
-              : 'rgba(var(--accent-rgb), 0.12)',
-            borderColor: isPlayingAll
-              ? 'var(--accent)'
-              : 'rgba(var(--accent-rgb), 0.32)',
-            color: isPlayingAll ? 'var(--accent-contrast)' : 'var(--accent)',
-          }}
-        >
-          {isPlayingAll && audio.status === 'loading' ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-          ) : isPlayingAll && audio.status === 'playing' ? (
-            <Pause className="w-3.5 h-3.5 fill-current shrink-0" />
-          ) : (
-            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-          )}
-          <span className="sm:hidden">
-            {isPlayingAll && audio.status === 'playing'
-              ? audioLabels.pause
-              : audioLabels.playAllShort}
-          </span>
-          <span className="hidden sm:inline">
-            {isPlayingAll && audio.status === 'playing'
-              ? audioLabels.pauseAllChapters
-              : audioLabels.playAllChapters}
-          </span>
-        </button>
-      </div>
-
-      {/* Empty Search State */}
-      {filteredChapters.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-10 text-center space-y-4">
-          <p className="text-base font-medium" style={{ color: 'var(--text-secondary)' }}>
-            {t.noSearchResults}
-          </p>
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              onSearchChange('');
-              onFilterChange('all');
-            }}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium cursor-pointer"
+            onClick={() => setIsSavedMediaOpen(true)}
+            aria-label="المقاطع والصور المحفوظة"
+            title="المقاطع والصور المحفوظة"
+            className="h-8 px-2.5 sm:px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0"
             style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--accent-contrast)',
+              backgroundColor:
+                savedMediaCount > 0
+                  ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                  : 'var(--bg-surface)',
+              borderColor:
+                savedMediaCount > 0
+                  ? 'rgba(var(--accent-gold-rgb), 0.38)'
+                  : 'var(--border-subtle)',
+              color:
+                savedMediaCount > 0 ? 'var(--accent-gold)' : 'var(--text-secondary)',
             }}
           >
-            {t.clearSearch}
+            <FolderCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>المحفوظات</span>
+            {savedMediaCount > 0 && (
+              <span
+                className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold tabular-nums inline-flex items-center justify-center"
+                style={{
+                  backgroundColor: 'var(--accent-gold)',
+                  color: '#141008',
+                }}
+              >
+                {savedMediaCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTogglePlayAllChapters}
+            disabled={chapters.length === 0}
+            aria-label={
+              isPlayingAll && audio.status === 'playing'
+                ? audioLabels.pauseAllChapters
+                : audioLabels.playAllChapters
+            }
+            title={
+              isPlayingAll && audio.status === 'playing'
+                ? audioLabels.pauseAllChapters
+                : audioLabels.playAllChapters
+            }
+            className="h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 transition-all active:scale-95 whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor: isPlayingAll
+                ? 'var(--accent)'
+                : 'rgba(var(--accent-rgb), 0.12)',
+              borderColor: isPlayingAll
+                ? 'var(--accent)'
+                : 'rgba(var(--accent-rgb), 0.32)',
+              color: isPlayingAll ? 'var(--accent-contrast)' : 'var(--accent)',
+            }}
+          >
+            {isPlayingAll && audio.status === 'loading' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : isPlayingAll && audio.status === 'playing' ? (
+              <Pause className="w-3.5 h-3.5 fill-current shrink-0" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+            )}
+            <span className="sm:hidden">
+              {isPlayingAll && audio.status === 'playing'
+                ? audioLabels.pause
+                : audioLabels.playAllShort}
+            </span>
+            <span className="hidden sm:inline">
+              {isPlayingAll && audio.status === 'playing'
+                ? audioLabels.pauseAllChapters
+                : audioLabels.playAllChapters}
+            </span>
           </button>
         </div>
-      ) : layoutMode === 'list' ? (
-        /* Mode 3: Sleek Vertical List */
-        <div
-          className="flex flex-col gap-2.5"
-          style={{ contentVisibility: 'auto' }}
-        >
-          {filteredChapters.map((chapter) => {
-            const isFav = favoriteChapterIds.includes(chapter.id);
-            const stat = getChapterCompletion(chapter);
-            const isDone = stat.percent === 100 && stat.total > 0;
-            const displayTitle = getTranslatedChapterTitle(chapter.title, language);
+      </div>
 
-            return (
-              <ChapterListRow
-                key={chapter.id}
-                chapter={chapter}
-                displayTitle={displayTitle}
-                isRtl={isRtlLanguage(language)}
-                percent={stat.percent}
-                isFav={isFav}
-                isDone={isDone}
-                dhikrCountLabel={t.dhikrCountLabel}
-                completedLabel={t.completedLabel}
-                addToFavoritesLabel={t.addToFavorites}
-                removeFromFavoritesLabel={t.removeFromFavorites}
-                onSelectChapter={onSelectChapter}
-                onToggleFavoriteChapter={onToggleFavoriteChapter}
-              />
-            );
-          })}
-        </div>
-      ) : (
-        /* Mode 1 (grid-4) or Mode 2 (grid-2) */
+      {/* Empty Search State or Chapters Grid / List (pinch anywhere to switch layout) */}
+      <div ref={chaptersListRef}>
+        {filteredChapters.length === 0 ? (
+          <div className="glass-panel rounded-3xl p-10 text-center space-y-4">
+            <p className="text-base font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {t.noSearchResults}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onSearchChange('');
+                onFilterChange('all');
+              }}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              {t.clearSearch}
+            </button>
+          </div>
+        ) : layoutMode === 'list' ? (
+          /* Mode 3: Sleek Vertical List */
+          <div
+            className="flex flex-col gap-2.5"
+            style={{ contentVisibility: 'auto' }}
+          >
+            {filteredChapters.map((chapter) => {
+              const isFav = favoriteChapterIds.includes(chapter.id);
+              const stat = getChapterCompletion(chapter);
+              const isDone = stat.percent === 100 && stat.total > 0;
+              const displayTitle = getTranslatedChapterTitle(chapter.title, language);
+
+              return (
+                <ChapterListRow
+                  key={chapter.id}
+                  chapter={chapter}
+                  displayTitle={displayTitle}
+                  isRtl={isRtlLanguage(language)}
+                  percent={stat.percent}
+                  isFav={isFav}
+                  isDone={isDone}
+                  dhikrCountLabel={t.dhikrCountLabel}
+                  completedLabel={t.completedLabel}
+                  addToFavoritesLabel={t.addToFavorites}
+                  removeFromFavoritesLabel={t.removeFromFavorites}
+                  onSelectChapter={onSelectChapter}
+                  onToggleFavoriteChapter={onToggleFavoriteChapter}
+                  onPressStart={handleChapterPressStart}
+                  onPressMove={handleChapterPressMove}
+                  onPressEnd={handleChapterPressEnd}
+                  shouldSuppressClick={shouldSuppressClick}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          /* Mode 1 (grid-4) or Mode 2 (grid-2) */
+          <div
+            className={
+              layoutMode === 'grid-2'
+                ? 'grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4'
+                : 'grid gap-1.5 sm:gap-3 lg:gap-4'
+            }
+            style={{
+              contentVisibility: 'auto',
+              ...(layoutMode !== 'grid-2'
+                ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }
+                : {}),
+            }}
+          >
+            {filteredChapters.map((chapter) => {
+              const isFav = favoriteChapterIds.includes(chapter.id);
+              const stat = getChapterCompletion(chapter);
+              const isDone = stat.percent === 100 && stat.total > 0;
+              const displayTitle = getTranslatedChapterTitle(chapter.title, language);
+
+              return (
+                <ChapterGridCard
+                  key={chapter.id}
+                  chapter={chapter}
+                  displayTitle={displayTitle}
+                  isRtl={isRtlLanguage(language)}
+                  layoutMode={layoutMode}
+                  percent={stat.percent}
+                  isFav={isFav}
+                  isDone={isDone}
+                  dhikrCountLabel={t.dhikrCountLabel}
+                  completedLabel={t.completedLabel}
+                  addToFavoritesLabel={t.addToFavorites}
+                  removeFromFavoritesLabel={t.removeFromFavorites}
+                  onSelectChapter={onSelectChapter}
+                  onToggleFavoriteChapter={onToggleFavoriteChapter}
+                  onPressStart={handleChapterPressStart}
+                  onPressMove={handleChapterPressMove}
+                  onPressEnd={handleChapterPressEnd}
+                  shouldSuppressClick={shouldSuppressClick}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Transient Layout Mode Toast Badge on Pinch */}
+      <AnimatePresence>
+        {layoutToast && (
+          <motion.div
+            key={layoutToast.key}
+            initial={{ opacity: 0, y: -12, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.94 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}
+            className="fixed top-[calc(env(safe-area-inset-top,0px)+68px)] left-1/2 -translate-x-1/2 z-50 pointer-events-none"
+            role="status"
+            aria-live="polite"
+          >
+            <div
+              className="px-4 py-2 rounded-full border backdrop-blur-xl shadow-2xl flex items-center gap-2 text-xs font-bold whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--bg-surface-strong)',
+                borderColor: 'var(--border-luminous)',
+                color: 'var(--text-primary)',
+                boxShadow:
+                  '0 14px 32px -10px rgba(0, 0, 0, 0.58), 0 0 18px -6px rgba(var(--accent-rgb), 0.35)',
+              }}
+            >
+              <span style={{ color: 'var(--accent)' }}>
+                {layoutToast.mode === 'list' ? (
+                  <List className="w-4 h-4" />
+                ) : (
+                  <LayoutGrid className="w-4 h-4" />
+                )}
+              </span>
+              <span>
+                {(LAYOUT_TOAST_LABELS[language] || LAYOUT_TOAST_LABELS.ar)[layoutToast.mode]}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Golden 0.7s Long-Press Filling Ring positioned above the touch point */}
+      {longPressRing && (
         <div
-          className={
-            layoutMode === 'grid-2'
-              ? 'grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4'
-              : 'grid gap-1.5 sm:gap-3 lg:gap-4'
-          }
+          key={longPressRing.key}
+          className={`fixed z-50 pointer-events-none ${
+            longPressRing.armed ? 'cinema-longpress-armed' : ''
+          }`}
           style={{
-            contentVisibility: 'auto',
-            ...(layoutMode !== 'grid-2'
-              ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }
-              : {}),
+            left: longPressRing.x,
+            top: longPressRing.y,
+            width: 64,
+            height: 64,
+            transform: 'translate(-50%, -50%)',
           }}
+          aria-hidden="true"
         >
-          {filteredChapters.map((chapter) => {
-            const isFav = favoriteChapterIds.includes(chapter.id);
-            const stat = getChapterCompletion(chapter);
-            const isDone = stat.percent === 100 && stat.total > 0;
-            const displayTitle = getTranslatedChapterTitle(chapter.title, language);
-
-            return (
-              <ChapterGridCard
-                key={chapter.id}
-                chapter={chapter}
-                displayTitle={displayTitle}
-                isRtl={isRtlLanguage(language)}
-                layoutMode={layoutMode}
-                percent={stat.percent}
-                isFav={isFav}
-                isDone={isDone}
-                dhikrCountLabel={t.dhikrCountLabel}
-                completedLabel={t.completedLabel}
-                addToFavoritesLabel={t.addToFavorites}
-                removeFromFavoritesLabel={t.removeFromFavorites}
-                onSelectChapter={onSelectChapter}
-                onToggleFavoriteChapter={onToggleFavoriteChapter}
-              />
-            );
-          })}
+          <svg
+            viewBox="0 0 64 64"
+            className="w-full h-full -rotate-90 drop-shadow-[0_0_12px_rgba(251,191,36,0.55)]"
+          >
+            <circle
+              cx="32"
+              cy="32"
+              r="26"
+              fill={
+                longPressRing.armed
+                  ? 'rgba(var(--accent-gold-rgb), 0.24)'
+                  : 'rgba(var(--accent-gold-rgb), 0.08)'
+              }
+              stroke="rgba(255, 255, 255, 0.22)"
+              strokeWidth="3"
+            />
+            <circle
+              cx="32"
+              cy="32"
+              r="26"
+              fill="none"
+              stroke={longPressRing.armed ? '#FFFFFF' : 'var(--accent-gold)'}
+              strokeWidth={longPressRing.armed ? '4' : '3.5'}
+              strokeLinecap="round"
+              className={longPressRing.armed ? '' : 'cinema-longpress-progress'}
+              style={
+                longPressRing.armed
+                  ? { strokeDasharray: 163.36, strokeDashoffset: 0 }
+                  : undefined
+              }
+            />
+          </svg>
         </div>
       )}
+
+      {/* Blurred Quick-Peek Modal for Dhikr, Source, Tap-to-Count & Cross-Chapter Swiping */}
+      <ChapterPeekModal
+        isOpen={peekChapterId !== null}
+        chapters={filteredChapters.length > 0 ? filteredChapters : chapters}
+        initialChapterId={peekChapterId}
+        language={language}
+        progress={progress}
+        favoriteChapterIds={favoriteChapterIds}
+        onToggleFavoriteChapter={onToggleFavoriteChapter}
+        onTapDhikr={onTapDhikr}
+        onOpenChapter={onSelectChapter}
+        onClose={() => setPeekChapterId(null)}
+      />
+
+      {/* Standalone Saved Videos & Images Offline Library Modal */}
+      <SavedMediaLibraryModal
+        isOpen={isSavedMediaOpen}
+        language={language}
+        onClose={() => setIsSavedMediaOpen(false)}
+      />
     </div>
   );
 };

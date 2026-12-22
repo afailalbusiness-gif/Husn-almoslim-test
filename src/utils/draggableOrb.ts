@@ -166,11 +166,32 @@ export function useDraggableEdgeOrb({
     return performance.now() < justDraggedUntilRef.current;
   }, []);
 
+  const snapToEdge = useCallback(
+    (edge: OrbEdge, targetY?: number) => {
+      const { w, h } = getViewport();
+      const snappedX = computeSnappedX(edge, width, w);
+      const nextY = clamp(
+        typeof targetY === 'number' && Number.isFinite(targetY) ? targetY : posRef.current.y,
+        TOP_SAFE,
+        h - height - BOTTOM_SAFE
+      );
+      setPos({ edge, x: snappedX, y: nextY });
+      try {
+        const payload: PersistedOrbPos = { edge, y: nextY };
+        localStorage.setItem(storageKey, JSON.stringify(payload));
+      } catch {
+        // Ignore storage restriction
+      }
+    },
+    [height, storageKey, width]
+  );
+
   return {
     pos,
     edge: pos.edge,
     isDragging,
     handlePointerDown,
     shouldBlockClick,
+    snapToEdge,
   };
 }

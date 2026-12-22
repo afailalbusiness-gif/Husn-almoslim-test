@@ -136,6 +136,21 @@ export async function getAudioCacheStats(): Promise<{ count: number; totalBytes:
   }
 }
 
+export async function deleteAudioClipFromCache(key: string): Promise<void> {
+  try {
+    const db = await openAudioDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(key);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
 export async function clearAudioCache(): Promise<void> {
   try {
     const db = await openAudioDb();

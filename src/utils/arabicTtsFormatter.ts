@@ -29,12 +29,60 @@ export function isValidDuraihemBookNumber(bookNumber: number | undefined | null)
   );
 }
 
+const DEFAULT_SHARED_BACKEND_URL =
+  'https://ais-pre-bedizslxfc2r3yq22gfwjq-364012425194.europe-west1.run.app';
+const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
+
+export function resolveApiUrl(apiPath: string): string {
+  const normalizedPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
+  if (typeof window === 'undefined') return normalizedPath;
+
+  const win = window as unknown as {
+    HisnNative?: unknown;
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  const proto = window.location.protocol;
+  const host = window.location.hostname;
+  const isCapacitorNative = Boolean(
+    proto === 'capacitor:' ||
+      proto === 'file:' ||
+      win.Capacitor?.isNativePlatform?.() ||
+      (win.HisnNative && (host === 'localhost' || host === '127.0.0.1'))
+  );
+
+  if (!isCapacitorNative) {
+    return normalizedPath;
+  }
+
+  // Prefer explicit env override, then user-configured public server URL (skip temporary ais-dev URLs), then shared production URL
+  const envBase = (
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_PUBLIC_APP_URL || ''
+  ).trim();
+  if (envBase && !envBase.includes('ais-dev-')) {
+    const clean = (envBase.includes('://') ? envBase : `https://${envBase}`).replace(/\/+$/, '');
+    return `${clean}${normalizedPath}`;
+  }
+
+  try {
+    const stored = (window.localStorage.getItem(INVITE_URL_STORAGE_KEY) || '').trim();
+    if (stored && !stored.includes('ais-dev-')) {
+      const clean = (stored.includes('://') ? stored : `https://${stored}`).replace(/\/+$/, '');
+      return `${clean}${normalizedPath}`;
+    }
+  } catch {
+    // Ignore storage access failures
+  }
+
+  return `${DEFAULT_SHARED_BACKEND_URL}${normalizedPath}`;
+}
+
 export function getDuraihemAudioUrl(bookNumber: number): string {
   return `https://www.hisnmuslim.com/audio/ar/${bookNumber}.mp3`;
 }
 
 export function getDuraihemProxyUrl(bookNumber: number): string {
-  return `/api/audio/${bookNumber}`;
+  return resolveApiUrl(`/api/audio/${bookNumber}`);
 }
 
 export function getDuraihemCacheKey(bookNumber: number): string {
@@ -49,7 +97,7 @@ export function getReciterProxyUrl(reciterId: DhikrReciterId, bookNumber: number
   if (reciterId === 'duraihem') {
     return getDuraihemProxyUrl(bookNumber);
   }
-  return `/api/audio/reciter/${reciterId}/${bookNumber}`;
+  return resolveApiUrl(`/api/audio/reciter/${reciterId}/${bookNumber}`);
 }
 
 export function getReciterAudioUrl(reciterId: DhikrReciterId, bookNumber: number): string {

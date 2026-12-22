@@ -9,11 +9,13 @@ import {
   getReciterProxyUrl,
   isValidDuraihemBookNumber,
   normalizeArabicTextForSpeech,
+  resolveApiUrl,
   type DhikrAudioPreferences,
   type DhikrReciterId,
 } from '../utils/arabicTtsFormatter';
 import {
   clearAudioCache,
+  deleteAudioClipFromCache,
   getAllCachedAudioKeys,
   getAudioCacheStats,
   getCachedAudioClip,
@@ -21,6 +23,7 @@ import {
 } from './dhikrAudioCache';
 import { getDhikrMeaning } from '../data/dhikrMeanings';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
+import { getAudioUiLabels, getReciterDisplayName } from '../data/audioLabels';
 import {
   buildDhikrWordSegments,
   getDhikrClipBounds,
@@ -244,10 +247,293 @@ class DhikrAudioController {
     waRafId?: number;
   } | null = null;
 
+  private mediaSessionLastTrackKey: string | null = null;
+  private mediaSessionLastPosPushAt = 0;
+  private mediaSessionHandlersBound = false;
+
   constructor() {
     if (typeof window !== 'undefined') {
       void this.refreshCacheStats();
+      this.setupMediaSessionHandlers();
     }
+  }
+
+  private async detectAudioMimeFromBytes(blob: Blob): Promise<string | null> {
+    if (!blob || blob.size < 256) return null;
+    try {
+      const headerBuf = await blob.slice(0, 16).arrayBuffer();
+      const b = new Uint8Array(headerBuf);
+      if (b.length < 4) return null;
+
+      // Reject obvious HTML/JSON/text responses accidentally saved or returned
+      const asciiStart = String.fromCharCode(...b.slice(0, 12)).trimStart().toLowerCase();
+      if (
+        asciiStart.startsWith('<!doc') ||
+        asciiStart.startsWith('<html') ||
+        asciiStart.startsWith('<head') ||
+        asciiStart.startsWith('<script') ||
+        asciiStart.startsWith('{') ||
+        asciiStart.startsWith('[')
+      ) {
+        return null;
+      }
+
+      // WAV: "RIFF"...."WAVE"
+      if (
+        b.length >= 12 &&
+        b[0] === 0x52 &&
+        b[1] === 0x49 &&
+        b[2] === 0x46 &&
+        b[3] === 0x46 &&
+        b[8] === 0x57 &&
+        b[9] === 0x41 &&
+        b[10] === 0x56 &&
+        b[11] === 0x45
+      ) {
+        return 'audio/wav';
+      }
+      // MP3 with ID3 tag: "ID3"
+      if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) {
+        return 'audio/mpeg';
+      }
+      // MP3 raw ADTS/MPEG frame sync (0xFF 0xE0..0xFF)
+      if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) {
+        return 'audio/mpeg';
+      }
+      // OGG: "OggS"
+      if (b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) {
+        return 'audio/ogg';
+      }
+      // FLAC: "fLaC"
+      if (b[0] === 0x66 && b[1] === 0x4c && b[2] === 0x61 && b[3] === 0x43) {
+        return 'audio/flac';
+      }
+      // MP4/M4A: "ftyp" at offset 4
+      if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+        return 'audio/mp4';
+      }
+      // Fallback only if declared MIME is explicitly audio/*
+      if (blob.type && blob.type.toLowerCase().startsWith('audio/')) {
+        return blob.type.toLowerCase().split(';')[0];
+      }
+      return null;
+    } catch {
+      return blob.type && blob.type.toLowerCase().startsWith('audio/')
+        ? blob.type.toLowerCase().split(';')[0]
+        : null;
+    }
+  }
+
+  private getMediaDisplayMeta(): {
+    title: string;
+    artist: string;
+    album: string;
+    chapterTitle: string;
+    durationSec: number;
+    positionSec: number;
+    canPrev: boolean;
+    canNext: boolean;
+  } | null {
+    const active = this.state.activeTrack;
+    if (!active) return null;
+    const entry = this.queue[active.index];
+    const lang: LanguageCode = entry?.language ?? 'ar';
+    const labels = getAudioUiLabels(lang);
+    const reciterId = active.reciterId ?? this.state.preferences.reciterId;
+    const artist = getReciterDisplayName(labels, reciterId);
+    const chapterTitle = (active.title || entry?.label || 'حِصْنُ الْمُسْلِمِ').trim();
+    const rawSnippet = entry?.item?.text ? entry.item.text.replace(/\s+/g, ' ').trim() : '';
+    const title = rawSnippet
+      ? rawSnippet.length > 72
+        ? `${rawSnippet.slice(0, 72)}…`
+        : rawSnippet
+      : chapterTitle;
+    const album = chapterTitle !== title ? `حِصْنُ الْمُسْلِمِ · ${chapterTitle}` : 'حِصْنُ الْمُسْلِمِ';
+
+    const clipStart = active.clipStartSec ?? 0;
+    const rawClipEnd = active.clipEndSec ?? 0;
+    const rawDur = this.state.duration > 0 ? this.state.duration : 0;
+    const clipEnd =
+      rawClipEnd > clipStart ? (rawDur > 0 ? Math.min(rawClipEnd, rawDur) : rawClipEnd) : rawDur;
+    const isSliced = rawClipEnd > 0 && rawDur > 0 && (clipStart > 0.1 || clipEnd < rawDur - 0.18);
+    const durationSec = isSliced ? Math.max(0.1, clipEnd - clipStart) : rawDur;
+    const positionSec = isSliced
+      ? Math.max(0, Math.min(durationSec, this.state.currentTime - clipStart))
+      : Math.max(0, Math.min(durationSec || 0, this.state.currentTime));
+
+    return {
+      title,
+      artist,
+      album,
+      chapterTitle,
+      durationSec,
+      positionSec,
+      canPrev: this.state.sequentialMode && active.index > 0,
+      canNext: this.state.sequentialMode && active.index < Math.max(0, active.total - 1),
+    };
+  }
+
+  private setupMediaSessionHandlers(): void {
+    if (this.mediaSessionHandlersBound || typeof window === 'undefined') return;
+    this.mediaSessionHandlersBound = true;
+
+    const handleNativeAction = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ action?: string; positionMs?: number }>).detail;
+      const action = detail?.action;
+      if (!action) return;
+      if (action === 'play') {
+        if (this.state.status === 'paused') this.resume();
+      } else if (action === 'pause') {
+        if (this.state.status === 'playing') this.pause();
+      } else if (action === 'stop') {
+        this.stop();
+      } else if (action === 'prev') {
+        this.prev();
+      } else if (action === 'next') {
+        this.next();
+      } else if (action === 'seek') {
+        if (typeof detail.positionMs === 'number' && Number.isFinite(detail.positionMs)) {
+          this.seek(detail.positionMs / 1000);
+        }
+      }
+    };
+    window.addEventListener('hisn-media-action', handleNativeAction);
+
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      const ms = navigator.mediaSession;
+      const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+        try {
+          ms.setActionHandler(action, handler);
+        } catch {
+          // Action unsupported in this browser version
+        }
+      };
+
+      safeSet('play', () => {
+        if (this.state.status === 'paused') this.resume();
+      });
+      safeSet('pause', () => {
+        if (this.state.status === 'playing') this.pause();
+      });
+      safeSet('stop', () => {
+        this.stop();
+      });
+      safeSet('previoustrack', () => {
+        this.prev();
+      });
+      safeSet('nexttrack', () => {
+        this.next();
+      });
+      safeSet('seekbackward', (details) => {
+        this.seekBy(-(details?.seekOffset || 10));
+      });
+      safeSet('seekforward', (details) => {
+        this.seekBy(details?.seekOffset || 10);
+      });
+      safeSet('seekto', (details) => {
+        if (typeof details?.seekTime === 'number' && Number.isFinite(details.seekTime)) {
+          this.seek(details.seekTime);
+        }
+      });
+    }
+  }
+
+  private syncMediaSession(forceNative = false): void {
+    if (typeof window === 'undefined') return;
+    const status = this.state.status;
+    const meta = this.getMediaDisplayMeta();
+    const isPlaying = status === 'playing';
+    const isActive = Boolean(meta && (status === 'playing' || status === 'paused' || status === 'loading'));
+    const nativeBridge = (
+      window as unknown as {
+        HisnNative?: {
+          updateMediaSession?: (
+            title: string,
+            artist: string,
+            album: string,
+            isPlaying: boolean,
+            positionMs: number,
+            durationMs: number,
+            canPrev: boolean,
+            canNext: boolean
+          ) => void;
+          clearMediaSession?: () => void;
+        };
+      }
+    ).HisnNative;
+
+    if (!isActive || !meta) {
+      this.mediaSessionLastTrackKey = null;
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'none';
+          navigator.mediaSession.metadata = null;
+        } catch {
+          // Ignore
+        }
+      }
+      try {
+        nativeBridge?.clearMediaSession?.();
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    const trackKey = `${this.state.activeTrack?.chapterId}:${this.state.activeTrack?.dhikrId}:${meta.artist}:${status}:${meta.canPrev}:${meta.canNext}`;
+    const trackChanged = trackKey !== this.mediaSessionLastTrackKey;
+    const now = Date.now();
+    const shouldPushPosition = forceNative || trackChanged || now - this.mediaSessionLastPosPushAt >= 1200;
+
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      const ms = navigator.mediaSession;
+      try {
+        ms.playbackState = isPlaying ? 'playing' : 'paused';
+        if (trackChanged && typeof MediaMetadata !== 'undefined') {
+          const origin = window.location.origin;
+          ms.metadata = new MediaMetadata({
+            title: meta.title,
+            artist: meta.artist,
+            album: meta.album,
+            artwork: [
+              { src: `${origin}/pwa-192x192.png`, sizes: '192x192', type: 'image/png' },
+              { src: `${origin}/pwa-512x512.png`, sizes: '512x512', type: 'image/png' },
+            ],
+          });
+        }
+        if (shouldPushPosition && typeof ms.setPositionState === 'function' && meta.durationSec > 0) {
+          ms.setPositionState({
+            duration: Math.max(0.1, meta.durationSec),
+            playbackRate: this.state.preferences.playbackRate || 1,
+            position: Math.max(0, Math.min(meta.durationSec, meta.positionSec)),
+          });
+        }
+      } catch {
+        // Ignore unsupported MediaSession API fields
+      }
+    }
+
+    if (shouldPushPosition && nativeBridge?.updateMediaSession) {
+      try {
+        nativeBridge.updateMediaSession(
+          meta.title,
+          meta.artist,
+          meta.album,
+          isPlaying,
+          Math.max(0, Math.round(meta.positionSec * 1000)),
+          Math.max(0, Math.round(meta.durationSec * 1000)),
+          meta.canPrev,
+          meta.canNext
+        );
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (shouldPushPosition) {
+      this.mediaSessionLastPosPushAt = now;
+    }
+    this.mediaSessionLastTrackKey = trackKey;
   }
 
   public getSnapshot(): DhikrAudioSnapshot {
@@ -282,6 +568,17 @@ class DhikrAudioController {
 
   private setState(patch: Partial<DhikrAudioSnapshot>): void {
     this.state = { ...this.state, ...patch };
+    if (
+      'status' in patch ||
+      'activeTrack' in patch ||
+      'currentTime' in patch ||
+      'duration' in patch ||
+      'sequentialMode' in patch
+    ) {
+      this.syncMediaSession(
+        'status' in patch || 'activeTrack' in patch || 'sequentialMode' in patch
+      );
+    }
     this.emit();
   }
 
@@ -396,6 +693,9 @@ class DhikrAudioController {
 
       el.addEventListener('error', () => {
         this.clearBoundaryWatcher();
+        if (this.loadedCacheKey) {
+          void deleteAudioClipFromCache(this.loadedCacheKey);
+        }
         this.setState({
           status: 'error',
           errorMessage: 'تعذر تشغيل المقطع الصوتي. يُرجى المحاولة مجدداً.',
@@ -692,7 +992,7 @@ class DhikrAudioController {
       throw new Error('نص الذكر غير صالح للقراءة الصوتية.');
     }
 
-    const res = await fetch('/api/tts', {
+    const res = await fetch(resolveApiUrl('/api/tts'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -737,14 +1037,20 @@ class DhikrAudioController {
       throw new Error(msg);
     }
 
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+      throw new Error('تعذر الوصول لخدمة الصوت الذكي حالياً. يُرجى التحقق من الاتصال بالإنترنت.');
+    }
+
     this.aiDailyQuotaUntil = 0;
     this.aiDailyQuotaMessage = null;
 
-    const blob = await res.blob();
-    if (!blob || blob.size < 500) {
-      throw new Error('ملف الصوت المولّد غير صالح.');
+    const rawBlob = await res.blob();
+    const detectedMime = await this.detectAudioMimeFromBytes(rawBlob);
+    if (!rawBlob || rawBlob.size < 500 || !detectedMime) {
+      throw new Error('تعذر تشغيل الصوت الذكي لأن الملف المستلم غير صالح. يُرجى المحاولة مجدداً.');
     }
-    return blob;
+    return rawBlob.type === detectedMime ? rawBlob : new Blob([rawBlob], { type: detectedMime });
   }
 
   private setPrefetchingCardKey(cardKey: string, active: boolean): void {
@@ -785,15 +1091,24 @@ class DhikrAudioController {
     const cacheKey = this.getItemCacheKey(chapterId, item, language, reciterId);
     const cardKey = this.makeCardKey(chapterId, item.id, reciterId);
 
-    // 1. Check permanent IndexedDB offline cache first
+    // 1. Check permanent IndexedDB offline cache first (and self-heal any corrupted/HTML entry)
     const cached = await getCachedAudioClip(cacheKey);
     if (cached && cached.size > 0) {
-      if (!this.state.cachedKeys.has(cardKey)) {
+      const detectedMime = await this.detectAudioMimeFromBytes(cached);
+      if (detectedMime) {
+        if (!this.state.cachedKeys.has(cardKey)) {
+          const next = new Set(this.state.cachedKeys);
+          next.add(cardKey);
+          this.setState({ cachedKeys: next });
+        }
+        return cached.type === detectedMime ? cached : new Blob([cached], { type: detectedMime });
+      }
+      await deleteAudioClipFromCache(cacheKey);
+      if (this.state.cachedKeys.has(cardKey)) {
         const next = new Set(this.state.cachedKeys);
-        next.add(cardKey);
+        next.delete(cardKey);
         this.setState({ cachedKeys: next });
       }
-      return cached;
     }
 
     // 2. Reuse any identical in-flight fetch (e.g. already prefetching in the background!)
@@ -1167,10 +1482,14 @@ class DhikrAudioController {
       this.schedulePrefetchForCurrent(index);
     } catch (err) {
       if (controller.signal.aborted || seq !== this.playRequestSeq) return;
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'تعذر تشغيل الصوت حالياً. يُرجى المحاولة مجدداً.';
+      const rawMsg = err instanceof Error ? err.message : '';
+      const isUnsupportedSource = /supported source|NotSupportedError|decode|MEDIA_ERR/i.test(rawMsg);
+      if (isUnsupportedSource) {
+        await deleteAudioClipFromCache(targetCacheKey);
+      }
+      const msg = isUnsupportedSource
+        ? 'تعذر تشغيل ملف الصوت على هذا الجهاز. تم تنظيف النسخة المؤقتة، يُرجى المحاولة مجدداً.'
+        : rawMsg || 'تعذر تشغيل الصوت حالياً. يُرجى المحاولة مجدداً.';
       this.clearBoundaryWatcher();
       this.setState({ status: 'error', errorMessage: msg });
     }

@@ -122,17 +122,49 @@ export function syncNativeTasbihState(state: {
   target: number;
   presetId: string;
   dhikr: string;
+  shapeStyle?: string;
 }): boolean {
   if (typeof window === 'undefined') return false;
   const bridge = (window as any).HisnNative;
-  if (!bridge?.setTasbihState) return false;
+  if (!bridge) return false;
   try {
-    bridge.setTasbihState(
-      Math.max(0, Math.floor(Number(state.count) || 0)),
-      Math.max(0, Math.floor(Number(state.target) || 0)),
-      state.presetId || 'free',
-      state.dhikr || ''
-    );
+    if (bridge.setTasbihStateWithShape && state.shapeStyle) {
+      bridge.setTasbihStateWithShape(
+        Math.max(0, Math.floor(Number(state.count) || 0)),
+        Math.max(0, Math.floor(Number(state.target) || 0)),
+        state.presetId || 'free',
+        state.dhikr || '',
+        state.shapeStyle
+      );
+      return true;
+    }
+    if (bridge.setTasbihState) {
+      bridge.setTasbihState(
+        Math.max(0, Math.floor(Number(state.count) || 0)),
+        Math.max(0, Math.floor(Number(state.target) || 0)),
+        state.presetId || 'free',
+        state.dhikr || ''
+      );
+      if (bridge.setTasbihShape && state.shapeStyle) {
+        bridge.setTasbihShape(state.shapeStyle);
+      }
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sets only the floating tasbih shape in Android native overlay and preferences.
+ */
+export function setNativeTasbihShape(shapeStyle: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as any).HisnNative;
+  if (!bridge?.setTasbihShape) return false;
+  try {
+    bridge.setTasbihShape(shapeStyle);
     return true;
   } catch {
     return false;
@@ -256,14 +288,22 @@ export function showNativeStyledPopup(
 export function setNativePopupConfig(
   template: string,
   animation: string,
-  language: LanguageCode = 'ar'
+  language: LanguageCode = 'ar',
+  colorTheme = 'theme',
+  iconStyle = 'bell'
 ): boolean {
   if (typeof window !== 'undefined' && (window as any).HisnNative?.setPopupConfig) {
+    const bridge = (window as any).HisnNative;
     try {
-      (window as any).HisnNative.setPopupConfig(template, animation, language);
+      bridge.setPopupConfig(template, animation, language, colorTheme, iconStyle);
       return true;
     } catch {
-      return false;
+      try {
+        bridge.setPopupConfig(template, animation, language);
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
   return false;
@@ -653,7 +693,8 @@ export async function scheduleNativeReminders(
   coords?: { lat: number; lng: number } | null,
   fastingConfig?: FastingReminderConfig,
   popupStyle: PopupStyleOption = 'glass-card',
-  sunnahTimes?: SunnahTimesConfig
+  sunnahTimes?: SunnahTimesConfig,
+  defaultPopupTarget = 0
 ): Promise<void> {
   const isCapacitor = isNativePlatform();
   const isBridge = hasHisnNativeBridge();
@@ -661,7 +702,21 @@ export async function scheduleNativeReminders(
 
   await cancelAllScheduledNativeReminders();
 
-  const notifications: LocalNotificationSchema[] = [];
+  type ScheduledCandidate = {
+    notifId: number;
+    fireAtMs: number;
+    titleText: string;
+    bodyText: string;
+    nativeBodyText: string;
+    largeBody: string;
+    categoryLabel: string;
+    targetCount: number;
+    soundId?: string;
+    withActions: boolean;
+    extra: NativeNotificationPayload;
+  };
+
+  const candidates: ScheduledCandidate[] = [];
   const activeRules = reminders.filter((r) => r.enabled);
   const now = new Date();
   const nowMs = now.getTime();
@@ -687,50 +742,35 @@ export async function scheduleNativeReminders(
       const targetCount =
         chosenCursor.rule.targetCount && chosenCursor.rule.targetCount > 0
           ? chosenCursor.rule.targetCount
+          : defaultPopupTarget > 0
+          ? defaultPopupTarget
           : pickRandomTargetCount();
       const categoryLabel = categoryLabels[picked.category] || categoryLabels.baqiyat;
       const notifId = SCHEDULE_ID_OFFSET + i;
       const alertId = `native-${notifId}-${fireAtMs}`;
       const titleText = `${categoryLabel} · ${targetLabel}: ${targetCount} ${timesLabel}`;
       const nativeBodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
+      const bodyText = nativeBodyText;
 
-      // Parallel Android Exact AlarmManager scheduling with integer ID, selected template & language
-      scheduleExactPopupBridge(
+      candidates.push({
         notifId,
         fireAtMs,
-        popupStyle,
-        categoryLabel,
+        titleText,
+        bodyText,
         nativeBodyText,
-        targetCount,
-        language
-      );
-
-      const extra: NativeNotificationPayload = {
-        alertId,
-        categoryLabel,
-        dhikrText: picked.text,
-        meaning: picked.meaning,
-        reference: picked.reference,
-        targetCount,
-        currentCount: 0,
-      };
-
-      const bodyText = picked.meaning ? `${picked.text}\n${picked.meaning}` : picked.text;
-
-      notifications.push({
-        id: notifId,
-        title: titleText,
-        body: bodyText,
         largeBody: picked.reference ? `${bodyText}\n(${picked.reference})` : bodyText,
-        channelId: NATIVE_POPUP_CHANNEL_ID,
-        actionTypeId: NATIVE_ACTION_TYPE_ID,
-        foreground: true,
-        autoCancel: true,
-        schedule: {
-          at: new Date(fireAtMs),
-          allowWhileIdle: true,
+        categoryLabel,
+        targetCount,
+        withActions: true,
+        extra: {
+          alertId,
+          categoryLabel,
+          dhikrText: picked.text,
+          meaning: picked.meaning,
+          reference: picked.reference,
+          targetCount,
+          currentCount: 0,
         },
-        extra,
       });
     }
   }
@@ -768,43 +808,27 @@ export async function scheduleNativeReminders(
           ? rawatibSound
           : 'rawatib-1';
 
-      // Parallel Android Exact AlarmManager scheduling for Sunnah Rawatib, Duha, Witr, etc.
-      scheduleExactPopupBridge(
+      candidates.push({
         notifId,
-        ev.at.getTime(),
-        popupStyle,
-        ev.title,
-        ev.dhikrArabic,
-        3,
-        language,
-        dedicatedSoundId
-      );
-
-      const extra: NativeNotificationPayload = {
-        alertId,
-        categoryLabel: ev.title,
-        dhikrText: ev.dhikrArabic,
-        meaning,
-        reference: ev.body,
-        targetCount: 3,
-        currentCount: 0,
-        soundId: dedicatedSoundId,
-      };
-
-      notifications.push({
-        id: notifId,
-        title: ev.title,
-        body: ev.body,
+        fireAtMs: ev.at.getTime(),
+        titleText: ev.title,
+        bodyText: ev.body,
+        nativeBodyText: ev.dhikrArabic,
         largeBody: `${ev.body}\n\n${ev.dhikrArabic}${meaning ? `\n${meaning}` : ''}`,
-        channelId: NATIVE_POPUP_CHANNEL_ID,
-        actionTypeId: NATIVE_ACTION_TYPE_ID,
-        foreground: true,
-        autoCancel: true,
-        schedule: {
-          at: ev.at,
-          allowWhileIdle: true,
+        categoryLabel: ev.title,
+        targetCount: 3,
+        soundId: dedicatedSoundId,
+        withActions: true,
+        extra: {
+          alertId,
+          categoryLabel: ev.title,
+          dhikrText: ev.dhikrArabic,
+          meaning,
+          reference: ev.body,
+          targetCount: 3,
+          currentCount: 0,
+          soundId: dedicatedSoundId,
         },
-        extra,
       });
     });
   }
@@ -822,42 +846,67 @@ export async function scheduleNativeReminders(
       const notifId = FASTING_SCHEDULE_OFFSET + idx;
       const alertId = `fasting-${ev.idKey}`;
 
-      // Parallel Android Exact AlarmManager scheduling for Fasting events
-      scheduleExactPopupBridge(
+      candidates.push({
         notifId,
-        ev.at.getTime(),
-        popupStyle,
-        ev.title,
-        ev.dhikrArabic,
-        1,
-        language,
-        fastingSoundId
-      );
-
-      const extra: NativeNotificationPayload = {
-        alertId,
-        categoryLabel: ev.title,
-        dhikrText: ev.dhikrArabic,
-        reference: ev.body,
-        targetCount: 1,
-        currentCount: 0,
-        soundId: fastingSoundId,
-      };
-
-      notifications.push({
-        id: notifId,
-        title: ev.title,
-        body: ev.body,
+        fireAtMs: ev.at.getTime(),
+        titleText: ev.title,
+        bodyText: ev.body,
+        nativeBodyText: ev.dhikrArabic,
         largeBody: `${ev.body}\n\n${ev.dhikrArabic}`,
-        channelId: NATIVE_POPUP_CHANNEL_ID,
-        foreground: true,
-        autoCancel: true,
-        schedule: {
-          at: ev.at,
-          allowWhileIdle: true,
+        categoryLabel: ev.title,
+        targetCount: 1,
+        soundId: fastingSoundId,
+        withActions: false,
+        extra: {
+          alertId,
+          categoryLabel: ev.title,
+          dhikrText: ev.dhikrArabic,
+          reference: ev.body,
+          targetCount: 1,
+          currentCount: 0,
+          soundId: fastingSoundId,
         },
-        extra,
       });
+    });
+  }
+
+  // Sort chronologically and guarantee minimum 90-second spacing so alarms never fire simultaneously
+  const MIN_ALARM_GAP_MS = 90_000;
+  candidates.sort((a, b) => a.fireAtMs - b.fireAtMs);
+  let lastScheduledAt = 0;
+  const notifications: LocalNotificationSchema[] = [];
+
+  for (const item of candidates) {
+    if (lastScheduledAt > 0 && item.fireAtMs - lastScheduledAt < MIN_ALARM_GAP_MS) {
+      item.fireAtMs = lastScheduledAt + MIN_ALARM_GAP_MS;
+    }
+    lastScheduledAt = item.fireAtMs;
+
+    scheduleExactPopupBridge(
+      item.notifId,
+      item.fireAtMs,
+      popupStyle,
+      item.categoryLabel,
+      item.nativeBodyText,
+      item.targetCount,
+      language,
+      item.soundId
+    );
+
+    notifications.push({
+      id: item.notifId,
+      title: item.titleText,
+      body: item.bodyText,
+      largeBody: item.largeBody,
+      channelId: NATIVE_POPUP_CHANNEL_ID,
+      actionTypeId: item.withActions ? NATIVE_ACTION_TYPE_ID : undefined,
+      foreground: true,
+      autoCancel: true,
+      schedule: {
+        at: new Date(item.fireAtMs),
+        allowWhileIdle: true,
+      },
+      extra: item.extra,
     });
   }
 

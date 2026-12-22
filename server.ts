@@ -672,6 +672,28 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '64kb' }));
 
+  // Allow cross-origin requests from packaged Android APK (Capacitor WebView origin) to /api/*
+  app.use('/api', (req: Request, res: Response, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'Content-Type, Content-Length, X-TTS-Cache, X-TTS-Format, X-Audio-Reciter, Retry-After'
+    );
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.get('/api/tts/status', (_req: Request, res: Response) => {
     res.json({
       available: true,
@@ -814,6 +836,7 @@ async function startServer() {
       if (mp3Path && fs.existsSync(mp3Path)) {
         const cached = await fs.promises.readFile(mp3Path);
         res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Content-Length', String(cached.length));
         res.setHeader('X-TTS-Cache', 'hit');
         res.setHeader('X-TTS-Format', 'mp3');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -823,6 +846,7 @@ async function startServer() {
       if (wavPath && fs.existsSync(wavPath)) {
         const cached = await fs.promises.readFile(wavPath);
         res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Content-Length', String(cached.length));
         res.setHeader('X-TTS-Cache', 'hit');
         res.setHeader('X-TTS-Format', 'wav');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -885,6 +909,7 @@ async function startServer() {
     try {
       const result = await task;
       res.setHeader('Content-Type', result.mimeType);
+      res.setHeader('Content-Length', String(result.buffer.length));
       res.setHeader('X-TTS-Cache', 'miss');
       res.setHeader('X-TTS-Format', result.ext);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');

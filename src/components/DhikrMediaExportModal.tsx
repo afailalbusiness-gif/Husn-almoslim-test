@@ -1,17 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowRight,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
+  Eye,
   Film,
+  FolderCheck,
   Image as ImageIcon,
   ImagePlus,
+  ListChecks,
   Loader2,
+  Maximize2,
+  Pause,
   Play,
   Share2,
   Sparkles,
   Square,
   Trash2,
+  Type,
   Volume2,
   VolumeX,
   X,
@@ -19,6 +29,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { isRtlLanguage, type Chapter, type DhikrItem, type LanguageCode } from '../types/hisn';
 import { getTranslatedChapterTitle } from '../data/chapterTranslations';
+import { getAudioUiLabels, getReciterDisplayName } from '../data/audioLabels';
 import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
 import {
   applyAnalyzedWordTimings,
@@ -44,8 +55,26 @@ import {
   type CustomBackgroundKind,
   type CustomBackgroundStyle,
 } from '../utils/customBackgroundStore';
+import {
+  downloadMediaToDevice,
+  listSavedMedia,
+  normalizeMediaMimeType,
+  saveExportedMediaToDeviceAndApp,
+  shareMediaToOtherApps,
+  type SavedMediaEntry,
+} from '../utils/savedMediaStore';
+import { SavedMediaGalleryView } from './SavedMediaGalleryView';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
+
+type EditorTabId = 'background' | 'size' | 'text';
+type FontScaleOption = 'small' | 'medium' | 'large';
+
+const FONT_SCALE_VALUES: Record<FontScaleOption, number> = {
+  small: 0.86,
+  medium: 1,
+  large: 1.15,
+};
 
 export type MediaFormatPresetId = 'reels' | 'story' | 'video' | 'square' | 'portrait';
 
@@ -162,6 +191,11 @@ interface DhikrCanvasLayout {
   refBoxWidth: number;
   refBoxHeight: number;
   refLabel: string;
+  titleFontSize: number;
+  titleCenterY: number;
+  dividerY: number;
+  signatureFontSize: number;
+  signatureCenterY: number;
 }
 
 interface SmoothedDroplet {
@@ -295,14 +329,23 @@ function computeDhikrCanvasLayout(
   reference: string | undefined,
   refLabel: string,
   isStorySafe: boolean,
-  includeBranding: boolean
+  showTitle: boolean,
+  showSignature: boolean,
+  fontScaleMultiplier = 1
 ): DhikrCanvasLayout {
   const visualTokens = buildVisualTokens(segments);
   const unit = Math.min(width, height) / 720;
   const padX = Math.round(width * 0.085);
   const maxTextW = width - padX * 2;
-  const topSafe = Math.round(height * (isStorySafe ? 0.16 : includeBranding ? 0.12 : 0.08));
-  const bottomSafe = Math.round(height * (isStorySafe ? 0.16 : includeBranding ? 0.11 : 0.08));
+  const topSafe = Math.round(height * (isStorySafe ? 0.12 : 0.075));
+  const bottomSafe = Math.round(height * (isStorySafe ? 0.12 : 0.075));
+
+  const titleFontSize = Math.max(19, Math.round(25 * unit));
+  const titleBlockH = showTitle ? Math.round(titleFontSize * 1.95) : 0;
+  const gapTitleToText = showTitle ? Math.round(height * 0.032) : 0;
+
+  const signatureFontSize = Math.max(16, Math.round(20 * unit));
+  const signatureBlockH = showSignature ? Math.round(signatureFontSize * 1.4) : 0;
 
   const refFontSize = Math.max(18, Math.round(21.5 * unit));
   ctx.font = `500 ${refFontSize}px "Cairo", system-ui, sans-serif`;
@@ -331,14 +374,21 @@ function computeDhikrCanvasLayout(
   const refBoxHeight =
     refLines.length > 0 ? refLines.length * refLineH + refPadY * 2 + Math.round(6 * unit) : 0;
 
-  const gapBetweenTextAndRef = Math.round(height * 0.036);
+  const gapBetweenTextAndRef = Math.round(height * 0.03);
+  const gapToSignature = showSignature ? Math.round(height * 0.028) : 0;
   const availCenterH = Math.max(
-    180,
-    height - topSafe - bottomSafe - refBoxHeight - gapBetweenTextAndRef
+    160,
+    height -
+      topSafe -
+      bottomSafe -
+      titleBlockH -
+      gapTitleToText -
+      (refBoxHeight > 0 ? gapBetweenTextAndRef + refBoxHeight : 0) -
+      (signatureBlockH > 0 ? gapToSignature + signatureBlockH : 0)
   );
 
-  // Match Cinema Focus's graceful Amiri 400 sizing
-  const baseFont = Math.round(Math.min(width * 0.072, height * 0.056));
+  // Match Cinema Focus's graceful Amiri 400 sizing scaled by user preference
+  const baseFont = Math.round(Math.min(width * 0.072, height * 0.056) * fontScaleMultiplier);
   const minFont = Math.max(20, Math.round(Math.min(width, height) * 0.028));
 
   let chosenFont = minFont;
@@ -383,10 +433,19 @@ function computeDhikrCanvasLayout(
   }
 
   const totalTextH = chosenLines.length * chosenLineHeight;
-  // Center the unified (Dhikr + Source Bar) composition vertically just like Cinema Focus!
-  const groupTotalH = totalTextH + (refBoxHeight > 0 ? gapBetweenTextAndRef + refBoxHeight : 0);
+  // Keep Title + Dhikr + Source + (Hisn al-Muslim · Reciter) tightly grouped around the visual center
+  const groupTotalH =
+    titleBlockH +
+    gapTitleToText +
+    totalTextH +
+    (refBoxHeight > 0 ? gapBetweenTextAndRef + refBoxHeight : 0) +
+    (signatureBlockH > 0 ? gapToSignature + signatureBlockH : 0);
+
   const groupTopY = topSafe + Math.max(0, (height - topSafe - bottomSafe - groupTotalH) / 2);
-  const firstLineY = groupTopY + chosenLineHeight * 0.56;
+  const titleCenterY = groupTopY + titleFontSize * 0.56;
+  const dividerY = groupTopY + titleFontSize * 1.48;
+  const textTopY = groupTopY + titleBlockH + gapTitleToText;
+  const firstLineY = textTopY + chosenLineHeight * 0.54;
 
   const positioned: PositionedCanvasToken[] = [];
   chosenLines.forEach((line, lineIdx) => {
@@ -413,7 +472,9 @@ function computeDhikrCanvasLayout(
   });
 
   const refBoxTop =
-    groupTopY + totalTextH + (refBoxHeight > 0 ? gapBetweenTextAndRef : Math.round(height * 0.03));
+    textTopY + totalTextH + (refBoxHeight > 0 ? gapBetweenTextAndRef : Math.round(height * 0.026));
+  const afterRefY = refBoxHeight > 0 ? refBoxTop + refBoxHeight : textTopY + totalTextH;
+  const signatureCenterY = afterRefY + gapToSignature + signatureFontSize * 0.56;
 
   return {
     fontSize: chosenFont,
@@ -425,6 +486,11 @@ function computeDhikrCanvasLayout(
     refBoxWidth,
     refBoxHeight,
     refLabel,
+    titleFontSize,
+    titleCenterY,
+    dividerY,
+    signatureFontSize,
+    signatureCenterY,
   };
 }
 
@@ -541,17 +607,19 @@ function drawDhikrExportFrame(
   sceneId: AmbientSceneId,
   timeSec: number,
   chapterTitle: string,
+  reciterName: string,
   layout: DhikrCanvasLayout,
   activeWordIdx: number,
   readThroughIdx: number,
   progressRatio: number | null,
   dropletState: SmoothedDroplet | null,
-  isStorySafe: boolean,
   isRtl: boolean,
-  includeBranding: boolean,
+  showTitle: boolean,
+  showSignature: boolean,
   liveTheme: LiveThemeColors,
   customMedia: HTMLImageElement | HTMLVideoElement | null,
-  customStyle: CustomBackgroundStyle
+  customStyle: CustomBackgroundStyle,
+  contentOpacity = 1
 ): void {
   const unit = Math.min(width, height) / 720;
   const palette = resolveScenePalette(sceneId, liveTheme);
@@ -584,23 +652,29 @@ function drawDhikrExportFrame(
     );
   }
 
-  // Optional Chapter Title Header & Subtle Signature (OFF by default for pure Cinema Focus fidelity)
-  if (includeBranding) {
-    const topY = Math.round(height * (isStorySafe ? 0.1 : 0.068));
-    const titleFs = Math.max(18, Math.round(24 * unit));
+  if (contentOpacity < 0.999) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, contentOpacity));
+  }
+
+  // Chapter Title positioned close to the center directly above the dhikr text
+  if (showTitle && chapterTitle) {
     ctx.save();
-    ctx.font = `600 ${titleFs}px "Cairo", system-ui, sans-serif`;
+    ctx.font = `700 ${layout.titleFontSize}px "Cairo", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = isRtl ? 'rtl' : 'ltr';
     ctx.fillStyle = palette.goldHex;
     ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     ctx.shadowBlur = 14 * unit;
-    ctx.fillText(chapterTitle, width / 2, topY, width * 0.82);
+    ctx.fillText(chapterTitle, width / 2, layout.titleCenterY, width * 0.82);
 
-    const divW = Math.min(width * 0.22, 160 * unit);
-    const divY = topY + titleFs * 1.1;
-    const divGrad = ctx.createLinearGradient(width / 2 - divW / 2, divY, width / 2 + divW / 2, divY);
+    const divW = Math.min(width * 0.24, 170 * unit);
+    const divGrad = ctx.createLinearGradient(
+      width / 2 - divW / 2,
+      layout.dividerY,
+      width / 2 + divW / 2,
+      layout.dividerY
+    );
     divGrad.addColorStop(0, 'rgba(255,255,255,0)');
     divGrad.addColorStop(0.5, palette.goldHex);
     divGrad.addColorStop(1, 'rgba(255,255,255,0)');
@@ -608,8 +682,8 @@ function drawDhikrExportFrame(
     ctx.strokeStyle = divGrad;
     ctx.lineWidth = Math.max(1.2, 1.8 * unit);
     ctx.beginPath();
-    ctx.moveTo(width / 2 - divW / 2, divY);
-    ctx.lineTo(width / 2 + divW / 2, divY);
+    ctx.moveTo(width / 2 - divW / 2, layout.dividerY);
+    ctx.lineTo(width / 2 + divW / 2, layout.dividerY);
     ctx.stroke();
     ctx.restore();
   }
@@ -756,19 +830,50 @@ function drawDhikrExportFrame(
     }
   }
 
-  // Optional Subtle Bottom Watermark
-  if (includeBranding) {
-    const footFs = Math.max(15, Math.round(18 * unit));
+  // Signature directly beneath the Dhikr / Source block: "حصن المسلم · اسم القارئ"
+  if (showSignature) {
+    const sigFs = layout.signatureFontSize;
+    const brandText = 'حصن المسلم';
+    const sepText = '  ·  ';
+    const hasReciter = Boolean(reciterName && reciterName.trim().length > 0);
     ctx.save();
-    ctx.font = `600 ${footFs}px "Cairo", system-ui, sans-serif`;
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    ctx.shadowBlur = 10 * unit;
-    const footY = height - Math.round(height * (isStorySafe ? 0.08 : 0.045));
-    ctx.fillText('حِصْنُ الْمُسْلِمِ', width / 2, footY);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 12 * unit;
+
+    if (hasReciter) {
+      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      const brandW = ctx.measureText(brandText).width;
+      ctx.font = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      const sepW = ctx.measureText(sepText).width;
+      const reciterW = ctx.measureText(reciterName).width;
+      const maxSigW = width * 0.86;
+      const totalW = Math.min(maxSigW, brandW + sepW + reciterW);
+      const rightX = width / 2 + totalW / 2;
+
+      ctx.textAlign = 'right';
+      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(${palette.goldRgb}, 0.94)`;
+      ctx.fillText(brandText, rightX, layout.signatureCenterY);
+
+      ctx.font = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillText(sepText, rightX - brandW, layout.signatureCenterY);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillText(
+        reciterName,
+        rightX - brandW - sepW,
+        layout.signatureCenterY,
+        Math.max(80, maxSigW - brandW - sepW)
+      );
+    } else {
+      ctx.textAlign = 'center';
+      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(${palette.goldRgb}, 0.94)`;
+      ctx.fillText(brandText, width / 2, layout.signatureCenterY);
+    }
     ctx.restore();
   }
 
@@ -826,20 +931,6 @@ function selectSupportedVideoMimeType(): string | null {
   return '';
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  window.setTimeout(() => {
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 1500);
-}
-
 async function ensureCanvasFontsLoaded(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
@@ -862,6 +953,7 @@ interface DhikrMediaExportModalProps {
   language: LanguageCode;
   ambientScene: AmbientSceneId;
   onChangeAmbientScene: (scene: AmbientSceneId) => void;
+  initialMultiSelectOpen?: boolean;
 }
 
 export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
@@ -872,23 +964,44 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
   language,
   ambientScene,
   onChangeAmbientScene,
+  initialMultiSelectOpen = false,
 }) => {
   const isRtl = isRtlLanguage(language);
   const audio = useDhikrAudio();
+  const hasMultipleDhikrs = chapter.items.length > 1;
+  const [previewItemId, setPreviewItemId] = useState<number>(item.id);
+  const [selectedItemIds, setSelectedItemIds] = useState<number[]>([item.id]);
+  const [isDhikrListOpen, setIsDhikrListOpen] = useState<boolean>(
+    Boolean(initialMultiSelectOpen && chapter.items.length > 1)
+  );
   const [formatId, setFormatId] = useState<MediaFormatPresetId>('reels');
-  const [includeBranding, setIncludeBranding] = useState(false);
+  const [activeTab, setActiveTab] = useState<EditorTabId>('background');
+  const [modalView, setModalView] = useState<'editor' | 'saved'>('editor');
+  const [showTitle, setShowTitle] = useState(true);
+  const [showSignature, setShowSignature] = useState(true);
+  const [fontScaleOption, setFontScaleOption] = useState<FontScaleOption>('medium');
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const [isPreviewAutoCycle, setIsPreviewAutoCycle] = useState(true);
+  const [previewPlayIndex, setPreviewPlayIndex] = useState<{ current: number; total: number } | null>(null);
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [videoProgressPct, setVideoProgressPct] = useState(0);
+  const [batchProgress, setBatchProgress] = useState<{
+    kind: 'image' | 'video';
+    current: number;
+    total: number;
+  } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [savedItems, setSavedItems] = useState<SavedMediaEntry[]>([]);
   const [readyVideoResult, setReadyVideoResult] = useState<{
     blob: Blob;
     filename: string;
     mimeType: string;
+    savedToGallery: boolean;
   } | null>(null);
+  const [lastBatchSavedCount, setLastBatchSavedCount] = useState(0);
 
   // User-uploaded custom background state
   const [customBgInfo, setCustomBgInfo] = useState<{
@@ -926,6 +1039,8 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     progressRatio: null,
   });
   const sessionCleanupRef = useRef<(() => void) | null>(null);
+  const batchAbortRef = useRef(false);
+  const previewFadeStartRef = useRef<number>(0);
 
   useBodyScrollLock(isOpen);
 
@@ -1012,6 +1127,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
   }, [customBgInfo]);
 
   const stopAnyActiveMediaSession = useCallback(() => {
+    batchAbortRef.current = true;
     if (sessionCleanupRef.current) {
       sessionCleanupRef.current();
       sessionCleanupRef.current = null;
@@ -1024,7 +1140,10 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     };
     previewDropletRef.current = null;
     setIsPreviewPlaying(false);
+    setPreviewPlayIndex(null);
     setIsRecordingVideo(false);
+    setIsExportingImage(false);
+    setBatchProgress(null);
     setVideoProgressPct(0);
   }, []);
 
@@ -1035,14 +1154,27 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
 
   useBackCloseHandler(isOpen, handleClose);
 
+  const refreshSavedMedia = useCallback(async () => {
+    const list = await listSavedMedia();
+    setSavedItems(list);
+  }, []);
+
   useEffect(() => {
     if (!isOpen) {
       stopAnyActiveMediaSession();
       setReadyVideoResult(null);
+      setLastBatchSavedCount(0);
       setStatusMessage(null);
       setErrorMessage(null);
+      setModalView('editor');
+      return;
     }
-  }, [isOpen, stopAnyActiveMediaSession]);
+    setPreviewItemId(item.id);
+    setSelectedItemIds([item.id]);
+    setIsPreviewAutoCycle(true);
+    setIsDhikrListOpen(Boolean(initialMultiSelectOpen && chapter.items.length > 1));
+    void refreshSavedMedia();
+  }, [isOpen, item.id, chapter.id, chapter.items.length, initialMultiSelectOpen, stopAnyActiveMediaSession, refreshSavedMedia]);
 
   useEffect(() => {
     return () => {
@@ -1050,16 +1182,122 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     };
   }, [stopAnyActiveMediaSession]);
 
+  const activePreviewItem = useMemo(
+    () => chapter.items.find((d) => d.id === previewItemId) ?? item,
+    [chapter.items, previewItemId, item]
+  );
+
+  const selectedItems = useMemo(
+    () => chapter.items.filter((d) => selectedItemIds.includes(d.id)),
+    [chapter.items, selectedItemIds]
+  );
+
+  const activeSelectedIndex = useMemo(
+    () => selectedItems.findIndex((d) => d.id === activePreviewItem.id),
+    [selectedItems, activePreviewItem.id]
+  );
+
+  // Keep preview aligned with selected items and smoothly fade on transition
+  useEffect(() => {
+    if (!isOpen) return;
+    if (selectedItems.length > 0 && !selectedItems.some((d) => d.id === previewItemId)) {
+      setPreviewItemId(selectedItems[0].id);
+      previewFadeStartRef.current = performance.now();
+    }
+  }, [isOpen, selectedItems, previewItemId]);
+
+  useEffect(() => {
+    previewFadeStartRef.current = performance.now();
+    previewDropletRef.current = null;
+  }, [activePreviewItem.id]);
+
+  // Auto-advance preview sequentially when multiple adhkar are selected and idle
+  useEffect(() => {
+    if (
+      !isOpen ||
+      modalView !== 'editor' ||
+      selectedItems.length <= 1 ||
+      !isPreviewAutoCycle ||
+      isPreviewPlaying ||
+      isRecordingVideo ||
+      isExportingImage
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPreviewItemId((curId) => {
+        const idx = selectedItems.findIndex((d) => d.id === curId);
+        const nextIdx = idx >= 0 ? (idx + 1) % selectedItems.length : 0;
+        return selectedItems[nextIdx]?.id ?? curId;
+      });
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [
+    isOpen,
+    modalView,
+    selectedItems,
+    isPreviewAutoCycle,
+    isPreviewPlaying,
+    isRecordingVideo,
+    isExportingImage,
+  ]);
+
+  const toggleDhikrSelection = useCallback(
+    (dhikrId: number) => {
+      const next = selectedItemIds.includes(dhikrId)
+        ? selectedItemIds.filter((id) => id !== dhikrId)
+        : [...selectedItemIds, dhikrId];
+      setSelectedItemIds(next);
+      if (next.length > 1) {
+        setIsPreviewAutoCycle(true);
+      }
+    },
+    [selectedItemIds]
+  );
+
+  const selectAllDhikrs = useCallback(() => {
+    setSelectedItemIds(chapter.items.map((d) => d.id));
+    if (chapter.items.length > 1) {
+      setIsPreviewAutoCycle(true);
+    }
+  }, [chapter.items]);
+
+  const selectOnlyInitialDhikr = useCallback(() => {
+    setSelectedItemIds([item.id]);
+    setPreviewItemId(item.id);
+    setIsPreviewAutoCycle(true);
+  }, [item.id]);
+
+  const stepPreviewInSelection = useCallback(
+    (delta: -1 | 1) => {
+      if (selectedItems.length <= 1 || isRecordingVideo || isExportingImage) return;
+      if (isPreviewPlaying) stopAnyActiveMediaSession();
+      setIsPreviewAutoCycle(false);
+      const curIdx = selectedItems.findIndex((d) => d.id === activePreviewItem.id);
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + selectedItems.length) % selectedItems.length;
+      setPreviewItemId(selectedItems[nextIdx].id);
+    },
+    [selectedItems, activePreviewItem.id, isRecordingVideo, isExportingImage, isPreviewPlaying, stopAnyActiveMediaSession]
+  );
+
   const activePreset = useMemo(
     () => FORMAT_PRESETS.find((f) => f.id === formatId) ?? FORMAT_PRESETS[0],
     [formatId]
   );
 
+  const fontScaleValue = FONT_SCALE_VALUES[fontScaleOption];
+
   const activeReciterId = resolveEffectiveReciterId(
     audio.preferences.reciterId,
     chapter.id,
-    item.id
+    activePreviewItem.id
   ).effectiveReciterId;
+
+  const activeReciterName = useMemo(
+    () => getReciterDisplayName(getAudioUiLabels(language), activeReciterId),
+    [language, activeReciterId]
+  );
 
   const chapterTitle = useMemo(
     () => getTranslatedChapterTitle(chapter.title, language),
@@ -1069,17 +1307,22 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
   const refLabel = language === 'ar' ? 'التخريج والمصدر' : 'Source';
 
   const { segments } = useMemo(() => {
-    const built = buildDhikrWordSegments(item.text, activeReciterId, chapter.id, item.id);
+    const built = buildDhikrWordSegments(
+      activePreviewItem.text,
+      activeReciterId,
+      chapter.id,
+      activePreviewItem.id
+    );
     const analyzed = dhikrAudioPlayer.getAnalyzedWordTimings(
       chapter.id,
-      item,
+      activePreviewItem,
       language,
       activeReciterId
     );
     return {
       segments: applyAnalyzedWordTimings(built.segments, analyzed),
     };
-  }, [item, language, activeReciterId, chapter.id, audio.timingsVersion]);
+  }, [activePreviewItem, language, activeReciterId, chapter.id, audio.timingsVersion]);
 
   const getCustomMediaEl = useCallback((): HTMLImageElement | HTMLVideoElement | null => {
     if (customBgInfo?.kind === 'video') {
@@ -1095,10 +1338,12 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
       width: number,
       height: number,
       isStorySafe: boolean,
-      showBranding: boolean,
+      displayTitle: boolean,
+      displaySignature: boolean,
+      scaleMul: number,
       segList = segments
     ): DhikrCanvasLayout => {
-      const key = `${width}x${height}:${isStorySafe}:${showBranding}:${chapter.id}:${item.id}`;
+      const key = `${width}x${height}:${isStorySafe}:${displayTitle}:${displaySignature}:${scaleMul}:${chapter.id}:${activePreviewItem.id}`;
       if (layoutCacheRef.current && layoutCacheRef.current.key === key) {
         return layoutCacheRef.current.layout;
       }
@@ -1107,15 +1352,17 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         width,
         height,
         segList,
-        item.reference,
+        activePreviewItem.reference,
         refLabel,
         isStorySafe,
-        showBranding
+        displayTitle,
+        displaySignature,
+        scaleMul
       );
       layoutCacheRef.current = { key, layout };
       return layout;
     },
-    [segments, chapter.id, item.id, item.reference, refLabel]
+    [segments, chapter.id, activePreviewItem.id, activePreviewItem.reference, refLabel]
   );
 
   const handleUploadCustomBackground = useCallback(
@@ -1204,7 +1451,9 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         pw,
         ph,
         Boolean(activePreset.storySafePadding),
-        includeBranding
+        showTitle,
+        showSignature,
+        fontScaleValue
       );
       const pb = playbackStateRef.current;
       previewDropletRef.current = advanceDropletSpring(
@@ -1213,6 +1462,10 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         layout,
         unit
       );
+      const fadeElapsed = previewFadeStartRef.current
+        ? (now - previewFadeStartRef.current) / 240
+        : 1;
+      const contentAlpha = Math.max(0.15, Math.min(1, fadeElapsed));
 
       drawDhikrExportFrame(
         ctx,
@@ -1221,17 +1474,19 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         ambientScene,
         elapsedSec,
         chapterTitle,
+        activeReciterName,
         layout,
         pb.active ? pb.activeWordIdx : -1,
         pb.active ? pb.readThroughIdx : -1,
         pb.active ? pb.progressRatio : null,
         previewDropletRef.current,
-        Boolean(activePreset.storySafePadding),
         isRtl,
-        includeBranding,
+        showTitle,
+        showSignature,
         liveThemeRef.current,
         getCustomMediaEl(),
-        customBgStyleRef.current
+        customBgStyleRef.current,
+        contentAlpha
       );
       rafId = window.requestAnimationFrame(tick);
     };
@@ -1243,91 +1498,194 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     };
   }, [
     isOpen,
+    modalView,
     activePreset,
     ambientScene,
     chapterTitle,
-    includeBranding,
+    activeReciterName,
+    showTitle,
+    showSignature,
+    fontScaleValue,
     getOrComputeLayout,
     getCustomMediaEl,
     isRtl,
   ]);
 
-  // Export crisp Full-Resolution PNG Image
+  // Save crisp Image(s) BOTH in phone Gallery/Downloads AND inside the app offline library
   const handleDownloadImage = useCallback(async () => {
     if (isExportingImage || isRecordingVideo) return;
+    if (selectedItems.length === 0) {
+      setErrorMessage('اختر ذكراً واحداً على الأقل للحفظ');
+      return;
+    }
+
+    batchAbortRef.current = false;
     setIsExportingImage(true);
     setErrorMessage(null);
     setStatusMessage(null);
+    setReadyVideoResult(null);
+    setLastBatchSavedCount(0);
+
+    const targets = selectedItems;
+    const isBatch = targets.length > 1;
+    let galleryCount = 0;
+    let inAppCount = 0;
+    let lastResult: {
+      blob: Blob;
+      filename: string;
+      mimeType: string;
+      savedToGallery: boolean;
+    } | null = null;
 
     try {
       await ensureCanvasFontsLoaded();
-      const offscreen = document.createElement('canvas');
-      offscreen.width = activePreset.width;
-      offscreen.height = activePreset.height;
-      const ctx = offscreen.getContext('2d');
-      if (!ctx) throw new Error('تعذر تهيئة لوحة الرسم');
+      const audioLabels = getAudioUiLabels(language);
 
-      const layout = computeDhikrCanvasLayout(
-        ctx,
-        offscreen.width,
-        offscreen.height,
-        segments,
-        item.reference,
-        refLabel,
-        Boolean(activePreset.storySafePadding),
-        includeBranding
-      );
+      for (let idx = 0; idx < targets.length; idx++) {
+        if (batchAbortRef.current) break;
+        const targetItem = targets[idx];
+        setPreviewItemId(targetItem.id);
+        setBatchProgress({ kind: 'image', current: idx + 1, total: targets.length });
 
-      drawDhikrExportFrame(
-        ctx,
-        offscreen.width,
-        offscreen.height,
-        ambientScene,
-        4.2,
-        chapterTitle,
-        layout,
-        -1,
-        -1,
-        null,
-        null,
-        Boolean(activePreset.storySafePadding),
-        isRtl,
-        includeBranding,
-        liveThemeRef.current,
-        getCustomMediaEl(),
-        customBgStyleRef.current
-      );
+        const targetReciterId = resolveEffectiveReciterId(
+          audio.preferences.reciterId,
+          chapter.id,
+          targetItem.id
+        ).effectiveReciterId;
+        const targetReciterName = getReciterDisplayName(audioLabels, targetReciterId);
+        const targetBuilt = buildDhikrWordSegments(
+          targetItem.text,
+          targetReciterId,
+          chapter.id,
+          targetItem.id
+        );
+        const targetAnalyzed = dhikrAudioPlayer.getAnalyzedWordTimings(
+          chapter.id,
+          targetItem,
+          language,
+          targetReciterId
+        );
+        const targetSegments = applyAnalyzedWordTimings(targetBuilt.segments, targetAnalyzed);
 
-      const blob = await new Promise<Blob | null>((resolve) =>
-        offscreen.toBlob((b) => resolve(b), 'image/png', 1)
-      );
-      if (!blob) throw new Error('تعذر إنشاء ملف الصورة');
+        const offscreen = document.createElement('canvas');
+        offscreen.width = activePreset.width;
+        offscreen.height = activePreset.height;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) throw new Error('تعذر تجهيز الصورة');
 
-      const filename = `hisn-dhikr-${chapter.id}-${item.id}-${activePreset.id}.png`;
-      triggerBlobDownload(blob, filename);
-      setStatusMessage('تم تحميل الصورة بدقة عالية (PNG)');
+        const layout = computeDhikrCanvasLayout(
+          ctx,
+          offscreen.width,
+          offscreen.height,
+          targetSegments,
+          targetItem.reference,
+          refLabel,
+          Boolean(activePreset.storySafePadding),
+          showTitle,
+          showSignature,
+          fontScaleValue
+        );
+
+        drawDhikrExportFrame(
+          ctx,
+          offscreen.width,
+          offscreen.height,
+          ambientScene,
+          4.2,
+          chapterTitle,
+          targetReciterName,
+          layout,
+          -1,
+          -1,
+          null,
+          null,
+          isRtl,
+          showTitle,
+          showSignature,
+          liveThemeRef.current,
+          getCustomMediaEl(),
+          customBgStyleRef.current
+        );
+
+        const blob = await new Promise<Blob | null>((resolve) =>
+          offscreen.toBlob((b) => resolve(b), 'image/png', 1)
+        );
+        if (!blob) throw new Error('تعذر إنشاء الصورة');
+
+        const filename = `hisn-dhikr-${chapter.id}-${targetItem.id}-${activePreset.id}-${Date.now().toString(36)}.png`;
+        const entryTitle = isBatch ? `${chapterTitle} (${idx + 1}/${targets.length})` : chapterTitle;
+        const res = await saveExportedMediaToDeviceAndApp({
+          blob,
+          kind: 'image',
+          mimeType: 'image/png',
+          fileName: filename,
+          title: entryTitle,
+          reciterName: targetReciterName,
+          formatLabel: activePreset.labels[language] || activePreset.labels.ar,
+        });
+        if (res.savedToGallery) galleryCount++;
+        if (res.savedInApp) inAppCount++;
+        lastResult = {
+          blob,
+          filename,
+          mimeType: 'image/png',
+          savedToGallery: res.savedToGallery,
+        };
+      }
+
+      await refreshSavedMedia();
+
+      if (!isBatch && lastResult) {
+        setReadyVideoResult(lastResult);
+        if (lastResult.savedToGallery) {
+          setStatusMessage('تم حفظ الصورة في معرض الهاتف وداخل المحفوظات');
+        } else if (inAppCount > 0) {
+          setStatusMessage('حُفظت الصورة داخل المحفوظات. اضغط تنزيل أو مشاركة لحفظها في الهاتف');
+        } else {
+          setErrorMessage('تعذر حفظ الصورة حالياً');
+        }
+      } else if (inAppCount > 0 || galleryCount > 0) {
+        setLastBatchSavedCount(Math.max(inAppCount, galleryCount));
+        if (galleryCount === targets.length) {
+          setStatusMessage(`تم حفظ ${targets.length} صور في معرض الهاتف وداخل المحفوظات`);
+        } else if (galleryCount > 0) {
+          setStatusMessage(
+            `حُفظت ${inAppCount} صور في المحفوظات وتم تنزيل ${galleryCount} في المعرض`
+          );
+        } else {
+          setStatusMessage(
+            `حُفظت ${inAppCount} صور في المحفوظات. افتح المحفوظات لتنزيلها أو مشاركتها`
+          );
+        }
+      } else {
+        setErrorMessage('تعذر حفظ الصور حالياً');
+      }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'تعذر تصدير الصورة حالياً');
+      setErrorMessage(err instanceof Error ? err.message : 'تعذر حفظ الصورة حالياً');
     } finally {
+      setBatchProgress(null);
       setIsExportingImage(false);
     }
   }, [
     isExportingImage,
     isRecordingVideo,
+    selectedItems,
+    audio.preferences.reciterId,
     activePreset,
-    segments,
-    item.reference,
-    item.id,
     chapter.id,
     refLabel,
-    includeBranding,
+    showTitle,
+    showSignature,
+    fontScaleValue,
     ambientScene,
     chapterTitle,
+    language,
     isRtl,
     getCustomMediaEl,
+    refreshSavedMedia,
   ]);
 
-  // Preview audio + synchronized water-droplet word tracking inside preview canvas
+  // Preview audio + synchronized water-droplet word tracking (plays all selected adhkar sequentially!)
   const handleTogglePreviewPlayback = useCallback(async () => {
     if (isRecordingVideo) return;
     if (isPreviewPlaying) {
@@ -1335,12 +1693,14 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
       return;
     }
 
+    const playlist = selectedItems.length > 1 ? selectedItems : [activePreviewItem];
     setErrorMessage(null);
     setStatusMessage(null);
     setIsPreviewPlaying(true);
+    setPreviewPlayIndex(playlist.length > 1 ? { current: 1, total: playlist.length } : null);
 
     let cleaned = false;
-    let srcNode: AudioBufferSourceNode | null = null;
+    let activeSrcNode: AudioBufferSourceNode | null = null;
     let gainNode: GainNode | null = null;
     let tempCtx: AudioContext | null = null;
     let rafId = 0;
@@ -1350,8 +1710,8 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
       cleaned = true;
       window.cancelAnimationFrame(rafId);
       try {
-        srcNode?.stop();
-        srcNode?.disconnect();
+        activeSrcNode?.stop();
+        activeSrcNode?.disconnect();
         gainNode?.disconnect();
       } catch {
         // Ignore
@@ -1365,6 +1725,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         readThroughIdx: -1,
         progressRatio: null,
       };
+      setPreviewPlayIndex(null);
       setIsPreviewPlaying(false);
     };
     sessionCleanupRef.current = cleanup;
@@ -1378,37 +1739,6 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         void tempCtx.resume().catch(() => {});
       }
 
-      const prep = await dhikrAudioPlayer.prepareMediaExportAudio(chapter.id, item, language);
-      if (cleaned) return;
-      if (!prep.buffer) {
-        throw new Error('تعذر تحميل الصوت للمعاينة. تأكد من الاتصال بالإنترنت.');
-      }
-
-      if (tempCtx.state === 'suspended') {
-        await tempCtx.resume();
-      }
-      if (cleaned) return;
-
-      const built = buildDhikrWordSegments(item.text, prep.reciterId, chapter.id, item.id);
-      const syncedSegments = applyAnalyzedWordTimings(built.segments, prep.timings);
-
-      const startSec = Math.max(0, prep.clipStartSec);
-      const endSec =
-        prep.clipEndSec > startSec
-          ? Math.min(prep.buffer.duration, prep.clipEndSec)
-          : prep.buffer.duration;
-      const rawDur = Math.max(0.5, endSec - startSec);
-      const playDur = rawDur / prep.playbackRate;
-
-      srcNode = tempCtx.createBufferSource();
-      srcNode.buffer = prep.buffer;
-      srcNode.playbackRate.value = prep.playbackRate;
-
-      gainNode = tempCtx.createGain();
-      gainNode.gain.value = speakerMuted ? 0 : 1;
-      srcNode.connect(gainNode);
-      gainNode.connect(tempCtx.destination);
-
       if (ambientScene === 'custom' && customVideoElRef.current) {
         try {
           customVideoElRef.current.currentTime = 0;
@@ -1418,32 +1748,118 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
         }
       }
 
-      const startedAt = tempCtx.currentTime;
-      srcNode.onended = () => cleanup();
-      srcNode.start(startedAt, startSec, rawDur + 0.02);
-      srcNode.stop(startedAt + playDur + 0.02);
+      gainNode = tempCtx.createGain();
+      gainNode.gain.value = speakerMuted ? 0 : 1;
+      gainNode.connect(tempCtx.destination);
 
-      const tick = () => {
-        if (cleaned || !tempCtx) return;
-        const elapsed = Math.max(0, tempCtx.currentTime - startedAt);
-        const absCur = Math.min(endSec, startSec + elapsed * prep.playbackRate);
-        const sync = findWordSyncState(
-          syncedSegments,
-          absCur,
-          prep.buffer!.duration,
-          prep.mainTextRatio
-        );
-        playbackStateRef.current = {
-          active: true,
-          activeWordIdx: sync.activeWordIdx,
-          readThroughIdx: sync.readThroughIdx,
-          progressRatio: Math.min(1, Math.max(0, elapsed / playDur)),
-        };
-        if (elapsed < playDur) {
-          rafId = window.requestAnimationFrame(tick);
+      let nextPrepPromise = dhikrAudioPlayer.prepareMediaExportAudio(
+        chapter.id,
+        playlist[0],
+        language
+      );
+
+      for (let idx = 0; idx < playlist.length; idx++) {
+        if (cleaned) break;
+        const previewTarget = playlist[idx];
+        setPreviewItemId(previewTarget.id);
+        previewDropletRef.current = null;
+        if (playlist.length > 1) {
+          setPreviewPlayIndex({ current: idx + 1, total: playlist.length });
         }
-      };
-      rafId = window.requestAnimationFrame(tick);
+
+        const prep = await nextPrepPromise;
+        if (cleaned) break;
+
+        // Preload upcoming dhikr while current one plays
+        if (idx + 1 < playlist.length) {
+          nextPrepPromise = dhikrAudioPlayer.prepareMediaExportAudio(
+            chapter.id,
+            playlist[idx + 1],
+            language
+          );
+        }
+
+        if (!prep.buffer) {
+          throw new Error('تعذر تحميل الصوت للمعاينة. تأكد من الاتصال بالإنترنت.');
+        }
+
+        if (tempCtx.state === 'suspended') {
+          await tempCtx.resume();
+        }
+        if (cleaned) break;
+
+        const built = buildDhikrWordSegments(
+          previewTarget.text,
+          prep.reciterId,
+          chapter.id,
+          previewTarget.id
+        );
+        const syncedSegments = applyAnalyzedWordTimings(built.segments, prep.timings);
+
+        const startSec = Math.max(0, prep.clipStartSec);
+        const endSec =
+          prep.clipEndSec > startSec
+            ? Math.min(prep.buffer.duration, prep.clipEndSec)
+            : prep.buffer.duration;
+        const rawDur = Math.max(0.5, endSec - startSec);
+        const playDur = rawDur / prep.playbackRate;
+
+        const srcNode = tempCtx.createBufferSource();
+        srcNode.buffer = prep.buffer;
+        srcNode.playbackRate.value = prep.playbackRate;
+        srcNode.connect(gainNode);
+        activeSrcNode = srcNode;
+
+        const startedAt = tempCtx.currentTime;
+        const trackEnded = new Promise<void>((resolve) => {
+          srcNode.onended = () => resolve();
+        });
+        srcNode.start(startedAt, startSec, rawDur + 0.02);
+        srcNode.stop(startedAt + playDur + 0.02);
+
+        const tick = () => {
+          if (cleaned || !tempCtx || activeSrcNode !== srcNode) return;
+          const elapsed = Math.max(0, tempCtx.currentTime - startedAt);
+          const absCur = Math.min(endSec, startSec + elapsed * prep.playbackRate);
+          const sync = findWordSyncState(
+            syncedSegments,
+            absCur,
+            prep.buffer!.duration,
+            prep.mainTextRatio
+          );
+          playbackStateRef.current = {
+            active: true,
+            activeWordIdx: sync.activeWordIdx,
+            readThroughIdx: sync.readThroughIdx,
+            progressRatio: Math.min(1, Math.max(0, elapsed / playDur)),
+          };
+          if (elapsed < playDur) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
+        rafId = window.requestAnimationFrame(tick);
+
+        await trackEnded;
+        window.cancelAnimationFrame(rafId);
+        try {
+          srcNode.disconnect();
+        } catch {
+          // Ignore
+        }
+        activeSrcNode = null;
+
+        if (!cleaned && idx < playlist.length - 1) {
+          playbackStateRef.current = {
+            active: false,
+            activeWordIdx: -1,
+            readThroughIdx: -1,
+            progressRatio: 1,
+          };
+          await new Promise<void>((r) => window.setTimeout(r, 260));
+        }
+      }
+
+      cleanup();
     } catch (err) {
       cleanup();
       setErrorMessage(err instanceof Error ? err.message : 'تعذر تشغيل المعاينة الصوتية');
@@ -1452,23 +1868,469 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     isRecordingVideo,
     isPreviewPlaying,
     stopAnyActiveMediaSession,
+    selectedItems,
+    activePreviewItem,
     chapter.id,
-    item,
     language,
     speakerMuted,
     ambientScene,
   ]);
 
-  // Export crisp Full HD Video with Audio + Smooth Gliding Water-Droplet Tracking
+  // Records either a single dhikr video or ONE continuous sequential video of all selected adhkar
+  const recordDhikrsSequentialVideo = useCallback(
+    async (
+      targets: DhikrItem[],
+      mimeType: string
+    ): Promise<{ blob: Blob; filename: string; mimeType: string; reciterLabel: string } | null> => {
+      if (targets.length === 0) return null;
+      let cleaned = false;
+      const activeSrcNodes: AudioBufferSourceNode[] = [];
+      let monitorGain: GainNode | null = null;
+      let tempCtx: AudioContext | null = null;
+      let recorder: MediaRecorder | null = null;
+      let combinedStream: MediaStream | null = null;
+      let rafId = 0;
+
+      const cleanupSession = () => {
+        if (cleaned) return;
+        cleaned = true;
+        window.cancelAnimationFrame(rafId);
+        try {
+          if (recorder && recorder.state !== 'inactive') {
+            recorder.stop();
+          }
+        } catch {
+          // Ignore
+        }
+        activeSrcNodes.forEach((node) => {
+          try {
+            node.stop();
+            node.disconnect();
+          } catch {
+            // Ignore
+          }
+        });
+        try {
+          monitorGain?.disconnect();
+        } catch {
+          // Ignore
+        }
+        if (combinedStream) {
+          combinedStream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // Ignore
+            }
+          });
+        }
+        if (tempCtx) {
+          void tempCtx.close().catch(() => {});
+        }
+        playbackStateRef.current = {
+          active: false,
+          activeWordIdx: -1,
+          readThroughIdx: -1,
+          progressRatio: null,
+        };
+      };
+
+      sessionCleanupRef.current = cleanupSession;
+
+      try {
+        if (batchAbortRef.current) return null;
+
+        const audioLabels = getAudioUiLabels(language);
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = activePreset.width;
+        exportCanvas.height = activePreset.height;
+        const exportCtx = exportCanvas.getContext('2d');
+        if (!exportCtx || typeof exportCanvas.captureStream !== 'function') {
+          throw new Error('تعذر بدء التقاط الفيديو في هذا المتصفح.');
+        }
+
+        const preparedEntries: Array<{
+          item: DhikrItem;
+          reciterDisplayName: string;
+          buffer: AudioBuffer;
+          playbackRate: number;
+          mainTextRatio: number;
+          syncedSegments: ReturnType<typeof applyAnalyzedWordTimings>;
+          wordCount: number;
+          layout: DhikrCanvasLayout;
+          startSec: number;
+          endSec: number;
+          rawDur: number;
+          playDur: number;
+          timelineStartSec: number;
+          timelineAudioEndSec: number;
+          timelineEndSec: number;
+        }> = [];
+
+        let timelineCursor = 0;
+        const betweenGapSec = 0.42;
+
+        for (let idx = 0; idx < targets.length; idx++) {
+          if (cleaned || batchAbortRef.current) return null;
+          const targetItem = targets[idx];
+          setPreviewItemId(targetItem.id);
+          setBatchProgress({ kind: 'video', current: idx + 1, total: targets.length });
+
+          const prep = await dhikrAudioPlayer.prepareMediaExportAudio(
+            chapter.id,
+            targetItem,
+            language
+          );
+          if (cleaned || batchAbortRef.current) return null;
+          if (!prep.buffer) {
+            throw new Error(
+              targets.length > 1
+                ? `تعذر تحضير الصوت للذكر ${idx + 1}. يُرجى التأكد من الاتصال بالإنترنت ثم إعادة المحاولة.`
+                : 'تعذر تحضير الصوت للفيديو. يُرجى التأكد من الاتصال بالإنترنت ثم إعادة المحاولة.'
+            );
+          }
+
+          const targetReciterName = getReciterDisplayName(audioLabels, prep.reciterId);
+          const built = buildDhikrWordSegments(
+            targetItem.text,
+            prep.reciterId,
+            chapter.id,
+            targetItem.id
+          );
+          const syncedSegments = applyAnalyzedWordTimings(built.segments, prep.timings);
+          const wordCount = syncedSegments.filter((s) => s.isWord).length;
+          const layout = computeDhikrCanvasLayout(
+            exportCtx,
+            exportCanvas.width,
+            exportCanvas.height,
+            syncedSegments,
+            targetItem.reference,
+            refLabel,
+            Boolean(activePreset.storySafePadding),
+            showTitle,
+            showSignature,
+            fontScaleValue
+          );
+
+          const startSec = Math.max(0, prep.clipStartSec);
+          const endSec =
+            prep.clipEndSec > startSec
+              ? Math.min(prep.buffer.duration, prep.clipEndSec)
+              : prep.buffer.duration;
+          const rawDur = Math.max(0.8, endSec - startSec);
+          const playDur = rawDur / prep.playbackRate;
+
+          const timelineStartSec = timelineCursor;
+          const timelineAudioEndSec = timelineStartSec + playDur;
+          const tailPad = idx < targets.length - 1 ? betweenGapSec : 0.24;
+          const timelineEndSec = timelineAudioEndSec + tailPad;
+          timelineCursor = timelineEndSec;
+
+          preparedEntries.push({
+            item: targetItem,
+            reciterDisplayName: targetReciterName,
+            buffer: prep.buffer,
+            playbackRate: prep.playbackRate,
+            mainTextRatio: prep.mainTextRatio,
+            syncedSegments,
+            wordCount,
+            layout,
+            startSec,
+            endSec,
+            rawDur,
+            playDur,
+            timelineStartSec,
+            timelineAudioEndSec,
+            timelineEndSec,
+          });
+        }
+
+        if (cleaned || batchAbortRef.current || preparedEntries.length === 0) return null;
+
+        const AudioCtxCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        tempCtx = new AudioCtxCtor();
+        if (tempCtx.state === 'suspended') {
+          await tempCtx.resume();
+        }
+        if (cleaned || batchAbortRef.current) return null;
+
+        dhikrAudioPlayer.pause();
+
+        if (ambientScene === 'custom' && customVideoElRef.current) {
+          try {
+            customVideoElRef.current.currentTime = 0;
+            await customVideoElRef.current.play().catch(() => {});
+          } catch {
+            // Ignore
+          }
+        }
+
+        const firstEntry = preparedEntries[0];
+        setPreviewItemId(firstEntry.item.id);
+        setBatchProgress({ kind: 'video', current: 1, total: targets.length });
+
+        const unit = Math.min(exportCanvas.width, exportCanvas.height) / 720;
+        let exportDroplet: SmoothedDroplet | null = advanceDropletSpring(
+          null,
+          0,
+          firstEntry.layout,
+          unit
+        );
+
+        drawDhikrExportFrame(
+          exportCtx,
+          exportCanvas.width,
+          exportCanvas.height,
+          ambientScene,
+          0,
+          chapterTitle,
+          firstEntry.reciterDisplayName,
+          firstEntry.layout,
+          0,
+          -1,
+          0,
+          exportDroplet,
+          isRtl,
+          showTitle,
+          showSignature,
+          liveThemeRef.current,
+          getCustomMediaEl(),
+          customBgStyleRef.current,
+          1
+        );
+
+        const canvasStream = exportCanvas.captureStream(30);
+        const audioDest = tempCtx.createMediaStreamDestination();
+        combinedStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...audioDest.stream.getAudioTracks(),
+        ]);
+
+        const videoBits = targets.length > 1 ? 5_800_000 : 8_000_000;
+        const chunks: BlobPart[] = [];
+        try {
+          recorder = mimeType
+            ? new MediaRecorder(combinedStream, {
+                mimeType,
+                videoBitsPerSecond: videoBits,
+                audioBitsPerSecond: 192_000,
+              })
+            : new MediaRecorder(combinedStream, {
+                videoBitsPerSecond: videoBits,
+                audioBitsPerSecond: 192_000,
+              });
+        } catch {
+          recorder = new MediaRecorder(combinedStream);
+        }
+
+        const rawRecorderMime = recorder.mimeType || mimeType || 'video/webm';
+        const ext = rawRecorderMime.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+        const idTag =
+          targets.length > 1 ? `seq-${targets.length}` : String(firstEntry.item.id);
+        const filename = `hisn-dhikr-${chapter.id}-${idTag}-${activePreset.id}-${Date.now().toString(36)}.${ext}`;
+        const actualMime = normalizeMediaMimeType(rawRecorderMime, filename);
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            chunks.push(ev.data);
+          }
+        };
+
+        const recordingDone = new Promise<Blob>((resolve, reject) => {
+          if (!recorder) {
+            reject(new Error('No recorder'));
+            return;
+          }
+          recorder.onstop = () => {
+            resolve(new Blob(chunks, { type: actualMime }));
+          };
+          recorder.onerror = () => {
+            reject(new Error('حدث خطأ أثناء تسجيل الفيديو'));
+          };
+        });
+
+        monitorGain = tempCtx.createGain();
+        monitorGain.gain.value = speakerMuted ? 0 : 0.85;
+        monitorGain.connect(tempCtx.destination);
+
+        recorder.start(250);
+        const startedAt = tempCtx.currentTime + 0.05;
+        const totalTimelineDur = preparedEntries[preparedEntries.length - 1].timelineEndSec;
+
+        let lastSrcNode: AudioBufferSourceNode | null = null;
+        for (const entry of preparedEntries) {
+          const srcNode = tempCtx.createBufferSource();
+          srcNode.buffer = entry.buffer;
+          srcNode.playbackRate.value = entry.playbackRate;
+          srcNode.connect(audioDest);
+          srcNode.connect(monitorGain);
+          srcNode.start(startedAt + entry.timelineStartSec, entry.startSec, entry.rawDur + 0.04);
+          srcNode.stop(startedAt + entry.timelineAudioEndSec + 0.04);
+          activeSrcNodes.push(srcNode);
+          lastSrcNode = srcNode;
+        }
+
+        let currentUiEntryIdx = 0;
+
+        const renderFrame = () => {
+          if (cleaned || !tempCtx) return;
+          const elapsed = Math.max(0, tempCtx.currentTime - startedAt);
+
+          let activeIdx = preparedEntries.findIndex((e) => elapsed < e.timelineEndSec);
+          if (activeIdx === -1) activeIdx = preparedEntries.length - 1;
+          const entry = preparedEntries[activeIdx];
+
+          if (activeIdx !== currentUiEntryIdx) {
+            currentUiEntryIdx = activeIdx;
+            exportDroplet = null;
+            setPreviewItemId(entry.item.id);
+            setBatchProgress({ kind: 'video', current: activeIdx + 1, total: targets.length });
+          }
+
+          const localElapsed = Math.max(0, elapsed - entry.timelineStartSec);
+          const inGap = elapsed > entry.timelineAudioEndSec;
+          const absCur = Math.min(
+            entry.endSec,
+            entry.startSec + Math.min(entry.playDur, localElapsed) * entry.playbackRate
+          );
+          const sync = inGap
+            ? { activeWordIdx: -1, readThroughIdx: entry.wordCount - 1 }
+            : findWordSyncState(
+                entry.syncedSegments,
+                absCur,
+                entry.buffer.duration,
+                entry.mainTextRatio
+              );
+
+          const itemRatio = Math.min(1, Math.max(0, localElapsed / entry.playDur));
+          const totalRatio = Math.min(1, Math.max(0, elapsed / totalTimelineDur));
+
+          // Smooth crossfade for sequential transitions
+          let contentOpacity = 1;
+          if (targets.length > 1) {
+            if (activeIdx > 0 && localElapsed < 0.24) {
+              contentOpacity = Math.max(0.08, localElapsed / 0.24);
+            } else if (activeIdx < targets.length - 1 && elapsed > entry.timelineAudioEndSec + 0.16) {
+              const fadeOutElapsed = elapsed - (entry.timelineAudioEndSec + 0.16);
+              const fadeOutWindow = Math.max(0.12, entry.timelineEndSec - (entry.timelineAudioEndSec + 0.16));
+              contentOpacity = Math.max(0.08, 1 - fadeOutElapsed / fadeOutWindow);
+            }
+          }
+
+          exportDroplet = advanceDropletSpring(
+            exportDroplet,
+            sync.activeWordIdx,
+            entry.layout,
+            unit
+          );
+
+          playbackStateRef.current = {
+            active: !inGap,
+            activeWordIdx: sync.activeWordIdx,
+            readThroughIdx: sync.readThroughIdx,
+            progressRatio: itemRatio,
+          };
+          setVideoProgressPct(Math.round(totalRatio * 100));
+
+          drawDhikrExportFrame(
+            exportCtx,
+            exportCanvas.width,
+            exportCanvas.height,
+            ambientScene,
+            elapsed,
+            chapterTitle,
+            entry.reciterDisplayName,
+            entry.layout,
+            sync.activeWordIdx,
+            sync.readThroughIdx,
+            itemRatio,
+            exportDroplet,
+            isRtl,
+            showTitle,
+            showSignature,
+            liveThemeRef.current,
+            getCustomMediaEl(),
+            customBgStyleRef.current,
+            contentOpacity
+          );
+
+          if (elapsed < totalTimelineDur + 0.16) {
+            rafId = window.requestAnimationFrame(renderFrame);
+          }
+        };
+        rafId = window.requestAnimationFrame(renderFrame);
+
+        await new Promise<void>((resolve) => {
+          if (!lastSrcNode) {
+            resolve();
+            return;
+          }
+          lastSrcNode.onended = () => {
+            window.setTimeout(resolve, 260);
+          };
+        });
+
+        if (cleaned || batchAbortRef.current) return null;
+        window.cancelAnimationFrame(rafId);
+
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+
+        const finalBlob = await recordingDone;
+        if (cleaned || batchAbortRef.current) return null;
+
+        if (finalBlob.size < 1000) {
+          throw new Error('ملف الفيديو الناتج فارغ. يُرجى المحاولة مرة أخرى.');
+        }
+
+        return {
+          blob: finalBlob,
+          filename,
+          mimeType: actualMime,
+          reciterLabel: firstEntry.reciterDisplayName,
+        };
+      } finally {
+        cleanupSession();
+        if (sessionCleanupRef.current === cleanupSession) {
+          sessionCleanupRef.current = null;
+        }
+      }
+    },
+    [
+      chapter.id,
+      language,
+      activePreset,
+      refLabel,
+      showTitle,
+      showSignature,
+      fontScaleValue,
+      ambientScene,
+      chapterTitle,
+      isRtl,
+      speakerMuted,
+      getCustomMediaEl,
+    ]
+  );
+
+  // Export single dhikr OR continuous sequential video of all selected adhkar with Audio + Water-Droplet Tracking
   const handleExportVideo = useCallback(async () => {
     if (isRecordingVideo) {
       stopAnyActiveMediaSession();
       return;
     }
 
+    if (selectedItems.length === 0) {
+      setErrorMessage('اختر ذكراً واحداً على الأقل لإنشاء الفيديو');
+      return;
+    }
+
     setErrorMessage(null);
     setStatusMessage(null);
     setReadyVideoResult(null);
+    setLastBatchSavedCount(0);
 
     if (typeof MediaRecorder === 'undefined') {
       setErrorMessage(
@@ -1484,335 +2346,110 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
     }
 
     stopAnyActiveMediaSession();
+    batchAbortRef.current = false;
     setIsRecordingVideo(true);
     setVideoProgressPct(0);
 
-    let cleaned = false;
-    let srcNode: AudioBufferSourceNode | null = null;
-    let monitorGain: GainNode | null = null;
-    let tempCtx: AudioContext | null = null;
-    let recorder: MediaRecorder | null = null;
-    let combinedStream: MediaStream | null = null;
-    let rafId = 0;
-
-    const cleanup = (keepResult = false) => {
-      if (cleaned) return;
-      cleaned = true;
-      window.cancelAnimationFrame(rafId);
-      try {
-        if (recorder && recorder.state !== 'inactive') {
-          recorder.stop();
-        }
-      } catch {
-        // Ignore
-      }
-      try {
-        srcNode?.stop();
-        srcNode?.disconnect();
-        monitorGain?.disconnect();
-      } catch {
-        // Ignore
-      }
-      if (combinedStream) {
-        combinedStream.getTracks().forEach((t) => {
-          try {
-            t.stop();
-          } catch {
-            // Ignore
-          }
-        });
-      }
-      if (tempCtx) {
-        void tempCtx.close().catch(() => {});
-      }
-      playbackStateRef.current = {
-        active: false,
-        activeWordIdx: -1,
-        readThroughIdx: -1,
-        progressRatio: null,
-      };
-      if (!keepResult) {
-        setIsRecordingVideo(false);
-        setVideoProgressPct(0);
-      }
-    };
-
-    sessionCleanupRef.current = () => cleanup(false);
+    const targets = selectedItems;
+    const isMulti = targets.length > 1;
 
     try {
       await ensureCanvasFontsLoaded();
-      if (cleaned) return;
-
-      const AudioCtxCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      tempCtx = new AudioCtxCtor();
-      if (tempCtx.state === 'suspended') {
-        void tempCtx.resume().catch(() => {});
+      const recorded = await recordDhikrsSequentialVideo(targets, mimeType);
+      if (!recorded || batchAbortRef.current) {
+        setIsRecordingVideo(false);
+        setBatchProgress(null);
+        return;
       }
 
-      const prep = await dhikrAudioPlayer.prepareMediaExportAudio(chapter.id, item, language);
-      if (cleaned) return;
-      if (!prep.buffer) {
-        throw new Error(
-          'تعذر تحضير الصوت للفيديو. يُرجى التأكد من الاتصال بالإنترنت ثم إعادة المحاولة.'
-        );
-      }
-
-      if (tempCtx.state === 'suspended') {
-        await tempCtx.resume();
-      }
-      if (cleaned) return;
-
-      dhikrAudioPlayer.pause();
-
-      const built = buildDhikrWordSegments(item.text, prep.reciterId, chapter.id, item.id);
-      const syncedSegments = applyAnalyzedWordTimings(built.segments, prep.timings);
-
-      const exportCanvas = document.createElement('canvas');
-      exportCanvas.width = activePreset.width;
-      exportCanvas.height = activePreset.height;
-      const exportCtx = exportCanvas.getContext('2d');
-      if (!exportCtx || typeof exportCanvas.captureStream !== 'function') {
-        throw new Error('تعذر بدء التقاط الفيديو في هذا المتصفح.');
-      }
-
-      const exportLayout = computeDhikrCanvasLayout(
-        exportCtx,
-        exportCanvas.width,
-        exportCanvas.height,
-        syncedSegments,
-        item.reference,
-        refLabel,
-        Boolean(activePreset.storySafePadding),
-        includeBranding
-      );
-
-      if (ambientScene === 'custom' && customVideoElRef.current) {
-        try {
-          customVideoElRef.current.currentTime = 0;
-          await customVideoElRef.current.play().catch(() => {});
-        } catch {
-          // Ignore
-        }
-      }
-
-      const unit = Math.min(exportCanvas.width, exportCanvas.height) / 720;
-      let exportDroplet: SmoothedDroplet | null = advanceDropletSpring(null, 0, exportLayout, unit);
-
-      drawDhikrExportFrame(
-        exportCtx,
-        exportCanvas.width,
-        exportCanvas.height,
-        ambientScene,
-        0,
-        chapterTitle,
-        exportLayout,
-        0,
-        -1,
-        0,
-        exportDroplet,
-        Boolean(activePreset.storySafePadding),
-        isRtl,
-        includeBranding,
-        liveThemeRef.current,
-        getCustomMediaEl(),
-        customBgStyleRef.current
-      );
-
-      const canvasStream = exportCanvas.captureStream(30);
-      const audioDest = tempCtx.createMediaStreamDestination();
-      combinedStream = new MediaStream([
-        ...canvasStream.getVideoTracks(),
-        ...audioDest.stream.getAudioTracks(),
-      ]);
-
-      const chunks: BlobPart[] = [];
-      try {
-        recorder = mimeType
-          ? new MediaRecorder(combinedStream, {
-              mimeType,
-              videoBitsPerSecond: 8_000_000,
-              audioBitsPerSecond: 192_000,
-            })
-          : new MediaRecorder(combinedStream, {
-              videoBitsPerSecond: 8_000_000,
-              audioBitsPerSecond: 192_000,
-            });
-      } catch {
-        recorder = new MediaRecorder(combinedStream);
-      }
-
-      const actualMime = recorder.mimeType || mimeType || 'video/webm';
-      const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
-      const filename = `hisn-dhikr-${chapter.id}-${item.id}-${activePreset.id}.${ext}`;
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          chunks.push(ev.data);
-        }
-      };
-
-      const recordingDone = new Promise<Blob>((resolve, reject) => {
-        if (!recorder) {
-          reject(new Error('No recorder'));
-          return;
-        }
-        recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: actualMime }));
-        };
-        recorder.onerror = () => {
-          reject(new Error('حدث خطأ أثناء تسجيل الفيديو'));
-        };
+      const entryTitle = isMulti ? `${chapterTitle} · ${targets.length} أذكار` : chapterTitle;
+      const res = await saveExportedMediaToDeviceAndApp({
+        blob: recorded.blob,
+        kind: 'video',
+        mimeType: recorded.mimeType,
+        fileName: recorded.filename,
+        title: entryTitle,
+        reciterName: recorded.reciterLabel,
+        formatLabel: activePreset.labels[language] || activePreset.labels.ar,
       });
+      await refreshSavedMedia();
 
-      const startSec = Math.max(0, prep.clipStartSec);
-      const endSec =
-        prep.clipEndSec > startSec
-          ? Math.min(prep.buffer.duration, prep.clipEndSec)
-          : prep.buffer.duration;
-      const rawDur = Math.max(0.8, endSec - startSec);
-      const playDur = rawDur / prep.playbackRate;
-
-      srcNode = tempCtx.createBufferSource();
-      srcNode.buffer = prep.buffer;
-      srcNode.playbackRate.value = prep.playbackRate;
-
-      monitorGain = tempCtx.createGain();
-      monitorGain.gain.value = speakerMuted ? 0 : 0.85;
-
-      srcNode.connect(audioDest);
-      srcNode.connect(monitorGain);
-      monitorGain.connect(tempCtx.destination);
-
-      recorder.start(250);
-      const startedAt = tempCtx.currentTime;
-      srcNode.start(startedAt, startSec, rawDur + 0.04);
-      srcNode.stop(startedAt + playDur + 0.04);
-
-      const renderFrame = () => {
-        if (cleaned || !tempCtx) return;
-        const elapsed = Math.max(0, tempCtx.currentTime - startedAt);
-        const absCur = Math.min(endSec, startSec + elapsed * prep.playbackRate);
-        const sync = findWordSyncState(
-          syncedSegments,
-          absCur,
-          prep.buffer!.duration,
-          prep.mainTextRatio
-        );
-        const ratio = Math.min(1, Math.max(0, elapsed / playDur));
-
-        exportDroplet = advanceDropletSpring(
-          exportDroplet,
-          sync.activeWordIdx,
-          exportLayout,
-          unit
-        );
-
-        playbackStateRef.current = {
-          active: true,
-          activeWordIdx: sync.activeWordIdx,
-          readThroughIdx: sync.readThroughIdx,
-          progressRatio: ratio,
-        };
-        setVideoProgressPct(Math.round(ratio * 100));
-
-        drawDhikrExportFrame(
-          exportCtx,
-          exportCanvas.width,
-          exportCanvas.height,
-          ambientScene,
-          elapsed,
-          chapterTitle,
-          exportLayout,
-          sync.activeWordIdx,
-          sync.readThroughIdx,
-          ratio,
-          exportDroplet,
-          Boolean(activePreset.storySafePadding),
-          isRtl,
-          includeBranding,
-          liveThemeRef.current,
-          getCustomMediaEl(),
-          customBgStyleRef.current
-        );
-
-        if (elapsed < playDur + 0.18) {
-          rafId = window.requestAnimationFrame(renderFrame);
-        }
-      };
-      rafId = window.requestAnimationFrame(renderFrame);
-
-      await new Promise<void>((resolve) => {
-        if (!srcNode) {
-          resolve();
-          return;
-        }
-        srcNode.onended = () => {
-          window.setTimeout(resolve, 220);
-        };
-      });
-
-      if (cleaned) return;
-      window.cancelAnimationFrame(rafId);
-
-      if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-
-      const finalBlob = await recordingDone;
-      if (cleaned) return;
-
-      if (finalBlob.size < 1000) {
-        throw new Error('ملف الفيديو الناتج فارغ. يُرجى المحاولة مرة أخرى.');
-      }
-
-      triggerBlobDownload(finalBlob, filename);
       setReadyVideoResult({
-        blob: finalBlob,
-        filename,
-        mimeType: actualMime,
+        blob: recorded.blob,
+        filename: recorded.filename,
+        mimeType: recorded.mimeType,
+        savedToGallery: res.savedToGallery,
       });
-      setStatusMessage('تم تجهيز الفيديو بدقة Full HD وحفظه بنجاح');
-      cleanup(true);
+
+      if (res.savedToGallery) {
+        setStatusMessage(
+          isMulti
+            ? `تم حفظ فيديو متتابع (${targets.length} أذكار) في معرض الهاتف وداخل المحفوظات`
+            : 'تم حفظ الفيديو في معرض الهاتف وداخل المحفوظات'
+        );
+      } else if (res.savedInApp) {
+        setStatusMessage(
+          isMulti
+            ? `حُفظ الفيديو المتتابع (${targets.length} أذكار) داخل المحفوظات. اضغط تنزيل أو مشاركة لحفظه في الهاتف`
+            : 'حُفظ الفيديو داخل المحفوظات. اضغط تنزيل أو مشاركة لحفظه في الهاتف'
+        );
+      } else {
+        setErrorMessage('تعذر حفظ الفيديو حالياً');
+      }
+
       setIsRecordingVideo(false);
+      setBatchProgress(null);
       setVideoProgressPct(100);
     } catch (err) {
-      cleanup(false);
-      setErrorMessage(err instanceof Error ? err.message : 'تعذر تصدير الفيديو حالياً');
+      setIsRecordingVideo(false);
+      setBatchProgress(null);
+      setVideoProgressPct(0);
+      setErrorMessage(err instanceof Error ? err.message : 'تعذر حفظ الفيديو حالياً');
     }
   }, [
     isRecordingVideo,
     stopAnyActiveMediaSession,
-    chapter.id,
-    item,
+    selectedItems,
     language,
-    activePreset,
-    refLabel,
-    includeBranding,
-    ambientScene,
+    recordDhikrsSequentialVideo,
     chapterTitle,
-    isRtl,
-    speakerMuted,
-    getCustomMediaEl,
+    activePreset,
+    refreshSavedMedia,
   ]);
 
-  const handleShareReadyVideo = useCallback(async () => {
+  const handleDownloadReadyMedia = useCallback(async () => {
     if (!readyVideoResult) return;
-    try {
-      const file = new File([readyVideoResult.blob], readyVideoResult.filename, {
-        type: readyVideoResult.mimeType,
-      });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: chapterTitle,
-        });
-        return;
-      }
-      triggerBlobDownload(readyVideoResult.blob, readyVideoResult.filename);
-    } catch {
-      triggerBlobDownload(readyVideoResult.blob, readyVideoResult.filename);
+    setErrorMessage(null);
+    const res = await downloadMediaToDevice({
+      blob: readyVideoResult.blob,
+      mimeType: readyVideoResult.mimeType,
+      fileName: readyVideoResult.filename,
+    });
+    if (res.ok) {
+      setReadyVideoResult((prev) => (prev ? { ...prev, savedToGallery: true } : prev));
+      setStatusMessage(
+        res.method === 'native-gallery'
+          ? 'تم تنزيل الملف في معرض الهاتف بنجاح'
+          : 'بدأ تنزيل الملف على جهازك'
+      );
+    } else {
+      setErrorMessage('تعذر التنزيل إلى المعرض حالياً، يمكنك استخدام زر مشاركة للحفظ في تطبيق آخر');
+    }
+  }, [readyVideoResult]);
+
+  const handleShareReadyMedia = useCallback(async () => {
+    if (!readyVideoResult) return;
+    setErrorMessage(null);
+    const outcome = await shareMediaToOtherApps({
+      blob: readyVideoResult.blob,
+      mimeType: readyVideoResult.mimeType,
+      fileName: readyVideoResult.filename,
+      title: chapterTitle,
+    });
+    if (outcome === 'unsupported') {
+      setStatusMessage('المشاركة المباشرة غير مدعومة على هذا المتصفح، يمكنك استخدام زر التنزيل على الهاتف');
+    } else if (outcome === 'failed') {
+      setErrorMessage('تعذر فتح قائمة المشاركة على هذا الجهاز');
     }
   }, [readyVideoResult, chapterTitle]);
 
@@ -1829,7 +2466,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
           style={{
             backgroundColor: 'rgba(4, 7, 13, 0.84)',
             backdropFilter: 'blur(18px)',
@@ -1868,438 +2505,916 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                    borderColor: 'rgba(var(--accent-rgb), 0.38)',
-                    color: 'var(--accent)',
-                  }}
-                >
-                  <Film className="w-4 h-4" />
-                </span>
+                {modalView === 'saved' ? (
+                  <button
+                    type="button"
+                    onClick={() => setModalView('editor')}
+                    className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                    aria-label="رجوع"
+                  >
+                    <ArrowRight className={`w-4 h-4 ${isRtl ? '' : 'rotate-180'}`} />
+                  </button>
+                ) : (
+                  <span
+                    className="w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                      borderColor: 'rgba(var(--accent-rgb), 0.36)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    <Film className="w-4 h-4" />
+                  </span>
+                )}
                 <div className="min-w-0">
                   <h2 className="text-sm sm:text-base font-bold truncate">
-                    تصميم وتحميل صورة أو فيديو
+                    {modalView === 'saved' ? 'محفوظاتي بدون إنترنت' : 'تجهيز المقطع والصورة'}
                   </h2>
                   <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {chapterTitle} · Full HD
+                    {modalView === 'saved'
+                      ? `${savedItems.length} محفوظ محلياً`
+                      : `${chapterTitle} · ${activeReciterName}`}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={isRecordingVideo}
-                onClick={handleClose}
-                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-40 shrink-0"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-                aria-label="إغلاق"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Live WYSIWYG Preview Stage */}
-            <div
-              className="rounded-2xl border p-3 flex flex-col items-center justify-center gap-3"
-              style={{
-                backgroundColor: 'rgba(5, 8, 14, 0.7)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div
-                className="relative flex items-center justify-center rounded-2xl overflow-hidden shadow-2xl border"
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.16)',
-                  height: isPortraitPreview ? 'min(42dvh, 360px)' : 'auto',
-                  width: isPortraitPreview ? 'auto' : '100%',
-                  maxWidth: '100%',
-                  aspectRatio: `${activePreset.width} / ${activePreset.height}`,
-                }}
-              >
-                <canvas
-                  ref={previewCanvasRef}
-                  className="w-full h-full block object-contain"
-                />
-
-                {isRecordingVideo && (
-                  <div
-                    className="absolute bottom-2.5 inset-x-2.5 rounded-xl px-3 py-2 border flex items-center justify-between gap-2"
-                    style={{
-                      backgroundColor: 'rgba(6, 10, 18, 0.86)',
-                      borderColor: 'rgba(var(--accent-gold-rgb), 0.45)',
-                    }}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Loader2
-                        className="w-4 h-4 animate-spin shrink-0"
-                        style={{ color: 'var(--accent-gold)' }}
-                      />
-                      <span className="text-xs font-semibold truncate">
-                        جاري تسجيل الفيديو (Full HD)...
-                      </span>
-                    </div>
-                    <span
-                      className="text-xs font-bold tabular-nums shrink-0"
-                      style={{ color: 'var(--accent-gold)' }}
-                    >
-                      {videoProgressPct}%
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Preview Recitation, Mute & Branding Toggle */}
-              <div className="flex items-center justify-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  disabled={isRecordingVideo}
-                  onClick={handleTogglePreviewPlayback}
-                  className="h-9 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                  style={{
-                    backgroundColor: isPreviewPlaying
-                      ? 'rgba(var(--accent-rgb), 0.18)'
-                      : 'var(--bg-surface)',
-                    borderColor: isPreviewPlaying ? 'var(--accent)' : 'var(--border-subtle)',
-                    color: isPreviewPlaying ? 'var(--accent)' : 'var(--text-primary)',
-                  }}
-                >
-                  {isPreviewPlaying ? (
-                    <>
-                      <Square className="w-3.5 h-3.5 fill-current" />
-                      <span>إيقاف المعاينة</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>معاينة التلاوة</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSpeakerMuted((v) => !v)}
-                  className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: speakerMuted ? 'var(--text-muted)' : 'var(--accent-gold)',
-                  }}
-                  title={speakerMuted ? 'إلغاء كتم المعاينة' : 'كتم الصوت أثناء المعاينة'}
-                  aria-label={speakerMuted ? 'إلغاء كتم المعاينة' : 'كتم الصوت أثناء المعاينة'}
-                >
-                  {speakerMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isRecordingVideo}
-                  onClick={() => setIncludeBranding((v) => !v)}
-                  className="h-9 px-3 rounded-xl border text-[11px] font-semibold cursor-pointer disabled:opacity-45 transition-colors"
-                  style={{
-                    backgroundColor: includeBranding
-                      ? 'rgba(var(--accent-gold-rgb), 0.16)'
-                      : 'var(--bg-surface)',
-                    borderColor: includeBranding ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                    color: includeBranding ? 'var(--accent-gold)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {includeBranding ? 'العنوان والتوقيع: مفعّل' : 'النمط الصافي (مطابق للتركيز)'}
-                </button>
-              </div>
-            </div>
-
-            {/* Format / Aspect Ratio Selector */}
-            <div className="space-y-2">
-              <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                مقاس العرض والتصدير
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                {FORMAT_PRESETS.map((fmt) => {
-                  const selected = fmt.id === formatId;
-                  return (
-                    <button
-                      key={fmt.id}
-                      type="button"
-                      disabled={isRecordingVideo}
-                      onClick={() => setFormatId(fmt.id)}
-                      className="min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-                      style={{
-                        backgroundColor: selected
-                          ? 'rgba(var(--accent-rgb), 0.18)'
-                          : 'var(--bg-surface)',
-                        borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
-                        color: selected ? 'var(--accent)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <span>{fmt.labels[language] || fmt.labels.ar}</span>
-                      <span className="text-[10px] opacity-75 tabular-nums" dir="ltr">
-                        {fmt.ratioLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Atmospheric Backgrounds + Custom Photo/Video Upload */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div
-                  className="flex items-center gap-1.5 text-xs font-semibold"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
-                  <span>خلفية الذكر</span>
-                </div>
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  12 خلفية + خلفية من جهازك
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-                {/* Upload Custom Photo or Video Button */}
-                <button
-                  type="button"
-                  disabled={isRecordingVideo || isLoadingCustomBg}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[42px] ps-2.5 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-                    borderColor: 'rgba(var(--accent-rgb), 0.42)',
-                    color: 'var(--accent)',
-                  }}
-                >
-                  {isLoadingCustomBg ? (
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  ) : (
-                    <ImagePlus className="w-4 h-4 shrink-0" />
-                  )}
-                  <span>{customBgInfo ? 'تغيير خلفيتي' : 'من جهازك'}</span>
-                </button>
-
-                {/* Active Custom Uploaded Background Chip */}
-                {customBgInfo && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {modalView === 'editor' && (
                   <button
                     type="button"
                     disabled={isRecordingVideo}
-                    onClick={() => onChangeAmbientScene('custom')}
-                    className="min-h-[42px] ps-2 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
+                    onClick={() => setModalView('saved')}
+                    className="h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
                     style={{
-                      backgroundColor:
-                        ambientScene === 'custom'
-                          ? 'rgba(var(--accent-gold-rgb), 0.18)'
-                          : 'var(--bg-surface)',
-                      borderColor:
-                        ambientScene === 'custom' ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                      color:
-                        ambientScene === 'custom' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: savedItems.length > 0 ? 'var(--accent-gold)' : 'var(--text-secondary)',
                     }}
+                    title="المحفوظات بدون إنترنت"
                   >
-                    <span
-                      className="w-6 h-6 rounded-lg border shrink-0 overflow-hidden flex items-center justify-center bg-black"
-                      style={{
-                        borderColor:
-                          ambientScene === 'custom'
-                            ? 'var(--accent-gold)'
-                            : 'rgba(255,255,255,0.2)',
-                      }}
-                    >
-                      {customBgInfo.kind === 'image' ? (
-                        <img src={customBgInfo.url} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <Film className="w-3.5 h-3.5 text-amber-300" />
-                      )}
-                    </span>
-                    <span>{customBgInfo.kind === 'video' ? 'فيديو مخصص' : 'صورة مخصصة'}</span>
-                    {ambientScene === 'custom' && (
-                      <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
-                    )}
+                    <FolderCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>المحفوظات{savedItems.length > 0 ? ` (${savedItems.length})` : ''}</span>
                   </button>
                 )}
 
-                {AMBIENT_SCENE_PRESETS.map((scene) => {
-                  const selected = scene.id === ambientScene;
-                  return (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      disabled={isRecordingVideo}
-                      onClick={() => onChangeAmbientScene(scene.id)}
-                      className="min-h-[42px] ps-2 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
-                      style={{
-                        backgroundColor: selected
-                          ? 'rgba(var(--accent-gold-rgb), 0.15)'
-                          : 'var(--bg-surface)',
-                        borderColor: selected ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                        color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <span
-                        className="w-6 h-6 rounded-lg border shrink-0 flex items-center justify-center"
+                <button
+                  type="button"
+                  disabled={isRecordingVideo}
+                  onClick={handleClose}
+                  className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-40 shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {modalView === 'saved' ? (
+              /* Shared Offline Saved Library */
+              <SavedMediaGalleryView
+                items={savedItems}
+                active={isOpen && modalView === 'saved'}
+                onRefresh={refreshSavedMedia}
+              />
+            ) : (
+              /* Simplified Clean Editor View with 3 Bottom Tabs */
+              <>
+                {/* Live Preview Stage */}
+                <div
+                  className="rounded-2xl border p-3 flex flex-col items-center justify-center gap-2.5"
+                  style={{
+                    backgroundColor: 'rgba(5, 8, 14, 0.72)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div
+                    className="relative flex items-center justify-center rounded-2xl overflow-hidden shadow-2xl border"
+                    style={{
+                      borderColor: 'rgba(255, 255, 255, 0.16)',
+                      height: isPortraitPreview ? 'min(44dvh, 380px)' : 'auto',
+                      width: isPortraitPreview ? 'auto' : '100%',
+                      maxWidth: '100%',
+                      aspectRatio: `${activePreset.width} / ${activePreset.height}`,
+                    }}
+                  >
+                    <canvas
+                      ref={previewCanvasRef}
+                      className="w-full h-full block object-contain"
+                    />
+
+                    {isRecordingVideo && (
+                      <div
+                        className="absolute bottom-2.5 inset-x-2.5 rounded-xl px-3 py-2 border flex items-center justify-between gap-2"
                         style={{
-                          background: scene.swatchGradient,
-                          borderColor: selected ? 'var(--accent-gold)' : 'rgba(255,255,255,0.2)',
+                          backgroundColor: 'rgba(6, 10, 18, 0.88)',
+                          borderColor: 'rgba(var(--accent-gold-rgb), 0.45)',
                         }}
                       >
-                        {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
-                      </span>
-                      <span>{scene.labels[language] || scene.labels.ar}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Loader2
+                            className="w-4 h-4 animate-spin shrink-0"
+                            style={{ color: 'var(--accent-gold)' }}
+                          />
+                          <span className="text-xs font-semibold truncate">
+                            {batchProgress && batchProgress.total > 1
+                              ? `جاري تجهيز فيديو متتابع (${batchProgress.current} من ${batchProgress.total})...`
+                              : 'جاري تجهيز وحفظ الفيديو...'}
+                          </span>
+                        </div>
+                        <span
+                          className="text-xs font-bold tabular-nums shrink-0"
+                          style={{ color: 'var(--accent-gold)' }}
+                        >
+                          {videoProgressPct}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
-              {/* Compact Custom Background Dim / Blur Tuning Bar */}
-              {ambientScene === 'custom' && customBgInfo && (
+                  {/* Sequential Multi-Dhikr Preview Stepper & Play Row */}
+                  {selectedItems.length > 1 && (
+                    <div
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px]"
+                      style={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                        borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={isRecordingVideo || isExportingImage}
+                        onClick={() => stepPreviewInSelection(-1)}
+                        className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer disabled:opacity-45"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                        aria-label="الذكر السابق"
+                      >
+                        {isRtl ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                      </button>
+
+                      <div className="flex items-center gap-2 font-semibold tabular-nums">
+                        <span style={{ color: 'var(--accent-gold)' }}>
+                          عرض بالتوالي · {(activeSelectedIndex >= 0 ? activeSelectedIndex : 0) + 1} / {selectedItems.length}
+                        </span>
+                        {!isPreviewPlaying && !isRecordingVideo && (
+                          <button
+                            type="button"
+                            onClick={() => setIsPreviewAutoCycle((v) => !v)}
+                            className="h-6 px-2 rounded-md border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            style={{
+                              backgroundColor: isPreviewAutoCycle
+                                ? 'rgba(var(--accent-rgb), 0.16)'
+                                : 'var(--bg-surface)',
+                              borderColor: isPreviewAutoCycle
+                                ? 'rgba(var(--accent-rgb), 0.4)'
+                                : 'var(--border-subtle)',
+                              color: isPreviewAutoCycle ? 'var(--accent)' : 'var(--text-muted)',
+                            }}
+                          >
+                            {isPreviewAutoCycle ? (
+                              <>
+                                <Pause className="w-2.5 h-2.5 fill-current" />
+                                <span>تلقائي</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-2.5 h-2.5 fill-current" />
+                                <span>متابعة</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isRecordingVideo || isExportingImage}
+                        onClick={() => stepPreviewInSelection(1)}
+                        className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer disabled:opacity-45"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                        aria-label="الذكر التالي"
+                      >
+                        {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Simple Preview Play & Mute Row */}
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isRecordingVideo || isExportingImage}
+                      onClick={handleTogglePreviewPlayback}
+                      className="h-9 px-4 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                      style={{
+                        backgroundColor: isPreviewPlaying
+                          ? 'rgba(var(--accent-rgb), 0.2)'
+                          : 'var(--bg-surface)',
+                        borderColor: isPreviewPlaying ? 'var(--accent)' : 'var(--border-subtle)',
+                        color: isPreviewPlaying ? 'var(--accent)' : 'var(--text-primary)',
+                      }}
+                    >
+                      {isPreviewPlaying ? (
+                        <>
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                          <span>
+                            {previewPlayIndex && previewPlayIndex.total > 1
+                              ? `إيقاف (${previewPlayIndex.current}/${previewPlayIndex.total})`
+                              : 'إيقاف'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>
+                            {selectedItems.length > 1
+                              ? `تجربة الصوت (${selectedItems.length} بالتوالي)`
+                              : 'تجربة الصوت'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSpeakerMuted((v) => !v)}
+                      className="w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: speakerMuted ? 'var(--text-muted)' : 'var(--accent-gold)',
+                      }}
+                      aria-label={speakerMuted ? 'تشغيل الصوت' : 'كتم الصوت'}
+                    >
+                      {speakerMuted ? (
+                        <VolumeX className="w-4 h-4" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Multi-Dhikr Checklist Selector (shown automatically when chapter has > 1 dhikr) */}
+                {hasMultipleDhikrs && (
+                  <div
+                    className="rounded-2xl border overflow-hidden"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor:
+                        selectedItems.length > 1
+                          ? 'rgba(var(--accent-gold-rgb), 0.42)'
+                          : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="px-3 py-2 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={isRecordingVideo || isExportingImage}
+                        onClick={() => setIsDhikrListOpen((v) => !v)}
+                        className="flex-1 min-w-0 flex items-center gap-2 text-start cursor-pointer disabled:opacity-50"
+                      >
+                        <span
+                          className="w-7 h-7 rounded-xl border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                            borderColor: 'rgba(var(--accent-gold-rgb), 0.34)',
+                            color: 'var(--accent-gold)',
+                          }}
+                        >
+                          <ListChecks className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold truncate">
+                            اختيار أكثر من ذكر للتنزيل
+                          </div>
+                          <div className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            تم اختيار {selectedItems.length} من {chapter.items.length} في هذا الباب
+                          </div>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                            isDhikrListOpen ? 'rotate-180' : ''
+                          }`}
+                          style={{ color: 'var(--text-muted)' }}
+                        />
+                      </button>
+
+                      {selectedItems.length < chapter.items.length && (
+                        <button
+                          type="button"
+                          disabled={isRecordingVideo || isExportingImage}
+                          onClick={selectAllDhikrs}
+                          className="h-7 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-45 shrink-0 whitespace-nowrap"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                            borderColor: 'rgba(var(--accent-rgb), 0.36)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          تحديد الكل
+                        </button>
+                      )}
+                    </div>
+
+                    {isDhikrListOpen && (
+                      <div
+                        className="px-3 pb-3 pt-2 border-t space-y-2"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isRecordingVideo || isExportingImage}
+                              onClick={selectAllDhikrs}
+                              className="h-7 px-2.5 rounded-lg border font-semibold cursor-pointer disabled:opacity-45"
+                              style={{
+                                backgroundColor:
+                                  selectedItems.length === chapter.items.length
+                                    ? 'rgba(var(--accent-rgb), 0.16)'
+                                    : 'transparent',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--accent)',
+                              }}
+                            >
+                              الكل ({chapter.items.length})
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isRecordingVideo || isExportingImage}
+                              onClick={selectOnlyInitialDhikr}
+                              className="h-7 px-2.5 rounded-lg border font-semibold cursor-pointer disabled:opacity-45"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              الحالي فقط
+                            </button>
+                          </div>
+                          {selectedItems.length === 0 && (
+                            <span className="text-amber-400 font-semibold">
+                              اختر ذكراً واحداً على الأقل
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="max-h-[185px] overflow-y-auto overscroll-contain space-y-1.5 pe-0.5">
+                          {chapter.items.map((dhikr, idx) => {
+                            const checked = selectedItemIds.includes(dhikr.id);
+                            const isPreviewed = activePreviewItem.id === dhikr.id;
+                            return (
+                              <div
+                                key={dhikr.id}
+                                className="rounded-xl border px-2.5 py-2 flex items-center gap-2 transition-colors"
+                                style={{
+                                  backgroundColor: checked
+                                    ? 'rgba(var(--accent-rgb), 0.1)'
+                                    : 'var(--bg-canvas)',
+                                  borderColor: checked
+                                    ? 'rgba(var(--accent-rgb), 0.42)'
+                                    : 'var(--border-subtle)',
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={isRecordingVideo || isExportingImage}
+                                  onClick={() => toggleDhikrSelection(dhikr.id)}
+                                  className="flex-1 min-w-0 flex items-start gap-2 text-start cursor-pointer disabled:opacity-50"
+                                >
+                                  <span
+                                    className="w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors"
+                                    style={{
+                                      backgroundColor: checked ? 'var(--accent)' : 'transparent',
+                                      borderColor: checked
+                                        ? 'var(--accent)'
+                                        : 'var(--border-luminous)',
+                                      color: 'var(--accent-contrast)',
+                                    }}
+                                  >
+                                    {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 text-[10px] tabular-nums mb-0.5">
+                                      <span
+                                        className="font-bold"
+                                        style={{ color: 'var(--accent-gold)' }}
+                                      >
+                                        الذكر {idx + 1}
+                                      </span>
+                                      <span style={{ color: 'var(--text-muted)' }}>·</span>
+                                      <span style={{ color: 'var(--text-muted)' }}>
+                                        {dhikr.count}×
+                                      </span>
+                                    </div>
+                                    <p
+                                      className="text-xs leading-relaxed line-clamp-2"
+                                      dir="rtl"
+                                      style={{ color: 'var(--text-primary)' }}
+                                    >
+                                      {dhikr.text}
+                                    </p>
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isRecordingVideo || isExportingImage}
+                                  onClick={() => {
+                                    if (isPreviewPlaying) stopAnyActiveMediaSession();
+                                    setIsPreviewAutoCycle(false);
+                                    setPreviewItemId(dhikr.id);
+                                  }}
+                                  className="h-8 px-2 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 shrink-0"
+                                  style={{
+                                    backgroundColor: isPreviewed
+                                      ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                                      : 'transparent',
+                                    borderColor: isPreviewed
+                                      ? 'var(--accent-gold)'
+                                      : 'var(--border-subtle)',
+                                    color: isPreviewed
+                                      ? 'var(--accent-gold)'
+                                      : 'var(--text-muted)',
+                                  }}
+                                  title="معاينة هذا الذكر"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">معاينة</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3 Simple Bottom Tabs */}
                 <div
-                  className="rounded-xl border p-3 space-y-2.5"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-2xl border"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      {customBgInfo.name}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isRecordingVideo}
-                      onClick={handleRemoveCustomBackground}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer px-2 py-1 rounded-lg hover:bg-red-500/10 text-red-400 shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>حذف</span>
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-[11px]">
-                    <label className="space-y-1">
-                      <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                        <span>تعتيم الخلفية</span>
-                        <span className="tabular-nums">{Math.round(customBgStyle.dim * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={85}
-                        value={Math.round(customBgStyle.dim * 100)}
-                        onChange={(e) =>
-                          updateCustomStyleField({ dim: Number(e.target.value) / 100 })
-                        }
-                        className="w-full accent-amber-400 cursor-pointer"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                        <span>ضبابية الخلفية</span>
-                        <span className="tabular-nums">{customBgStyle.blur}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={22}
-                        value={customBgStyle.blur}
-                        onChange={(e) => updateCustomStyleField({ blur: Number(e.target.value) })}
-                        className="w-full accent-amber-400 cursor-pointer"
-                      />
-                    </label>
-                  </div>
+                  {(
+                    [
+                      { id: 'background', label: 'الخلفية', icon: Sparkles },
+                      { id: 'size', label: 'المقاس', icon: Maximize2 },
+                      { id: 'text', label: 'الخط والصوت', icon: Type },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        disabled={isRecordingVideo}
+                        onClick={() => setActiveTab(tab.id)}
+                        className="min-h-[40px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all whitespace-nowrap"
+                        style={{
+                          backgroundColor: active
+                            ? 'rgba(var(--accent-rgb), 0.18)'
+                            : 'transparent',
+                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
 
-            {/* Feedback Messages */}
-            {errorMessage && (
-              <div
-                className="rounded-xl px-3.5 py-2.5 border text-xs leading-relaxed"
-                style={{
-                  backgroundColor: 'var(--danger-bg)',
-                  borderColor: 'var(--danger-border)',
-                  color: 'var(--danger-text)',
-                }}
-              >
-                {errorMessage}
-              </div>
-            )}
+                {/* Active Tab Content (shows ONLY one clean panel at a time) */}
+                <div className="min-h-[82px]">
+                  {activeTab === 'background' && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                        <button
+                          type="button"
+                          disabled={isRecordingVideo || isLoadingCustomBg}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="min-h-[44px] ps-2.5 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
+                            borderColor: 'rgba(var(--accent-rgb), 0.42)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {isLoadingCustomBg ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          ) : (
+                            <ImagePlus className="w-4 h-4 shrink-0" />
+                          )}
+                          <span>{customBgInfo ? 'تغيير صورتي' : 'من جهازك'}</span>
+                        </button>
 
-            {statusMessage && (
-              <div
-                className="rounded-xl px-3.5 py-2.5 border text-xs font-medium flex items-center justify-between gap-2"
-                style={{
-                  backgroundColor: 'var(--success-bg)',
-                  borderColor: 'var(--success-border)',
-                  color: 'var(--success-text)',
-                }}
-              >
-                <span>{statusMessage}</span>
-                {readyVideoResult && (
-                  <button
-                    type="button"
-                    onClick={handleShareReadyVideo}
-                    className="px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        {customBgInfo && (
+                          <button
+                            type="button"
+                            disabled={isRecordingVideo}
+                            onClick={() => onChangeAmbientScene('custom')}
+                            className="min-h-[44px] ps-2 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                            style={{
+                              backgroundColor:
+                                ambientScene === 'custom'
+                                  ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                                  : 'var(--bg-surface)',
+                              borderColor:
+                                ambientScene === 'custom'
+                                  ? 'var(--accent-gold)'
+                                  : 'var(--border-subtle)',
+                              color:
+                                ambientScene === 'custom'
+                                  ? 'var(--text-primary)'
+                                  : 'var(--text-secondary)',
+                            }}
+                          >
+                            <span className="w-6 h-6 rounded-lg border shrink-0 overflow-hidden flex items-center justify-center bg-black">
+                              {customBgInfo.kind === 'image' ? (
+                                <img
+                                  src={customBgInfo.url}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <Film className="w-3.5 h-3.5 text-amber-300" />
+                              )}
+                            </span>
+                            <span>{customBgInfo.kind === 'video' ? 'فيديو من جهازي' : 'صورة من جهازي'}</span>
+                            {ambientScene === 'custom' && (
+                              <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
+                            )}
+                          </button>
+                        )}
+
+                        {AMBIENT_SCENE_PRESETS.map((scene) => {
+                          const selected = scene.id === ambientScene;
+                          return (
+                            <button
+                              key={scene.id}
+                              type="button"
+                              disabled={isRecordingVideo}
+                              onClick={() => onChangeAmbientScene(scene.id)}
+                              className="min-h-[44px] ps-2 pe-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                              style={{
+                                backgroundColor: selected
+                                  ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                                  : 'var(--bg-surface)',
+                                borderColor: selected ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                                color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              <span
+                                className="w-6 h-6 rounded-lg border shrink-0 flex items-center justify-center"
+                                style={{
+                                  background: scene.swatchGradient,
+                                  borderColor: selected
+                                    ? 'var(--accent-gold)'
+                                    : 'rgba(255,255,255,0.2)',
+                                }}
+                              >
+                                {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                              </span>
+                              <span>{scene.labels[language] || scene.labels.ar}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {ambientScene === 'custom' && customBgInfo && (
+                        <div
+                          className="rounded-xl border p-3 space-y-2.5"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
+                              {customBgInfo.name}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isRecordingVideo}
+                              onClick={handleRemoveCustomBackground}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer px-2 py-1 rounded-lg hover:bg-red-500/10 text-red-400 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>حذف</span>
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-[11px]">
+                            <label className="space-y-1">
+                              <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
+                                <span>تعتيم</span>
+                                <span className="tabular-nums">{Math.round(customBgStyle.dim * 100)}%</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={85}
+                                value={Math.round(customBgStyle.dim * 100)}
+                                onChange={(e) =>
+                                  updateCustomStyleField({ dim: Number(e.target.value) / 100 })
+                                }
+                                className="w-full accent-amber-400 cursor-pointer"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
+                                <span>ضبابية</span>
+                                <span className="tabular-nums">{customBgStyle.blur}px</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={22}
+                                value={customBgStyle.blur}
+                                onChange={(e) =>
+                                  updateCustomStyleField({ blur: Number(e.target.value) })
+                                }
+                                className="w-full accent-amber-400 cursor-pointer"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === 'size' && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {FORMAT_PRESETS.map((fmt) => {
+                        const selected = fmt.id === formatId;
+                        return (
+                          <button
+                            key={fmt.id}
+                            type="button"
+                            disabled={isRecordingVideo}
+                            onClick={() => setFormatId(fmt.id)}
+                            className="min-h-[52px] px-2 py-2 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 transition-colors"
+                            style={{
+                              backgroundColor: selected
+                                ? 'rgba(var(--accent-rgb), 0.18)'
+                                : 'var(--bg-surface)',
+                              borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
+                              color: selected ? 'var(--accent)' : 'var(--text-secondary)',
+                            }}
+                          >
+                            <span>{fmt.labels[language] || fmt.labels.ar}</span>
+                            <span className="text-[10px] opacity-70 tabular-nums" dir="ltr">
+                              {fmt.ratioLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {activeTab === 'text' && (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowTitle((v) => !v)}
+                          className="min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer"
+                          style={{
+                            backgroundColor: showTitle
+                              ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                              : 'var(--bg-surface)',
+                            borderColor: showTitle ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            color: showTitle ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span>إظهار اسم الباب</span>
+                          <span style={{ color: showTitle ? 'var(--accent-gold)' : 'var(--text-muted)' }}>
+                            {showTitle ? 'ظاهر' : 'مخفي'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowSignature((v) => !v)}
+                          className="min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer"
+                          style={{
+                            backgroundColor: showSignature
+                              ? 'rgba(var(--accent-gold-rgb), 0.14)'
+                              : 'var(--bg-surface)',
+                            borderColor: showSignature ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            color: showSignature ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span className="truncate">حصن المسلم والقارئ</span>
+                          <span
+                            className="shrink-0"
+                            style={{ color: showSignature ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+                          >
+                            {showSignature ? 'ظاهر' : 'مخفي'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                          حجم الخط
+                        </span>
+                        <div
+                          className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          {(
+                            [
+                              { id: 'small', label: 'صغير' },
+                              { id: 'medium', label: 'متوسط' },
+                              { id: 'large', label: 'كبير' },
+                            ] as const
+                          ).map((sz) => {
+                            const active = fontScaleOption === sz.id;
+                            return (
+                              <button
+                                key={sz.id}
+                                type="button"
+                                onClick={() => setFontScaleOption(sz.id)}
+                                className="min-w-[60px] h-8 px-2 rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'transparent',
+                                  color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                {sz.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                        القارئ الحالي: <strong style={{ color: 'var(--text-primary)' }}>{activeReciterName}</strong>
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Feedback Messages */}
+                {errorMessage && (
+                  <div
+                    className="rounded-xl px-3.5 py-2.5 border text-xs leading-relaxed"
                     style={{
-                      backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                      borderColor: 'var(--success-border)',
+                      backgroundColor: 'var(--danger-bg)',
+                      borderColor: 'var(--danger-border)',
+                      color: 'var(--danger-text)',
                     }}
                   >
-                    <Share2 className="w-3 h-3" />
-                    <span>مشاركة / حفظ</span>
+                    {errorMessage}
+                  </div>
+                )}
+
+                {statusMessage && (
+                  <div
+                    className="rounded-xl px-3.5 py-2.5 border text-xs font-medium space-y-2"
+                    style={{
+                      backgroundColor: 'var(--success-bg)',
+                      borderColor: 'var(--success-border)',
+                      color: 'var(--success-text)',
+                    }}
+                  >
+                    <p>{statusMessage}</p>
+                    {readyVideoResult ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadReadyMedia()}
+                          className="h-8 px-3 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-rgb), 0.16)',
+                            borderColor: 'rgba(var(--accent-rgb), 0.4)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>تنزيل على الهاتف</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleShareReadyMedia()}
+                          className="h-8 px-3 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.18)',
+                            borderColor: 'rgba(var(--accent-gold-rgb), 0.42)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>مشاركة</span>
+                        </button>
+                      </div>
+                    ) : lastBatchSavedCount > 0 ? (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setModalView('saved')}
+                          className="h-8 px-3 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                          style={{
+                            backgroundColor: 'rgba(var(--accent-gold-rgb), 0.18)',
+                            borderColor: 'rgba(var(--accent-gold-rgb), 0.42)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <FolderCheck className="w-3.5 h-3.5" />
+                          <span>عرض المحفوظات ({lastBatchSavedCount})</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Primary One-Tap Offline Save Buttons */}
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={isExportingImage || isRecordingVideo || selectedItems.length === 0}
+                    onClick={handleDownloadImage}
+                    className="min-h-[48px] px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-transform active:scale-95"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-luminous)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {isExportingImage ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>
+                          {batchProgress?.kind === 'image' && batchProgress.total > 1
+                            ? `جاري الحفظ (${batchProgress.current}/${batchProgress.total})`
+                            : 'جاري الحفظ...'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon className="w-4 h-4" style={{ color: 'var(--accent-gold)' }} />
+                        <span>
+                          {selectedItems.length > 1 ? `حفظ ${selectedItems.length} صور` : 'حفظ صورة'}
+                        </span>
+                      </>
+                    )}
                   </button>
-                )}
-              </div>
+
+                  <button
+                    type="button"
+                    disabled={isExportingImage || (!isRecordingVideo && selectedItems.length === 0)}
+                    onClick={handleExportVideo}
+                    className="min-h-[48px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-transform active:scale-95 shadow-lg"
+                    style={{
+                      backgroundColor: isRecordingVideo ? '#ef4444' : 'var(--accent)',
+                      color: isRecordingVideo ? '#ffffff' : 'var(--accent-contrast)',
+                    }}
+                  >
+                    {isRecordingVideo ? (
+                      <>
+                        <Square className="w-4 h-4 fill-current" />
+                        <span>{`إلغاء (${videoProgressPct}%)`}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-4 h-4" />
+                        <span>
+                          {selectedItems.length > 1
+                            ? `فيديو متتابع (${selectedItems.length})`
+                            : 'حفظ فيديو'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
             )}
-
-            {/* Primary Download Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={isExportingImage || isRecordingVideo}
-                onClick={handleDownloadImage}
-                className="min-h-[46px] px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-transform active:scale-95"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-luminous)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {isExportingImage ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ImageIcon className="w-4 h-4" style={{ color: 'var(--accent-gold)' }} />
-                )}
-                <span>تحميل كصورة (PNG)</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isExportingImage}
-                onClick={handleExportVideo}
-                className="min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-transform active:scale-95 shadow-lg"
-                style={{
-                  backgroundColor: isRecordingVideo ? '#ef4444' : 'var(--accent)',
-                  color: isRecordingVideo ? '#ffffff' : 'var(--accent-contrast)',
-                }}
-              >
-                {isRecordingVideo ? (
-                  <>
-                    <Square className="w-4 h-4 fill-current" />
-                    <span>إلغاء التسجيل ({videoProgressPct}%)</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4" />
-                    <span>تحميل فيديو مع التلاوة</span>
-                  </>
-                )}
-              </button>
-            </div>
           </motion.div>
         </motion.div>
       )}

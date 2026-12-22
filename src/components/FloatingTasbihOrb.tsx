@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { isRtlLanguage, type LanguageCode } from '../types/hisn';
+import { isRtlLanguage, type LanguageCode, type FloatingTasbihShapeOption } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
 import { useDraggableVerticalPopup } from '../utils/draggablePopup';
@@ -21,7 +21,95 @@ export interface FloatingTasbihState {
   count: number;
   target: number; // 0 = Open / Infinity
   presetId: string;
+  shapeStyle?: FloatingTasbihShapeOption;
 }
+
+export interface FloatingTasbihShapeMeta {
+  id: FloatingTasbihShapeOption;
+  title: Record<LanguageCode, string>;
+  category: 'classic' | 'modern' | 'arabesque';
+}
+
+export const FLOATING_TASBIH_SHAPES: FloatingTasbihShapeMeta[] = [
+  {
+    id: 'classic-ring',
+    category: 'classic',
+    title: {
+      ar: 'الحلقة الكلاسيكية',
+      en: 'Classic Ring',
+      fr: 'Anneau Classique',
+      es: 'Anillo Clásico',
+      tr: 'Klasik Halka',
+      ur: 'کلاسیکی رنگ',
+      id: 'Cincin Klasik',
+    },
+  },
+  {
+    id: 'golden-rosary',
+    category: 'classic',
+    title: {
+      ar: 'المسبحة الذهبية',
+      en: 'Golden Rosary',
+      fr: 'Chapelet Doré',
+      es: 'Rosario Dorado',
+      tr: 'Altın Tesbih',
+      ur: 'سنہری تسبیح',
+      id: 'Tasbih Emas',
+    },
+  },
+  {
+    id: 'modern-capsule',
+    category: 'modern',
+    title: {
+      ar: 'الكبسولة العصرية',
+      en: 'Modern Capsule',
+      fr: 'Capsule Moderne',
+      es: 'Cápsula Moderna',
+      tr: 'Modern Kapsül',
+      ur: 'جدید کیپسول',
+      id: 'Kapsul Modern',
+    },
+  },
+  {
+    id: 'digital-tally',
+    category: 'modern',
+    title: {
+      ar: 'العداد الذكي',
+      en: 'Smart Tally',
+      fr: 'Compteur Intelligent',
+      es: 'Contador Inteligente',
+      tr: 'Akıllı Sayaç',
+      ur: 'اسمارٹ کاؤنٹر',
+      id: 'Pencacah Pintar',
+    },
+  },
+  {
+    id: 'arabesque-octagram',
+    category: 'arabesque',
+    title: {
+      ar: 'النجمة الثمانية',
+      en: 'Arabesque Star',
+      fr: 'Étoile Arabesque',
+      es: 'Estrella Arabesca',
+      tr: 'Selçuklu Yıldızı',
+      ur: 'ہشت پہلو ستارہ',
+      id: 'Bintang Delapan',
+    },
+  },
+  {
+    id: 'lotus-mihrab',
+    category: 'arabesque',
+    title: {
+      ar: 'المحراب المضيء',
+      en: 'Luminous Mihrab',
+      fr: 'Mihrab Lumineux',
+      es: 'Mihrab Luminoso',
+      tr: 'Nurlu Mihrap',
+      ur: 'نورانی محراب',
+      id: 'Mihrab Bercahaya',
+    },
+  },
+];
 
 interface FloatingDhikrPreset {
   id: string;
@@ -209,10 +297,235 @@ interface FloatingTasbihOrbProps {
   onReset: () => void;
   onChangeTarget: (target: number) => void;
   onChangePreset: (presetId: string) => void;
+  onChangeShape?: (shape: FloatingTasbihShapeOption) => void;
   onHide: () => void;
 }
 
-const TARGET_PRESETS = [0, 33, 100, 1000] as const;
+const TARGET_PRESETS = [0, 5, 10, 15, 20, 30, 33, 50, 100, 1000] as const;
+
+const ROSARY_BEAD_COUNT = 12;
+
+export const FloatingTasbihShapeContour: React.FC<{
+  shapeId: FloatingTasbihShapeOption;
+  strokeColor?: string;
+  strokeWidth?: number;
+}> = ({ shapeId, strokeColor = 'currentColor', strokeWidth = 1.8 }) => {
+  switch (shapeId) {
+    case 'classic-ring':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
+        </svg>
+      );
+    case 'golden-rosary':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            return (
+              <circle
+                key={deg}
+                cx={34 + Math.cos(rad) * 32}
+                cy={34 + Math.sin(rad) * 32}
+                r="2.2"
+                fill={strokeColor}
+              />
+            );
+          })}
+        </svg>
+      );
+    case 'modern-capsule':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <rect x="2" y="2" width="64" height="64" rx="26" stroke={strokeColor} strokeWidth={strokeWidth} />
+        </svg>
+      );
+    case 'digital-tally':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <rect x="3" y="3" width="62" height="62" rx="18" stroke={strokeColor} strokeWidth={strokeWidth} />
+        </svg>
+      );
+    case 'arabesque-octagram':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <rect x="10" y="10" width="48" height="48" rx="7" stroke={strokeColor} strokeWidth={strokeWidth} />
+          <rect
+            x="10"
+            y="10"
+            width="48"
+            height="48"
+            rx="7"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            transform="rotate(45 34 34)"
+          />
+        </svg>
+      );
+    case 'lotus-mihrab':
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <path
+            d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+          />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
+          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
+        </svg>
+      );
+  }
+};
+
+export const FloatingTasbihShapePreview: React.FC<{
+  shapeId: FloatingTasbihShapeOption;
+  count?: number;
+  className?: string;
+}> = ({ shapeId, className = 'w-7 h-7' }) => {
+  switch (shapeId) {
+    case 'classic-ring':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <circle cx="18" cy="18" r="14.5" stroke="currentColor" strokeWidth="1.6" strokeOpacity="0.35" />
+          <circle
+            cx="18"
+            cy="18"
+            r="14.5"
+            stroke="var(--accent)"
+            strokeWidth="2.2"
+            strokeDasharray="91.1"
+            strokeDashoffset="25"
+            strokeLinecap="round"
+            transform="rotate(-90 18 18)"
+          />
+          <circle cx="18" cy="18" r="9.5" stroke="currentColor" strokeWidth="1" strokeDasharray="2 3" strokeOpacity="0.4" />
+        </svg>
+      );
+    case 'golden-rosary':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <circle cx="18" cy="18" r="13.5" stroke="var(--accent-gold)" strokeWidth="1.5" strokeOpacity="0.4" />
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+            const rad = ((i * 45 - 90) * Math.PI) / 180;
+            const bx = 18 + Math.cos(rad) * 13.5;
+            const by = 18 + Math.sin(rad) * 13.5;
+            return (
+              <circle
+                key={i}
+                cx={bx}
+                cy={by}
+                r={i === 0 ? 2.4 : 1.7}
+                fill={i < 5 ? 'var(--accent-gold)' : 'currentColor'}
+                fillOpacity={i < 5 ? 1 : 0.3}
+              />
+            );
+          })}
+        </svg>
+      );
+    case 'modern-capsule':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="30" height="30" rx="12" stroke="var(--accent)" strokeWidth="1.8" />
+          <line x1="8" y1="28" x2="28" y2="28" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.25" />
+          <line x1="8" y1="28" x2="22" y2="28" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="18" cy="8" r="1.5" fill="var(--accent-gold)" />
+        </svg>
+      );
+    case 'digital-tally':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <rect x="4" y="4" width="28" height="28" rx="8" stroke="currentColor" strokeWidth="1.6" strokeOpacity="0.5" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            const x1 = 18 + Math.cos(rad) * 10;
+            const y1 = 18 + Math.sin(rad) * 10;
+            const x2 = 18 + Math.cos(rad) * 12.5;
+            const y2 = 18 + Math.sin(rad) * 12.5;
+            return (
+              <line
+                key={deg}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={deg < 200 ? 'var(--accent)' : 'currentColor'}
+                strokeOpacity={deg < 200 ? 1 : 0.35}
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </svg>
+      );
+    case 'arabesque-octagram':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <rect x="6" y="6" width="24" height="24" rx="4" stroke="var(--accent-gold)" strokeWidth="1.4" strokeOpacity="0.75" />
+          <rect
+            x="6"
+            y="6"
+            width="24"
+            height="24"
+            rx="4"
+            stroke="var(--accent-gold)"
+            strokeWidth="1.4"
+            transform="rotate(45 18 18)"
+          />
+          <circle cx="18" cy="18" r="7" stroke="var(--accent)" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'lotus-mihrab':
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <path
+            d="M 9,30 C 9,31 10,31.5 11,31.5 H 25 C 26,31.5 27,31 27,30 V 17 C 27,12 23,8 18,4 C 13,8 9,12 9,17 Z"
+            stroke="var(--accent-gold)"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M 12,28 V 18 C 12,14.5 15,11.5 18,8.5 C 21,11.5 24,14.5 24,18 V 28 Z"
+            fill="var(--accent)"
+            fillOpacity="0.22"
+            stroke="var(--accent)"
+            strokeWidth="1"
+          />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+          <circle cx="18" cy="18" r="14" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+      );
+  }
+};
+
+const TasbihRosaryCrestSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+    <circle cx="12" cy="13" r="7" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.45" />
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const deg = i * 45 - 90;
+      const rad = (deg * Math.PI) / 180;
+      const bx = 12 + Math.cos(rad) * 7;
+      const by = 13 + Math.sin(rad) * 7;
+      return (
+        <circle
+          key={i}
+          cx={bx}
+          cy={by}
+          r={i === 0 ? 1.8 : 1.35}
+          fill={i === 0 ? 'var(--accent)' : 'currentColor'}
+        />
+      );
+    })}
+    <path d="M12 4.2V2.2M10.8 2.4h2.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
 
 export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   t,
@@ -222,14 +535,20 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   onReset,
   onChangeTarget,
   onChangePreset,
+  onChangeShape,
   onHide,
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [tapRipples, setTapRipples] = useState<number[]>([]);
   const [burstKey, setBurstKey] = useState(0);
   const [customTargetInput, setCustomTargetInput] = useState('');
+  const [isShapeDrawerOpen, setIsShapeDrawerOpen] = useState(false);
   const isRtl = isRtlLanguage(language);
   useBackCloseHandler(isPanelOpen, () => setIsPanelOpen(false));
+
+  const resolvedShape: FloatingTasbihShapeOption = state.shapeStyle || 'golden-rosary';
+  const activeShapeMeta =
+    FLOATING_TASBIH_SHAPES.find((s) => s.id === resolvedShape) ?? FLOATING_TASBIH_SHAPES[1];
 
   const orb = useDraggableEdgeOrb({
     storageKey: 'hisn_floating_tasbih_pos_v1',
@@ -261,9 +580,16 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
         : Math.round(((state.count % state.target) / state.target) * 100)
     : 100;
 
-  const radius = 26;
+  const radius = 25;
   const circ = 2 * Math.PI * radius;
   const dashOffset = circ - (progressPct / 100) * circ;
+  const litBeadCount = !hasTarget
+    ? ROSARY_BEAD_COUNT
+    : state.count === 0
+      ? 0
+      : reachedTarget
+        ? ROSARY_BEAD_COUNT
+        : Math.max(1, Math.round(((state.count % state.target) / state.target) * ROSARY_BEAD_COUNT));
 
   const triggerGoldenRipple = () => {
     const id = Date.now() + Math.random();
@@ -292,6 +618,71 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
     }
   };
 
+  const getOrbShellProps = () => {
+    switch (resolvedShape) {
+      case 'classic-ring':
+        return {
+          shapeClass: 'rounded-full border',
+          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.55)',
+          background:
+            'radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb), 0.22), var(--bg-orb-glass) 75%)',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(var(--accent-rgb), 0.4)',
+        };
+      case 'golden-rosary':
+        return {
+          shapeClass: 'rounded-full border',
+          borderColor: 'rgba(var(--accent-gold-rgb), 0.55)',
+          background:
+            'radial-gradient(circle at 30% 24%, rgba(var(--accent-gold-rgb), 0.28), var(--bg-orb-glass) 72%)',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
+        };
+      case 'modern-capsule':
+        return {
+          shapeClass: 'rounded-[24px] border',
+          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.55)',
+          background:
+            'radial-gradient(circle at 50% 20%, rgba(var(--accent-rgb), 0.24), var(--bg-orb-glass) 80%)',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-rgb), 0.42)',
+        };
+      case 'digital-tally':
+        return {
+          shapeClass: 'rounded-[18px] border',
+          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.52)',
+          background:
+            'linear-gradient(145deg, rgba(var(--accent-rgb), 0.2), var(--bg-orb-glass) 68%)',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.4), 0 0 18px -4px rgba(var(--accent-rgb), 0.38)',
+        };
+      case 'arabesque-octagram':
+        return {
+          shapeClass: 'rounded-2xl',
+          borderColor: 'transparent',
+          background: 'transparent',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
+        };
+      case 'lotus-mihrab':
+        return {
+          shapeClass: 'rounded-t-[34px] rounded-b-xl',
+          borderColor: 'transparent',
+          background: 'transparent',
+          boxShadow: orb.isDragging
+            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
+            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
+        };
+    }
+  };
+
+  const orbShell = getOrbShellProps();
+
   return createPortal(
     <AnimatePresence mode="wait">
       {!isPanelOpen ? (
@@ -312,15 +703,30 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="pointer-events-auto relative overflow-visible"
           >
-            {/* Outer Expanding Golden Ripples radiating cleanly outside the orb on each tap */}
+            {/* Outer Expanding Shaped Contour Ripples on Tap */}
             {tapRipples.map((rId) => (
-              <React.Fragment key={rId}>
-                <span className="tasbih-outer-ripple-1" aria-hidden="true" />
-                <span className="tasbih-outer-ripple-2" aria-hidden="true" />
-              </React.Fragment>
+              <div
+                key={rId}
+                className="absolute inset-0 pointer-events-none overflow-visible flex items-center justify-center"
+              >
+                <div className="tasbih-shape-ripple-1 absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <FloatingTasbihShapeContour
+                    shapeId={resolvedShape}
+                    strokeColor={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                    strokeWidth={2}
+                  />
+                </div>
+                <div className="tasbih-shape-ripple-2 absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <FloatingTasbihShapeContour
+                    shapeId={resolvedShape}
+                    strokeColor="var(--accent-gold)"
+                    strokeWidth={1.5}
+                  />
+                </div>
+              </div>
             ))}
 
-            {/* Overlapping Circular Settings Button on the Left side, embedded 50% (14px) into the orb to save space */}
+            {/* Overlapping Circular Settings Button anchored on the inward edge */}
             <button
               type="button"
               data-no-drag="true"
@@ -332,8 +738,8 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               style={{
                 ...(orb.edge === 'left' ? { right: '-14px' } : { left: '-14px' }),
                 top: '6px',
-                borderColor: 'var(--border-luminous)',
-                color: 'var(--accent)',
+                borderColor: 'rgba(var(--accent-gold-rgb), 0.65)',
+                color: 'var(--accent-gold)',
                 backgroundColor: 'var(--bg-orb-glass)',
                 backdropFilter: 'blur(12px)',
                 WebkitBackdropFilter: 'blur(12px)',
@@ -344,54 +750,331 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5" />
             </button>
 
-            {/* Primary Draggable Quick-Tap Counter Orb */}
+            {/* Primary Morphing Floating Tasbih Medallion */}
             <button
               type="button"
               onPointerDown={orb.handlePointerDown}
               onClick={handleTap}
-              className={`relative w-16 h-16 rounded-full border flex items-center justify-center select-none touch-none overflow-visible ${
+              className={`relative w-[68px] h-[68px] ${orbShell.shapeClass} flex items-center justify-center select-none touch-none overflow-visible ${
                 orb.isDragging
                   ? 'scale-105 cursor-grabbing'
                   : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
               } shadow-xl`}
               style={{
-                borderColor: 'rgba(var(--accent-rgb), 0.36)',
-                background:
-                  'radial-gradient(circle at 30% 28%, rgba(var(--accent-rgb), 0.18), var(--bg-orb-glass) 74%)',
+                borderColor: orbShell.borderColor,
+                background: orbShell.background,
                 backdropFilter: 'blur(10px)',
                 WebkitBackdropFilter: 'blur(10px)',
-                boxShadow: orb.isDragging
-                  ? '0 14px 30px -6px rgba(var(--accent-rgb), 0.45)'
-                  : '0 8px 22px -6px rgba(0, 0, 0, 0.25), 0 0 18px -6px rgba(var(--accent-rgb), 0.35)',
+                boxShadow: orbShell.boxShadow,
               }}
-              aria-label={`${t.floatingTasbihTitle}: ${state.count}`}
+              aria-label={`${t.floatingTasbihTitle} (${activeShapeMeta.title[language] ?? activeShapeMeta.title.ar}): ${state.count}`}
             >
-              <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90 pointer-events-none">
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={radius}
-                  fill="none"
-                  stroke="rgba(var(--accent-rgb), 0.22)"
-                  strokeWidth="5"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={radius}
-                  fill="none"
-                  stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeDasharray={circ}
-                  strokeDashoffset={dashOffset}
-                  style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
-                />
+              <svg viewBox="0 0 68 68" className="w-full h-full pointer-events-none overflow-visible">
+                {/* 1. Classic Ring */}
+                {resolvedShape === 'classic-ring' && (
+                  <>
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(var(--accent-rgb), 0.22)"
+                      strokeWidth="2.5"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={radius}
+                      fill="none"
+                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      strokeDashoffset={dashOffset}
+                      transform="rotate(-90 34 34)"
+                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="19"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                      strokeDasharray="3 4"
+                      strokeOpacity="0.32"
+                    />
+                    {[0, 90, 180, 270].map((deg) => {
+                      const rad = ((deg - 90) * Math.PI) / 180;
+                      return (
+                        <circle
+                          key={deg}
+                          cx={34 + Math.cos(rad) * 19}
+                          cy={34 + Math.sin(rad) * 19}
+                          r="1.6"
+                          fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                        />
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* 2. Golden Rosary */}
+                {resolvedShape === 'golden-rosary' && (
+                  <>
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(var(--accent-gold-rgb), 0.24)"
+                      strokeWidth="2.5"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={radius}
+                      fill="none"
+                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      strokeDashoffset={dashOffset}
+                      transform="rotate(-90 34 34)"
+                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
+                    />
+                    {Array.from({ length: ROSARY_BEAD_COUNT }).map((_, i) => {
+                      const angle = ((i * 360) / ROSARY_BEAD_COUNT - 90) * (Math.PI / 180);
+                      const bx = 34 + Math.cos(angle) * 30.2;
+                      const by = 34 + Math.sin(angle) * 30.2;
+                      const isTopShahid = i === 0;
+                      const isLit = i < litBeadCount;
+                      const beadR = isTopShahid ? 3.4 : 2.55;
+                      return (
+                        <g key={i}>
+                          <circle
+                            cx={bx}
+                            cy={by}
+                            r={beadR}
+                            fill={isLit ? 'var(--accent-gold)' : 'var(--bg-surface-strong)'}
+                            stroke="var(--accent-gold)"
+                            strokeOpacity={isLit ? 1 : 0.48}
+                            strokeWidth={isTopShahid ? 1.3 : 1.0}
+                          />
+                          {isLit && (
+                            <circle
+                              cx={bx - beadR * 0.28}
+                              cy={by - beadR * 0.28}
+                              r={beadR * 0.32}
+                              fill="#FFFBEB"
+                              fillOpacity="0.82"
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* 3. Modern Capsule */}
+                {resolvedShape === 'modern-capsule' && (
+                  <>
+                    <rect
+                      x="22"
+                      y="5.5"
+                      width="24"
+                      height="2.5"
+                      rx="1.25"
+                      fill="#FFFFFF"
+                      fillOpacity="0.32"
+                    />
+                    <circle
+                      cx="34"
+                      cy="12"
+                      r="2.2"
+                      fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                      stroke={reachedTarget ? '#FFFBEB' : 'currentColor'}
+                      strokeWidth="0.8"
+                    />
+                    <rect
+                      x="15"
+                      y="53"
+                      width="38"
+                      height="3.8"
+                      rx="1.9"
+                      fill="rgba(var(--accent-rgb), 0.22)"
+                    />
+                    <rect
+                      x="15"
+                      y="53"
+                      width={Math.max(3.8, (progressPct / 100) * 38)}
+                      height="3.8"
+                      rx="1.9"
+                      fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                      style={{ transition: 'width 200ms ease-out' }}
+                    />
+                  </>
+                )}
+
+                {/* 4. Smart Digital Tally */}
+                {resolvedShape === 'digital-tally' && (
+                  <>
+                    {Array.from({ length: 16 }).map((_, i) => {
+                      const deg = i * 22.5 - 90;
+                      const rad = (deg * Math.PI) / 180;
+                      const x1 = 34 + Math.cos(rad) * 25.5;
+                      const y1 = 34 + Math.sin(rad) * 25.5;
+                      const x2 = 34 + Math.cos(rad) * 29;
+                      const y2 = 34 + Math.sin(rad) * 29;
+                      const isLit = !hasTarget || reachedTarget || i / 16 <= progressPct / 100;
+                      return (
+                        <line
+                          key={i}
+                          x1={x1}
+                          y1={y1}
+                          x2={x2}
+                          y2={y2}
+                          stroke={
+                            isLit
+                              ? reachedTarget
+                                ? 'var(--accent-gold)'
+                                : 'var(--accent)'
+                              : 'currentColor'
+                          }
+                          strokeOpacity={isLit ? 1 : 0.22}
+                          strokeWidth={i % 4 === 0 ? 1.8 : 1.2}
+                          strokeLinecap="round"
+                        />
+                      );
+                    })}
+                    <rect
+                      x="13"
+                      y="15"
+                      width="42"
+                      height="38"
+                      rx="10"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="0.8"
+                      strokeOpacity="0.25"
+                      strokeDasharray="3 3"
+                    />
+                  </>
+                )}
+
+                {/* 5. Arabesque Star (Rub el Hizb) */}
+                {resolvedShape === 'arabesque-octagram' && (
+                  <>
+                    <rect
+                      x="10"
+                      y="10"
+                      width="48"
+                      height="48"
+                      rx="8"
+                      fill="var(--bg-orb-glass)"
+                      stroke="rgba(var(--accent-gold-rgb), 0.72)"
+                      strokeWidth="1.8"
+                    />
+                    <rect
+                      x="10"
+                      y="10"
+                      width="48"
+                      height="48"
+                      rx="8"
+                      fill="var(--bg-orb-glass)"
+                      stroke="rgba(var(--accent-gold-rgb), 0.72)"
+                      strokeWidth="1.8"
+                      transform="rotate(45 34 34)"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="18"
+                      fill="none"
+                      stroke="rgba(var(--accent-gold-rgb), 0.25)"
+                      strokeWidth="2"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="18"
+                      fill="none"
+                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                      strokeWidth="2.5"
+                      strokeDasharray={2 * Math.PI * 18}
+                      strokeDashoffset={2 * Math.PI * 18 * (1 - progressPct / 100)}
+                      strokeLinecap="round"
+                      transform="rotate(-90 34 34)"
+                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
+                    />
+                    {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                      const rad = (deg * Math.PI) / 180;
+                      return (
+                        <circle
+                          key={deg}
+                          cx={34 + Math.cos(rad) * 23.5}
+                          cy={34 + Math.sin(rad) * 23.5}
+                          r="1.2"
+                          fill="var(--accent-gold)"
+                        />
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* 6. Luminous Mihrab */}
+                {resolvedShape === 'lotus-mihrab' && (
+                  <>
+                    <defs>
+                      <clipPath id="tasbih-mihrab-clip">
+                        <path d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z" />
+                      </clipPath>
+                    </defs>
+                    <path
+                      d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z"
+                      fill="var(--bg-orb-glass)"
+                      stroke="rgba(var(--accent-gold-rgb), 0.75)"
+                      strokeWidth="1.8"
+                    />
+                    <g clipPath="url(#tasbih-mihrab-clip)">
+                      <rect
+                        x="0"
+                        y={61 - (progressPct / 100) * 54}
+                        width="68"
+                        height="68"
+                        fill={
+                          reachedTarget
+                            ? 'rgba(var(--accent-gold-rgb), 0.32)'
+                            : 'rgba(var(--accent-rgb), 0.26)'
+                        }
+                        style={{ transition: 'y 220ms ease-out' }}
+                      />
+                      <line
+                        x1="16"
+                        y1={61 - (progressPct / 100) * 54}
+                        x2="52"
+                        y2={61 - (progressPct / 100) * 54}
+                        stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                        strokeWidth="1.5"
+                        strokeOpacity="0.85"
+                      />
+                    </g>
+                    <path
+                      d="M 21,57 V 34 C 21,26.5 27,20.5 34,14 C 41,20.5 47,26.5 47,34 V 57"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="0.8"
+                      strokeOpacity="0.25"
+                      strokeDasharray="2.5 3"
+                    />
+                    <circle cx="34" cy="11.5" r="1.5" fill="var(--accent-gold)" />
+                  </>
+                )}
               </svg>
 
               <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-1">
                 <span
-                  className="text-base font-extrabold tabular-nums leading-none"
+                  className="text-base font-extrabold tabular-nums leading-none drop-shadow-sm"
                   style={{ color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-primary)' }}
                   dir="ltr"
                 >
@@ -399,7 +1082,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 </span>
                 <span
                   className="text-[10px] font-bold tabular-nums mt-0.5 leading-none"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: 'var(--accent-gold)' }}
                   dir="ltr"
                 >
                   {hasTarget ? `/ ${state.target}` : '∞'}
@@ -436,9 +1119,9 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             }`}
             style={{
               backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-luminous)',
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.52)',
               boxShadow:
-                '0 22px 52px -12px rgba(0, 0, 0, 0.48), 0 0 28px -8px rgba(var(--accent-rgb), 0.30)',
+                '0 22px 52px -12px rgba(0, 0, 0, 0.48), 0 0 28px -6px rgba(var(--accent-gold-rgb), 0.32)',
             }}
           >
             {/* Vertical Drag Handle Bar */}
@@ -470,7 +1153,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                     panelPos.isDragging ? 'w-14 opacity-95' : 'w-10 opacity-45'
                   }`}
                   style={{
-                    backgroundColor: panelPos.isDragging ? 'var(--accent)' : 'var(--text-muted)',
+                    backgroundColor: panelPos.isDragging ? 'var(--accent-gold)' : 'var(--text-muted)',
                   }}
                 />
               </div>
@@ -491,24 +1174,24 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               </button>
             </div>
 
-            {/* Header */}
+            {/* Golden Rosary Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className="w-8 h-8 rounded-xl flex items-center justify-center border shrink-0"
+                  className="w-9 h-9 rounded-full flex items-center justify-center border shrink-0"
                   style={{
-                    backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
-                    borderColor: 'var(--border-luminous)',
-                    color: 'var(--accent)',
+                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                    borderColor: 'rgba(var(--accent-gold-rgb), 0.5)',
+                    color: 'var(--accent-gold)',
                   }}
                 >
-                  <SlidersHorizontal className="w-4 h-4" />
+                  <TasbihRosaryCrestSvg className="w-5 h-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {t.floatingTasbihTitle}
                   </div>
-                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--accent-gold)' }} dir="ltr">
+                  <div className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--accent-gold)' }} dir="ltr">
                     {state.count} {hasTarget ? `/ ${state.target}` : '· ∞'}
                   </div>
                 </div>
@@ -627,10 +1310,10 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                         setCustomTargetInput('');
                         onChangeTarget(val);
                       }}
-                      className="touch-pan-y select-none py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer tabular-nums transition-colors"
+                      className="touch-pan-y select-none min-h-[36px] py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer tabular-nums transition-colors"
                       style={{
                         backgroundColor: active
-                          ? 'rgba(var(--accent-gold-rgb), 0.2)'
+                          ? 'rgba(var(--accent-gold-rgb), 0.22)'
                           : 'var(--bg-surface)',
                         borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
                         color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
@@ -647,7 +1330,7 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   value={customTargetInput}
                   onChange={(e) => applyCustomTarget(e.target.value)}
                   placeholder={t.floatingTasbihCustomTargetPlaceholder}
-                  className="py-1.5 px-1.5 rounded-xl border text-[11px] font-bold text-center tabular-nums focus:outline-none focus:ring-1"
+                  className="col-span-5 min-h-[38px] py-1.5 px-2.5 rounded-xl border text-[11px] font-bold text-center tabular-nums focus:outline-none focus:ring-1"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor:
@@ -658,6 +1341,87 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   }}
                 />
               </div>
+            </div>
+
+            {/* Shape Selector Collapsible Drawer (Hidden Pocket) */}
+            <div className="rounded-2xl border p-2.5 space-y-2" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}>
+              <button
+                type="button"
+                onClick={() => setIsShapeDrawerOpen(!isShapeDrawerOpen)}
+                className="w-full flex items-center justify-between text-xs font-semibold cursor-pointer py-0.5"
+                style={{ color: 'var(--accent)' }}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-6 h-6 rounded-lg flex items-center justify-center border shrink-0"
+                    style={{
+                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                      borderColor: 'rgba(var(--accent-gold-rgb), 0.4)',
+                      color: 'var(--accent-gold)',
+                    }}
+                  >
+                    <FloatingTasbihShapePreview shapeId={resolvedShape} className="w-3.5 h-3.5" />
+                  </span>
+                  <span>{t.floatingTasbihShapeLabel}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold" style={{ color: 'var(--accent-gold)' }}>
+                    {activeShapeMeta.title[language] ?? activeShapeMeta.title.ar}
+                  </span>
+                  {isShapeDrawerOpen ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </div>
+              </button>
+
+              <AnimatePresence>
+                {isShapeDrawerOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden pt-1"
+                  >
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {FLOATING_TASBIH_SHAPES.map((shape) => {
+                        const isSelected = resolvedShape === shape.id;
+                        return (
+                          <button
+                            key={shape.id}
+                            type="button"
+                            onClick={() => onChangeShape?.(shape.id)}
+                            className={`touch-pan-y select-none p-2 rounded-xl border text-center flex flex-col items-center gap-1 cursor-pointer transition-all ${
+                              isSelected ? 'scale-[1.02] shadow-sm' : 'hover:scale-[1.01]'
+                            }`}
+                            style={{
+                              backgroundColor: isSelected
+                                ? 'rgba(var(--accent-gold-rgb), 0.16)'
+                                : 'var(--bg-surface)',
+                              borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                              boxShadow: isSelected
+                                ? '0 0 10px -2px rgba(var(--accent-gold-rgb), 0.3)'
+                                : undefined,
+                            }}
+                          >
+                            <div className="w-7 h-7 flex items-center justify-center">
+                              <FloatingTasbihShapePreview shapeId={shape.id} count={state.count} />
+                            </div>
+                            <span
+                              className="text-[10px] font-bold truncate max-w-full leading-tight"
+                              style={{ color: isSelected ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                            >
+                              {shape.title[language] ?? shape.title.ar}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Actions Footer: +1 Tap Button & Reset */}

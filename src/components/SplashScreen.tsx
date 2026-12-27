@@ -12,7 +12,7 @@ interface SplashScreenProps {
 
 const VERSE_TEXT = '{ أَلَا بِذِكْرِ اِ۬للَّهِ تَطْمَئِنُّ اُ۬لْقُلُوبُۖ }';
 const VERSE_REF = '[سُورَةُ الرَّعْدِ: ٢٩]';
-const SPLASH_DURATION_MS = 950;
+const SPLASH_DURATION_MS = 500;
 
 export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, onComplete }) => {
   useBodyScrollLock(true);
@@ -35,7 +35,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
         dismissedRef.current = true;
         onComplete();
       },
-      prefersReducedMotion ? 320 : SPLASH_DURATION_MS
+      prefersReducedMotion ? 120 : SPLASH_DURATION_MS
     );
 
     return () => {
@@ -233,8 +233,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
             <g>
               <path
                 d={upperShieldPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '440px', '--draw-dur': '0.52s', '--draw-delay': '0s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.5"
@@ -243,8 +241,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d={lowerShieldBandPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '480px', '--draw-dur': '0.56s', '--draw-delay': '0.04s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
                 fillRule="evenodd"
                 stroke="url(#goldStrokeGrad)"
@@ -254,8 +250,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d="M 100 32.5 Q 127 51 153.5 54 L 153.5 87.5 M 100 32.5 Q 73 51 46.5 54 L 46.5 87.5"
-                className="splash-stroke-path"
-                style={{ '--path-len': '220px', '--draw-dur': '0.45s', '--draw-delay': '0.08s', '--target-opacity': '0.85' } as React.CSSProperties}
                 stroke="#FEF9C3"
                 strokeOpacity="0.85"
                 strokeWidth="0.95"
@@ -263,8 +257,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d="M 51 122.5 C 56.5 148 75.5 163 100 171.2 C 124.5 163 143.5 148 149 122.5"
-                className="splash-stroke-path"
-                style={{ '--path-len': '220px', '--draw-dur': '0.45s', '--draw-delay': '0.1s', '--target-opacity': '0.72' } as React.CSSProperties}
                 stroke="#92400E"
                 strokeOpacity="0.72"
                 strokeWidth="1.15"
@@ -275,8 +267,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
             <g>
               <path
                 d={crescentPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '180px', '--draw-dur': '0.48s', '--draw-delay': '0.05s' } as React.CSSProperties}
                 fill="url(#gold3dCrescent)"
                 stroke="#FEF08A"
                 strokeWidth="1.35"
@@ -288,8 +278,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
             <g>
               <path
                 d={coverWingPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '380px', '--draw-dur': '0.5s', '--draw-delay': '0.06s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.3"
@@ -298,8 +286,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d={leftMidLeafPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '260px', '--draw-dur': '0.48s', '--draw-delay': '0.08s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.25"
@@ -308,8 +294,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d={rightMidLeafPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '260px', '--draw-dur': '0.48s', '--draw-delay': '0.08s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.25"
@@ -318,8 +302,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d={leftTopLeafPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '240px', '--draw-dur': '0.46s', '--draw-delay': '0.1s' } as React.CSSProperties}
                 fill="url(#gold3dPageTop)"
                 stroke="#FEF3C7"
                 strokeWidth="1.2"
@@ -328,8 +310,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d={rightTopLeafPath}
-                className="splash-vector-path"
-                style={{ '--path-len': '240px', '--draw-dur': '0.46s', '--draw-delay': '0.1s' } as React.CSSProperties}
                 fill="url(#gold3dPageTop)"
                 stroke="#FEF3C7"
                 strokeWidth="1.2"
@@ -338,8 +318,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
               <path
                 d="M 52 89.2 C 67.5 92.2 83.5 99.5 97 116.8 M 148 89.2 C 132.5 92.2 116.5 99.5 103 116.8"
-                className="splash-stroke-path"
-                style={{ '--path-len': '140px', '--draw-dur': '0.42s', '--draw-delay': '0.12s', '--target-opacity': '0.92' } as React.CSSProperties}
                 stroke="#FEF9C3"
                 strokeOpacity="0.92"
                 strokeWidth="0.95"

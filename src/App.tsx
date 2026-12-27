@@ -2258,7 +2258,7 @@ export default function App() {
   const handleSelectScreen = (screen: ActiveScreen) => {
     setActiveScreen(screen);
     setSelectedChapterId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleOpenChapter = (ch: Chapter) => {
@@ -2698,145 +2698,146 @@ export default function App() {
       )}
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-28">
-        <Suspense fallback={null}>
-          <motion.div
-            key={viewKey}
-            initial={viewKey === 'chapters' ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={
-              viewKey === 'chapters'
-                ? { duration: 0 }
-                : { duration: 0.14, ease: [0.22, 1, 0.36, 1] }
-            }
-          >
-            {selectedChapter ? (
-              <ChapterReader
-                t={t}
-                language={settings.language}
-                chapter={selectedChapter}
-                allChapters={chapters}
-                progress={progress}
-                fontSizeStep={settings.fontSizeStep}
-                autoAdvance={settings.autoAdvance}
-                isChapterFavorite={favoriteChapterIds.includes(selectedChapter.id)}
-                favoriteDhikrKeys={favoriteDhikrKeys}
-                audioJumpTarget={audioJumpTarget}
-                onBack={() => {
-                  setAudioJumpTarget(null);
-                  setSelectedChapterId(null);
-                }}
-                onSelectChapter={handleOpenChapter}
-                onTapDhikr={handleTapDhikr}
-                onResetChapter={handleResetChapter}
-                onToggleFavoriteChapter={handleToggleFavoriteChapter}
-                onToggleFavoriteDhikr={handleToggleFavoriteDhikr}
-                onChangeFontSize={(step) => handleUpdateSettings({ fontSizeStep: step })}
-                onToggleAutoAdvance={() =>
-                  handleUpdateSettings({ autoAdvance: !settings.autoAdvance })
-                }
-              />
-            ) : activeScreen === 'favorites' ? (
-              <FavoritesView
-                t={t}
-                language={settings.language}
-                chapters={chapters}
-                favoriteChapterIds={favoriteChapterIds}
-                favoriteDhikrKeys={favoriteDhikrKeys}
-                onSelectChapter={handleOpenChapter}
-                onToggleFavoriteChapter={handleToggleFavoriteChapter}
-                onToggleFavoriteDhikr={handleToggleFavoriteDhikr}
-              />
-            ) : activeScreen === 'analytics' ? (
-              <AnalyticsView
-                t={t}
-                language={settings.language}
-                allLogs={allDailyLogs}
-                todayLog={tasbihLog}
-                sunnahHistory={sunnahHistory}
-              />
-            ) : activeScreen === 'challenge' ? (
-              <ChallengeView
-                t={t}
-                todayLog={tasbihLog}
-                allLogs={allDailyLogs}
-              />
-            ) : activeScreen === 'remind' ? (
-              <RemindMeView
-                t={t}
-                language={settings.language}
-                reminders={reminders}
-                tasbihLog={tasbihLog}
-                popupStyle={settings.popupStyle}
-                popupAnimation={settings.popupAnimation}
-                popupColorTheme={settings.popupColorTheme || 'theme'}
-                popupIconStyle={settings.popupIconStyle || 'bell'}
-                popupDefaultTarget={settings.popupDefaultTarget || 0}
-                popupPosition={settings.popupPosition || 'top'}
-                onUpdatePopupSettings={handleUpdatePopupSettings}
-                onUpdatePopupExtras={handleUpdatePopupExtras}
-                onChangePopupPosition={handleChangePopupPosition}
-                onPreviewEntryExitAnimation={handlePreviewEntryExit}
-                permissionState={permissionState}
-                onRequestPermission={handleRequestNotificationPermission}
-                onAddReminder={handleAddReminder}
-                onToggleReminder={handleToggleReminder}
-                onDeleteReminder={handleDeleteReminder}
-                onTestPopup={handleTestPopup}
-                sunnahAlerts={sunnahAlerts}
-                onToggleSunnahAlert={handleToggleSunnahAlert}
-                sunnahTimes={sunnahTimes}
-                onUpdateSunnahTimes={handleUpdateSunnahTimes}
-                floatingTasbihEnabled={
-                  nativeFloatingTasbihVisible || floatingTasbih.enabled
-                }
-                onToggleFloatingTasbih={handleToggleFloatingTasbih}
-                fastingConfig={fastingConfig}
-                onUpdateFastingConfig={handleUpdateFastingConfig}
-                onTestFastingAlert={handleTestFastingAlert}
-              />
-            ) : (
-              <>
-                <DashboardHeader
+        <div
+          className={!selectedChapter && activeScreen === 'chapters' ? undefined : 'hidden'}
+          aria-hidden={Boolean(selectedChapter || activeScreen !== 'chapters')}
+        >
+          <DashboardHeader
+            t={t}
+            language={settings.language}
+            location={location}
+            onOpenLocationPicker={() => {
+              window.dispatchEvent(new CustomEvent('hisn-open-country-picker'));
+            }}
+            morningCompletedCount={morningEveningStats.completed}
+            morningTotalCount={morningEveningStats.total}
+            eveningCompletedCount={morningEveningStats.completed}
+            eveningTotalCount={morningEveningStats.total}
+            todaySunnah={todaySunnah}
+            onToggleSunnah={handleToggleSunnah}
+            startupReady={!showSplash && !showPermissionsModal}
+            skipStartupSweep={startupSweepDone}
+            onStartupSweepComplete={handleStartupSweepComplete}
+            onOpenMorningEvening={() => {
+              if (morningEveningChapter) handleOpenChapter(morningEveningChapter);
+            }}
+          />
+          <ChapterGrid
+            t={t}
+            language={settings.language}
+            layoutMode={settings.chapterLayout || 'grid-4'}
+            chapters={chapters}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            favoriteChapterIds={favoriteChapterIds}
+            onToggleFavoriteChapter={handleToggleFavoriteChapter}
+            onSelectChapter={handleOpenChapter}
+            onTapDhikr={handleTapDhikr}
+            onChangeLayoutMode={(mode) => handleUpdateSettings({ chapterLayout: mode })}
+            progress={progress}
+            isCompleteDataset={isCompleteDataset}
+          />
+        </div>
+
+        {(selectedChapter || activeScreen !== 'chapters') && (
+          <Suspense fallback={null}>
+            <motion.div
+              key={viewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {selectedChapter ? (
+                <ChapterReader
                   t={t}
                   language={settings.language}
-                  location={location}
-                  onOpenLocationPicker={() => {
-                    window.dispatchEvent(new CustomEvent('hisn-open-country-picker'));
+                  chapter={selectedChapter}
+                  allChapters={chapters}
+                  progress={progress}
+                  fontSizeStep={settings.fontSizeStep}
+                  autoAdvance={settings.autoAdvance}
+                  isChapterFavorite={favoriteChapterIds.includes(selectedChapter.id)}
+                  favoriteDhikrKeys={favoriteDhikrKeys}
+                  audioJumpTarget={audioJumpTarget}
+                  onBack={() => {
+                    setAudioJumpTarget(null);
+                    setSelectedChapterId(null);
                   }}
-                  morningCompletedCount={morningEveningStats.completed}
-                  morningTotalCount={morningEveningStats.total}
-                  eveningCompletedCount={morningEveningStats.completed}
-                  eveningTotalCount={morningEveningStats.total}
-                  todaySunnah={todaySunnah}
-                  onToggleSunnah={handleToggleSunnah}
-                  startupReady={!showSplash && !showPermissionsModal}
-                  skipStartupSweep={startupSweepDone}
-                  onStartupSweepComplete={handleStartupSweepComplete}
-                  onOpenMorningEvening={() => {
-                    if (morningEveningChapter) handleOpenChapter(morningEveningChapter);
-                  }}
-                />
-                <ChapterGrid
-                  t={t}
-                  language={settings.language}
-                  layoutMode={settings.chapterLayout || 'grid-4'}
-                  chapters={chapters}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  activeFilter={activeFilter}
-                  onFilterChange={setActiveFilter}
-                  favoriteChapterIds={favoriteChapterIds}
-                  onToggleFavoriteChapter={handleToggleFavoriteChapter}
                   onSelectChapter={handleOpenChapter}
                   onTapDhikr={handleTapDhikr}
-                  onChangeLayoutMode={(mode) => handleUpdateSettings({ chapterLayout: mode })}
-                  progress={progress}
-                  isCompleteDataset={isCompleteDataset}
+                  onResetChapter={handleResetChapter}
+                  onToggleFavoriteChapter={handleToggleFavoriteChapter}
+                  onToggleFavoriteDhikr={handleToggleFavoriteDhikr}
+                  onChangeFontSize={(step) => handleUpdateSettings({ fontSizeStep: step })}
+                  onToggleAutoAdvance={() =>
+                    handleUpdateSettings({ autoAdvance: !settings.autoAdvance })
+                  }
                 />
-              </>
-            )}
-          </motion.div>
-        </Suspense>
+              ) : activeScreen === 'favorites' ? (
+                <FavoritesView
+                  t={t}
+                  language={settings.language}
+                  chapters={chapters}
+                  favoriteChapterIds={favoriteChapterIds}
+                  favoriteDhikrKeys={favoriteDhikrKeys}
+                  onSelectChapter={handleOpenChapter}
+                  onToggleFavoriteChapter={handleToggleFavoriteChapter}
+                  onToggleFavoriteDhikr={handleToggleFavoriteDhikr}
+                />
+              ) : activeScreen === 'analytics' ? (
+                <AnalyticsView
+                  t={t}
+                  language={settings.language}
+                  allLogs={allDailyLogs}
+                  todayLog={tasbihLog}
+                  sunnahHistory={sunnahHistory}
+                />
+              ) : activeScreen === 'challenge' ? (
+                <ChallengeView
+                  t={t}
+                  todayLog={tasbihLog}
+                  allLogs={allDailyLogs}
+                />
+              ) : activeScreen === 'remind' ? (
+                <RemindMeView
+                  t={t}
+                  language={settings.language}
+                  reminders={reminders}
+                  tasbihLog={tasbihLog}
+                  popupStyle={settings.popupStyle}
+                  popupAnimation={settings.popupAnimation}
+                  popupColorTheme={settings.popupColorTheme || 'theme'}
+                  popupIconStyle={settings.popupIconStyle || 'bell'}
+                  popupDefaultTarget={settings.popupDefaultTarget || 0}
+                  popupPosition={settings.popupPosition || 'top'}
+                  onUpdatePopupSettings={handleUpdatePopupSettings}
+                  onUpdatePopupExtras={handleUpdatePopupExtras}
+                  onChangePopupPosition={handleChangePopupPosition}
+                  onPreviewEntryExitAnimation={handlePreviewEntryExit}
+                  permissionState={permissionState}
+                  onRequestPermission={handleRequestNotificationPermission}
+                  onAddReminder={handleAddReminder}
+                  onToggleReminder={handleToggleReminder}
+                  onDeleteReminder={handleDeleteReminder}
+                  onTestPopup={handleTestPopup}
+                  sunnahAlerts={sunnahAlerts}
+                  onToggleSunnahAlert={handleToggleSunnahAlert}
+                  sunnahTimes={sunnahTimes}
+                  onUpdateSunnahTimes={handleUpdateSunnahTimes}
+                  floatingTasbihEnabled={
+                    nativeFloatingTasbihVisible || floatingTasbih.enabled
+                  }
+                  onToggleFloatingTasbih={handleToggleFloatingTasbih}
+                  fastingConfig={fastingConfig}
+                  onUpdateFastingConfig={handleUpdateFastingConfig}
+                  onTestFastingAlert={handleTestFastingAlert}
+                />
+              ) : null}
+            </motion.div>
+          </Suspense>
+        )}
       </main>
 
       <DhikrAudioDock

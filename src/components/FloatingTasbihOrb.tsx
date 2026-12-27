@@ -731,8 +731,8 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   const isCustomTargetActive =
     hasTarget && !TARGET_PRESETS.includes(state.target as (typeof TARGET_PRESETS)[number]);
 
-  const frostedChipBg = 'color-mix(in srgb, var(--bg-surface-card) 85%, rgba(255, 255, 255, 0.06))';
-  const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 75%, rgba(255, 255, 255, 0.16))';
+  const frostedChipBg = 'color-mix(in srgb, var(--bg-canvas) 32%, rgba(255, 255, 255, 0.08))';
+  const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 58%, rgba(255, 255, 255, 0.22))';
 
   return createPortal(
     <AnimatePresence mode="wait">
@@ -777,17 +777,17 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               style={{
                 ...(orb.edge === 'left' ? { right: '-13px' } : { left: '-13px' }),
                 top: '5px',
-                borderColor: 'color-mix(in srgb, var(--border-subtle) 70%, rgba(255, 255, 255, 0.2))',
+                borderColor: 'color-mix(in srgb, var(--border-subtle) 60%, rgba(255, 255, 255, 0.24))',
                 color: 'var(--accent-gold)',
                 background:
-                  'color-mix(in srgb, var(--bg-surface-strong) 92%, rgba(255, 255, 255, 0.08))',
-                backdropFilter: 'blur(12px)',
-                WebkitBackdropFilter: 'blur(12px)',
+                  'linear-gradient(145deg, color-mix(in srgb, var(--bg-surface-strong) 54%, rgba(255, 255, 255, 0.12)) 0%, color-mix(in srgb, var(--bg-surface-strong) 46%, transparent) 100%)',
+                backdropFilter: 'blur(14px) saturate(160%)',
+                WebkitBackdropFilter: 'blur(14px) saturate(160%)',
                 clipPath: 'circle(50%)',
                 isolation: 'isolate',
                 transform: 'translateZ(0)',
                 boxShadow:
-                  '0 6px 14px -4px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
+                  '0 6px 14px -4px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
               }}
               aria-label={t.floatingTasbihExpandPanel}
               title={t.floatingTasbihExpandPanel}
@@ -817,9 +817,9 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                   ? 'rgba(var(--accent-gold-rgb), 0.85)'
                   : 'color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.32))',
                 background:
-                  'radial-gradient(circle at 32% 25%, color-mix(in srgb, var(--bg-surface-strong) 88%, rgba(255, 255, 255, 0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 94%, transparent) 55%, var(--bg-canvas) 100%)',
-                backdropFilter: 'blur(16px)',
-                WebkitBackdropFilter: 'blur(16px)',
+                  'radial-gradient(circle at 30% 24%, color-mix(in srgb, var(--bg-surface-strong) 46%, rgba(255, 255, 255, 0.12)) 0%, color-mix(in srgb, var(--bg-surface-strong) 42%, transparent) 54%, color-mix(in srgb, var(--bg-canvas) 54%, transparent) 100%)',
+                backdropFilter: 'blur(18px) saturate(165%)',
+                WebkitBackdropFilter: 'blur(18px) saturate(165%)',
                 clipPath: 'circle(50%)',
                 isolation: 'isolate',
                 willChange: 'transform',
@@ -941,15 +941,15 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             }`}
             style={{
               background:
-                'linear-gradient(165deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255, 255, 255, 0.08)) 0%, color-mix(in srgb, var(--bg-canvas) 96%, rgba(0, 0, 0, 0.3)) 100%)',
+                'linear-gradient(155deg, color-mix(in srgb, var(--bg-surface-strong) 54%, rgba(255, 255, 255, 0.1)) 0%, color-mix(in srgb, var(--bg-surface-strong) 46%, transparent) 42%, color-mix(in srgb, var(--bg-canvas) 56%, transparent) 100%)',
               color: 'var(--text-primary)',
-              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.22))',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.24))',
+              backdropFilter: 'blur(22px) saturate(165%)',
+              WebkitBackdropFilter: 'blur(22px) saturate(165%)',
               isolation: 'isolate',
               willChange: 'transform',
               boxShadow:
-                '0 24px 56px -14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 28px -10px rgba(var(--accent-rgb), 0.28)',
+                '0 24px 56px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 28px -10px rgba(var(--accent-rgb), 0.28)',
             }}
           >
             {/* Top Drag Handle + Compact Header (Fixed, never scrolls out) */}

@@ -984,7 +984,8 @@ class DhikrAudioController {
   private async fetchAiTtsAudio(
     item: DhikrItem,
     language: LanguageCode,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onCacheStatus?: (cacheHit: boolean) => void
   ): Promise<Blob> {
     const meaning = getDhikrMeaning(item.text, language);
     const spokenText = buildDhikrSpeechText(item, this.state.preferences, meaning, language);
@@ -992,26 +993,49 @@ class DhikrAudioController {
       throw new Error('نص الذكر غير صالح للقراءة الصوتية.');
     }
 
-    const res = await fetch(resolveApiUrl('/api/tts'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: spokenText,
-        voiceProfile: this.state.preferences.voiceProfile,
-        proofread: true,
-      }),
-      signal,
-    });
+    const requestController = new AbortController();
+    const onParentAbort = () => requestController.abort();
+    if (signal) {
+      if (signal.aborted) {
+        requestController.abort();
+      } else {
+        signal.addEventListener('abort', onParentAbort, { once: true });
+      }
+    }
+    const timeoutId = setTimeout(() => {
+      requestController.abort();
+    }, 45_000);
 
-    if (!res.ok) {
-      let msg = 'تعذر توليد القراءة بالذكاء الاصطناعي حالياً. يُرجى المحاولة مجدداً.';
-      try {
-        const data = (await res.json()) as {
+    try {
+      const res = await fetch(resolveApiUrl('/api/tts'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: spokenText,
+          voiceProfile: this.state.preferences.voiceProfile,
+          proofread: true,
+        }),
+        signal: requestController.signal,
+      });
+
+      if (!res.ok) {
+        let msg = 'تعذر توليد القراءة بالذكاء الاصطناعي حالياً. يُرجى المحاولة مجدداً.';
+        let data: {
           error?: string;
           code?: string;
           retryAfterSec?: number;
-        };
-        if (data?.error) msg = data.error;
+        } | null = null;
+        try {
+          data = (await res.json()) as {
+            error?: string;
+            code?: string;
+            retryAfterSec?: number;
+          };
+          if (data?.error) msg = data.error;
+        } catch {
+          // Non-JSON error body
+        }
+
         if (res.status === 429 && data?.code === 'daily_quota') {
           const retrySec =
             typeof data.retryAfterSec === 'number' && data.retryAfterSec > 0
@@ -1023,34 +1047,54 @@ class DhikrAudioController {
           err.code = 'daily_quota';
           throw err;
         }
-        if (res.status === 429 && data?.code === 'rate_limit') {
-          const err = new Error(msg) as Error & { code?: string };
+        if (res.status === 429) {
+          const headerRetry = Number.parseInt(res.headers.get('retry-after') || '', 10);
+          const retrySec =
+            typeof data?.retryAfterSec === 'number' && data.retryAfterSec > 0
+              ? data.retryAfterSec
+              : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : 15;
+          const err = new Error(msg) as Error & { code?: string; retryAfterMs?: number };
           err.code = 'rate_limit';
+          err.retryAfterMs = Math.min(60_000, Math.max(5_000, retrySec * 1000));
           throw err;
         }
-      } catch (inner) {
-        const code = (inner as Error & { code?: string })?.code;
-        if (code === 'rate_limit' || code === 'daily_quota') {
-          throw inner;
-        }
+        throw new Error(msg);
       }
-      throw new Error(msg);
-    }
 
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (contentType.includes('text/html') || contentType.includes('application/json')) {
-      throw new Error('تعذر الوصول لخدمة الصوت الذكي حالياً. يُرجى التحقق من الاتصال بالإنترنت.');
-    }
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        throw new Error('تعذر الوصول لخدمة الصوت الذكي حالياً. يُرجى التحقق من الاتصال بالإنترنت.');
+      }
 
-    this.aiDailyQuotaUntil = 0;
-    this.aiDailyQuotaMessage = null;
+      const cacheHeader = (res.headers.get('x-tts-cache') || '').toLowerCase();
+      onCacheStatus?.(cacheHeader === 'hit');
 
-    const rawBlob = await res.blob();
-    const detectedMime = await this.detectAudioMimeFromBytes(rawBlob);
-    if (!rawBlob || rawBlob.size < 500 || !detectedMime) {
-      throw new Error('تعذر تشغيل الصوت الذكي لأن الملف المستلم غير صالح. يُرجى المحاولة مجدداً.');
+      this.aiDailyQuotaUntil = 0;
+      this.aiDailyQuotaMessage = null;
+
+      const rawBlob = await res.blob();
+      const detectedMime = await this.detectAudioMimeFromBytes(rawBlob);
+      if (!rawBlob || rawBlob.size < 500 || !detectedMime) {
+        throw new Error('تعذر تشغيل الصوت الذكي لأن الملف المستلم غير صالح. يُرجى المحاولة مجدداً.');
+      }
+      return rawBlob.type === detectedMime ? rawBlob : new Blob([rawBlob], { type: detectedMime });
+    } catch (err) {
+      if (requestController.signal.aborted && !signal?.aborted) {
+        const timeoutErr = new Error('انتهت مهلة الاتصال بخدمة الصوت الذكي. يُرجى إعادة المحاولة.') as Error & {
+          code?: string;
+        };
+        timeoutErr.code = 'timeout';
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      if (signal) {
+        signal.removeEventListener('abort', onParentAbort);
+      }
     }
-    return rawBlob.type === detectedMime ? rawBlob : new Blob([rawBlob], { type: detectedMime });
   }
 
   private setPrefetchingCardKey(cardKey: string, active: boolean): void {
@@ -1086,7 +1130,8 @@ class DhikrAudioController {
     language: LanguageCode,
     signal?: AbortSignal,
     skipStatsRefresh = false,
-    reciterId: DhikrReciterId = this.state.preferences.reciterId
+    reciterId: DhikrReciterId = this.state.preferences.reciterId,
+    onAiCacheStatus?: (cacheHit: boolean) => void
   ): Promise<Blob> {
     const cacheKey = this.getItemCacheKey(chapterId, item, language, reciterId);
     const cardKey = this.makeCardKey(chapterId, item.id, reciterId);
@@ -1138,7 +1183,7 @@ class DhikrAudioController {
       // 4. Fetch AI Voice audio from /api/tts OR studio MP3 for human reciters
       let blob: Blob;
       if (reciterId === 'ai') {
-        blob = await this.fetchAiTtsAudio(item, language, signal);
+        blob = await this.fetchAiTtsAudio(item, language, signal, onAiCacheStatus);
       } else {
         if (!isValidDuraihemBookNumber(item.bookNumber)) {
           throw new Error('لا يتوفر رقم تسجيل صوتي لهذا الذكر.');
@@ -3183,41 +3228,126 @@ class DhikrAudioController {
       },
     });
 
+    const waitAbortable = (ms: number, signal: AbortSignal): Promise<void> =>
+      new Promise((resolve) => {
+        if (signal.aborted) {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      });
+
+    let done = 0;
+    let failed = 0;
+    let lastErrMsg: string | null = null;
+    let dailyQuotaHitMessage: string | null = null;
+
     try {
       for (let i = 0; i < total; i++) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted || dailyQuotaHitMessage) break;
         const item = uniqueItems[i];
-        await this.fetchAndCacheBlob(
-          chapter.id,
-          item,
-          language,
-          controller.signal,
-          true,
-          targetReciter
-        );
+        let saved = false;
+        let lastWasServerMiss = false;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (controller.signal.aborted || dailyQuotaHitMessage) break;
+          try {
+            await this.fetchAndCacheBlob(
+              chapter.id,
+              item,
+              language,
+              controller.signal,
+              true,
+              targetReciter,
+              (hit) => {
+                lastWasServerMiss = !hit;
+              }
+            );
+            saved = true;
+            break;
+          } catch (err) {
+            if (controller.signal.aborted) break;
+            const typed = err as Error & { code?: string; retryAfterMs?: number };
+            if (typed?.code === 'daily_quota') {
+              dailyQuotaHitMessage =
+                typed.message ||
+                'تم بلوغ الحد اليومي المجاني للصوت الذكي مؤقتاً. يمكنك الاستماع فوراً بأحد القراء الآخرين.';
+              controller.abort();
+              break;
+            }
+            lastErrMsg =
+              typed instanceof Error
+                ? typed.message
+                : 'تعذر حفظ بعض مقاطع الباب حالياً.';
+            if (attempt < 2) {
+              const waitMs =
+                typed?.code === 'rate_limit'
+                  ? typed.retryAfterMs || 15_000
+                  : 2000 * (attempt + 1);
+              if (typed?.code === 'rate_limit') {
+                this.setState({
+                  downloadState: {
+                    scope: 'chapter',
+                    chapterId: chapter.id,
+                    done,
+                    total,
+                    failed,
+                    currentLabel: chapterTitle,
+                    waitingRateLimit: true,
+                    active: true,
+                  },
+                });
+              }
+              await waitAbortable(waitMs, controller.signal);
+            }
+          }
+        }
+
+        if (controller.signal.aborted || dailyQuotaHitMessage) break;
+        if (saved) done += 1;
+        else failed += 1;
+
         this.setState({
           downloadState: {
             scope: 'chapter',
             chapterId: chapter.id,
-            done: i + 1,
+            done,
             total,
-            failed: 0,
+            failed,
             currentLabel: chapterTitle,
             active: true,
           },
         });
+
+        if (targetReciter === 'ai' && lastWasServerMiss && i + 1 < total) {
+          await waitAbortable(1000, controller.signal);
+        }
       }
+
       if (!controller.signal.aborted) {
         await this.refreshChapterCacheFlags(chapter, language);
       }
-      this.setState({ downloadState: null });
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'تعذر إكمال حفظ الباب للاستماع دون إنترنت.';
-        this.setState({ downloadState: null, errorMessage: msg });
+
+      if (dailyQuotaHitMessage) {
+        this.setState({
+          downloadState: null,
+          downloadSummary: { failed: Math.max(0, total - done), scope: 'chapter' },
+          errorMessage: dailyQuotaHitMessage,
+        });
+      } else if (!controller.signal.aborted) {
+        this.setState({
+          downloadState: null,
+          downloadSummary: failed > 0 ? { failed, scope: 'chapter' } : null,
+          errorMessage: done === 0 && failed > 0 ? lastErrMsg : null,
+        });
       } else {
         this.setState({ downloadState: null });
       }
@@ -3317,6 +3447,25 @@ class DhikrAudioController {
     let cursor = 0;
 
     let dailyQuotaHitMessage: string | null = null;
+    let lastErrorMessage: string | null = null;
+    let newlySaved = 0;
+
+    const waitAbortable = (ms: number, signal: AbortSignal): Promise<void> =>
+      new Promise((resolve) => {
+        if (signal.aborted) {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      });
 
     const worker = async () => {
       while (!controller.signal.aborted && !dailyQuotaHitMessage) {
@@ -3325,7 +3474,8 @@ class DhikrAudioController {
         const entry = pending[idx];
 
         let saved = false;
-        for (let attempt = 0; attempt < 2; attempt++) {
+        let lastWasServerMiss = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
           if (controller.signal.aborted || dailyQuotaHitMessage) break;
           try {
             await this.fetchAndCacheBlob(
@@ -3334,41 +3484,56 @@ class DhikrAudioController {
               language,
               controller.signal,
               true,
-              targetReciter
+              targetReciter,
+              (hit) => {
+                lastWasServerMiss = !hit;
+              }
             );
             saved = true;
             break;
           } catch (err) {
             if (controller.signal.aborted) break;
-            const errCode = (err as Error & { code?: string })?.code;
-            if (errCode === 'daily_quota') {
+            const typed = err as Error & { code?: string; retryAfterMs?: number };
+            if (typed?.code === 'daily_quota') {
               dailyQuotaHitMessage =
-                err instanceof Error
-                  ? err.message
+                typed instanceof Error
+                  ? typed.message
                   : 'تم بلوغ الحد اليومي المجاني للصوت الذكي مؤقتاً. يمكنك الاستماع فوراً بأحد القراء الآخرين.';
               controller.abort();
               break;
             }
-            if (errCode === 'rate_limit') {
-              this.setState({
-                downloadState: {
-                  scope: 'all',
-                  done,
-                  total,
-                  failed,
-                  currentLabel: entry.chapterTitle,
-                  waitingRateLimit: true,
-                  active: true,
-                },
-              });
-              await new Promise((r) => setTimeout(r, 15_000));
+            lastErrorMessage =
+              typed instanceof Error
+                ? typed.message
+                : 'تعذر تحميل بعض المقاطع الصوتية حالياً.';
+            if (attempt < 2) {
+              if (typed?.code === 'rate_limit') {
+                this.setState({
+                  downloadState: {
+                    scope: 'all',
+                    done,
+                    total,
+                    failed,
+                    currentLabel: entry.chapterTitle,
+                    waitingRateLimit: true,
+                    active: true,
+                  },
+                });
+                await waitAbortable(typed.retryAfterMs || 15_000, controller.signal);
+              } else {
+                await waitAbortable(2000 * (attempt + 1), controller.signal);
+              }
             }
           }
         }
 
         if (controller.signal.aborted || dailyQuotaHitMessage) break;
-        if (saved) done += 1;
-        else failed += 1;
+        if (saved) {
+          done += 1;
+          newlySaved += 1;
+        } else {
+          failed += 1;
+        }
 
         this.setState({
           downloadState: {
@@ -3380,6 +3545,11 @@ class DhikrAudioController {
             active: true,
           },
         });
+
+        // Gentle pacing after uncached AI generations to avoid triggering per-minute limits
+        if (targetReciter === 'ai' && lastWasServerMiss && cursor < pending.length) {
+          await waitAbortable(1000, controller.signal);
+        }
       }
     };
 
@@ -3391,13 +3561,14 @@ class DhikrAudioController {
       if (dailyQuotaHitMessage) {
         this.setState({
           downloadState: null,
-          downloadSummary: { failed: pending.length - done, scope: 'all' },
+          downloadSummary: { failed: Math.max(0, total - done), scope: 'all' },
           errorMessage: dailyQuotaHitMessage,
         });
       } else if (!controller.signal.aborted) {
         this.setState({
           downloadState: null,
           downloadSummary: { failed, scope: 'all' },
+          errorMessage: newlySaved === 0 && failed > 0 ? lastErrorMessage : null,
         });
       } else {
         this.setState({ downloadState: null });

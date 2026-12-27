@@ -1179,21 +1179,49 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {audio.downloadSummary?.scope === 'all' && audio.downloadSummary.failed > 0 && (
+                      {audio.errorMessage && (
                         <div
-                          className="rounded-xl px-3 py-2 border text-[11px] flex items-center gap-2"
+                          className="rounded-xl px-3 py-2 border text-[11px] flex items-start justify-between gap-2"
                           style={{
                             backgroundColor: 'rgba(239, 68, 68, 0.08)',
                             borderColor: 'var(--danger-border)',
                             color: 'var(--danger-text)',
                           }}
                         >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {audioLabels.downloadPartialFailed} ({audio.downloadSummary.failed})
-                          </span>
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span className="leading-relaxed whitespace-normal break-words">
+                              {audio.errorMessage}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => dhikrAudioPlayer.clearError()}
+                            className="p-0.5 rounded-md opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+                            aria-label={audioLabels.closePlayer}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       )}
+
+                      {audio.downloadSummary?.scope === 'all' &&
+                        audio.downloadSummary.failed > 0 &&
+                        !audio.errorMessage && (
+                          <div
+                            className="rounded-xl px-3 py-2 border text-[11px] flex items-center gap-2"
+                            style={{
+                              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                              borderColor: 'var(--danger-border)',
+                              color: 'var(--danger-text)',
+                            }}
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {audioLabels.downloadPartialFailed} ({audio.downloadSummary.failed})
+                            </span>
+                          </div>
+                        )}
 
                       <button
                         type="button"

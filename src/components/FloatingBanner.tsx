@@ -1120,8 +1120,8 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
     // 0. Frosted Misty Glass (الزجاج الضبابي الشفاف الموحد مع لوحة المسبحة العائمة)
     if (popupStyle === 'frosted-mist') {
-      const frostedChipBg = 'color-mix(in srgb, var(--bg-surface-card) 85%, rgba(255, 255, 255, 0.06))';
-      const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 75%, rgba(255, 255, 255, 0.16))';
+      const frostedChipBg = 'color-mix(in srgb, var(--bg-canvas) 32%, rgba(255, 255, 255, 0.08))';
+      const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 58%, rgba(255, 255, 255, 0.22))';
       return (
         <motion.div
           ref={popupPos.containerRef}
@@ -1147,15 +1147,15 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
             style={{
               ...innerSwipeStyle,
               background:
-                'linear-gradient(165deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255, 255, 255, 0.08)) 0%, color-mix(in srgb, var(--bg-canvas) 96%, rgba(0, 0, 0, 0.3)) 100%)',
+                'linear-gradient(155deg, color-mix(in srgb, var(--bg-surface-strong) 54%, rgba(255, 255, 255, 0.1)) 0%, color-mix(in srgb, var(--bg-surface-strong) 46%, transparent) 42%, color-mix(in srgb, var(--bg-canvas) 56%, transparent) 100%)',
               color: 'var(--text-primary)',
-              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.22))',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.24))',
+              backdropFilter: 'blur(22px) saturate(165%)',
+              WebkitBackdropFilter: 'blur(22px) saturate(165%)',
               isolation: 'isolate',
               willChange: 'transform',
               boxShadow:
-                '0 20px 48px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 24px -8px rgba(var(--accent-rgb), 0.28)',
+                '0 20px 48px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 24px -8px rgba(var(--accent-rgb), 0.28)',
             }}
           >
             {/* Compact Frosted Header + Drag Bar */}

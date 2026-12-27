@@ -238,7 +238,7 @@ const TTS_MODELS = [PRIMARY_TTS_MODEL, FALLBACK_TTS_MODEL];
 const modelDailyQuotaUntil = new Map<string, number>();
 
 function isDailyQuotaError(message: string): boolean {
-  return /per\s+day|daily|free\s*tier|retry\s+in\s+\d+\s*[hm]/i.test(message);
+  return /per\s*day|daily|PerDay|retry\s+in\s+(?:[1-9]\d*h|(?:[1-9]\d+)m)/i.test(message);
 }
 
 function parseRetryWaitMs(message: string): number {
@@ -861,6 +861,8 @@ async function startServer() {
     if (isRateLimited(clientIp)) {
       res.setHeader('Retry-After', '15');
       res.status(429).json({
+        code: 'rate_limit',
+        retryAfterSec: 15,
         error: 'تم تجاوز عدد الطلبات المسموح به مؤقتاً، يُرجى الانتظار قليلاً والمحاولة مجدداً.',
       });
       return;
@@ -935,9 +937,14 @@ async function startServer() {
         return;
       }
       if (/429|RESOURCE_EXHAUSTED/i.test(msg)) {
-        res.setHeader('Retry-After', '15');
+        const retryMatch = msg.match(/retry\s+in\s+([0-9]+(?:\.[0-9]+)?)s/i);
+        const retryAfterSec = retryMatch
+          ? Math.min(60, Math.max(5, Math.ceil(parseFloat(retryMatch[1]))))
+          : 15;
+        res.setHeader('Retry-After', String(retryAfterSec));
         res.status(429).json({
           code: 'rate_limit',
+          retryAfterSec,
           error: 'وصلت الخدمة لحد الطلبات المؤقت، يُرجى الانتظار بضع لحظات ثم إعادة المحاولة.',
         });
         return;

@@ -10,6 +10,7 @@ import {
   Link2,
   LogIn,
   LogOut,
+  RefreshCw,
   RotateCcw,
   Save,
   Trophy,
@@ -31,8 +32,8 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -45,10 +46,18 @@ import { LetterAvatar, getAvatarBgColor } from './LetterAvatar';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  CHALLENGE_MIN_FLUSH_DELTA,
   CHALLENGE_SYNC_BATCH_THRESHOLD,
+  CHALLENGE_SYNC_COOLDOWN_MS,
+  LEADERBOARD_REFRESH_COOLDOWN_MS,
+  PROFILE_CACHE_TTL_MS,
   clearChallengeProfileCache,
   computeChallengeStats,
+  loadChallengeProfileCache,
+  loadLeaderboardCache,
+  patchLeaderboardCacheUser,
   saveChallengeProfileCache,
+  saveLeaderboardCache,
 } from '../services/challengeSync';
 import {
   hasHisnNativeBridge,
@@ -92,7 +101,7 @@ const ENV_PUBLIC_APP_URL = (import.meta.env?.VITE_PUBLIC_APP_URL as string | und
 const INVITE_URL_STORAGE_KEY = 'hisn_challenge_invite_base_url_v1';
 
 const SYNC_BATCH_THRESHOLD = CHALLENGE_SYNC_BATCH_THRESHOLD;
-const LEADERBOARD_LIMIT = 50;
+const LEADERBOARD_LIMIT = 25;
 
 const AVATAR_GRADIENTS = [
   'from-emerald-500 to-teal-700',
@@ -220,8 +229,13 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
   const [profileSavedToast, setProfileSavedToast] = useState(false);
 
   const [timeFilter, setTimeFilter] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
-  const [participants, setParticipants] = useState<ChallengeProfileDoc[]>([]);
+  const [participants, setParticipants] = useState<ChallengeProfileDoc[]>(() => {
+    const cached = loadLeaderboardCache('weekly', true);
+    return cached ? cached.rows : [];
+  });
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [refreshCooldownUntil, setRefreshCooldownUntil] = useState(0);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [copiedNotice, setCopiedNotice] = useState(false);
 
   const [customInviteUrl, setCustomInviteUrl] = useState<string>(loadCustomInviteBaseUrl);
@@ -244,9 +258,12 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
 
   useBackCloseHandler(isEditingInviteUrl, () => setIsEditingInviteUrl(false));
 
-  // Local batching buffer refs: track last synced Firestore total & snapshot to write only every 30 tasbihat or on leave/close
+  // Local batching buffer refs: batch automatic writes every 100 tasbihat with cooldown to maximize free-tier users
   const lastSyncedTotalRef = useRef<number | null>(null);
   const lastSyncedDateRef = useRef<string>('');
+  const lastSyncedAtRef = useRef<number>(0);
+  const savedNameRef = useRef<string>('');
+  const savedColorRef = useRef<string>(AVATAR_GRADIENTS[0]);
   const syncInFlightRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -284,13 +301,20 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     defaultName: t.challengeYouDefaultName,
   };
 
-  const flushBufferedSync = async (force: boolean) => {
+  const flushBufferedSync = async (force: boolean, bypassMinDelta = false) => {
     const ctx = latestSyncContextRef.current;
     if (!ctx.firebaseUser || ctx.profileDocExists !== true || syncInFlightRef.current) return;
     if (lastSyncedTotalRef.current === null) return;
 
     const pendingDelta = Math.max(0, ctx.userStats.totalScore - lastSyncedTotalRef.current);
-    const hasPendingBatch = force ? pendingDelta > 0 : pendingDelta >= SYNC_BATCH_THRESHOLD;
+    const msSinceLastSync = lastSyncedAtRef.current ? Date.now() - lastSyncedAtRef.current : Infinity;
+    const isCooldownOver = msSinceLastSync >= CHALLENGE_SYNC_COOLDOWN_MS;
+
+    const hasPendingBatch = bypassMinDelta
+      ? pendingDelta > 0
+      : force
+        ? pendingDelta >= CHALLENGE_MIN_FLUSH_DELTA && isCooldownOver
+        : pendingDelta >= SYNC_BATCH_THRESHOLD && isCooldownOver;
     if (!hasPendingBatch) return;
 
     syncInFlightRef.current = true;
@@ -301,6 +325,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       ctx.firebaseUser.displayName ||
       ctx.defaultName
     ).slice(0, 60);
+    const now = Date.now();
 
     try {
       await updateDoc(doc(db, 'challengeParticipants', uid), {
@@ -316,12 +341,28 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       });
       lastSyncedTotalRef.current = ctx.userStats.totalScore;
       lastSyncedDateRef.current = ctx.userStats.lastActiveDate;
+      lastSyncedAtRef.current = now;
+      savedNameRef.current = cleanName;
+      savedColorRef.current = ctx.selectedGradient;
       saveChallengeProfileCache({
         uid,
         displayName: cleanName,
         avatarColor: ctx.selectedGradient,
         lastSyncedTotal: ctx.userStats.totalScore,
         lastSyncedDate: ctx.userStats.lastActiveDate,
+        lastSyncedAt: now,
+        loadedAt: now,
+      });
+      patchLeaderboardCacheUser({
+        uid,
+        displayName: cleanName,
+        avatarColor: ctx.selectedGradient,
+        dailyScore: ctx.userStats.dailyScore,
+        weeklyScore: ctx.userStats.weeklyScore,
+        monthlyScore: ctx.userStats.monthlyScore,
+        totalScore: ctx.userStats.totalScore,
+        streak: ctx.userStats.streak,
+        lastActiveDate: ctx.userStats.lastActiveDate,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -501,18 +542,52 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     return unsubscribe;
   }, []);
 
-  // Load existing participant document upon sign-in (only writes on initial profile creation or if >= 30 batch reached)
+  // Load participant profile using 12h localStorage cache first to avoid redundant getDoc reads
   useEffect(() => {
     if (!authReady || !firebaseUser) return;
     let cancelled = false;
     const uid = firebaseUser.uid;
     const docPath = `challengeParticipants/${uid}`;
 
+    const applyProfileState = (
+      displayName: string,
+      avatarColor: string,
+      totalScore: number,
+      lastActiveDate: string,
+      lastSyncedAt?: number
+    ) => {
+      setInputName(displayName);
+      setSelectedGradient(avatarColor);
+      savedNameRef.current = displayName;
+      savedColorRef.current = avatarColor;
+      setProfileDocExists(true);
+      lastSyncedTotalRef.current = totalScore;
+      lastSyncedDateRef.current = lastActiveDate;
+      lastSyncedAtRef.current = lastSyncedAt ?? 0;
+    };
+
     const loadInitialProfile = async () => {
+      const cached = loadChallengeProfileCache(uid);
+      if (cached && cached.loadedAt && Date.now() - cached.loadedAt < PROFILE_CACHE_TTL_MS) {
+        applyProfileState(
+          cached.displayName || firebaseUser.displayName || latestSyncContextRef.current.defaultName,
+          cached.avatarColor || getAvatarBgColor(cached.displayName),
+          cached.lastSyncedTotal,
+          cached.lastSyncedDate,
+          cached.lastSyncedAt
+        );
+        const currentStats = latestSyncContextRef.current.userStats;
+        if (currentStats.totalScore - cached.lastSyncedTotal >= SYNC_BATCH_THRESHOLD) {
+          await flushBufferedSync(false);
+        }
+        return;
+      }
+
       try {
         const ref = doc(db, 'challengeParticipants', uid);
         const snap = await getDoc(ref);
         if (cancelled) return;
+        const now = Date.now();
 
         if (snap.exists()) {
           const data = snap.data() as ChallengeProfileDoc;
@@ -522,20 +597,23 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             latestSyncContextRef.current.defaultName
           ).slice(0, 60);
           const resolvedColor = data.avatarColor || getAvatarBgColor(resolvedName);
-          setInputName(resolvedName);
-          setSelectedGradient(resolvedColor);
-          setProfileDocExists(true);
-          lastSyncedTotalRef.current = data.totalScore ?? 0;
-          lastSyncedDateRef.current = data.lastActiveDate ?? '';
+          applyProfileState(
+            resolvedName,
+            resolvedColor,
+            data.totalScore ?? 0,
+            data.lastActiveDate ?? '',
+            cached?.lastSyncedAt
+          );
           saveChallengeProfileCache({
             uid,
             displayName: resolvedName,
             avatarColor: resolvedColor,
             lastSyncedTotal: data.totalScore ?? 0,
             lastSyncedDate: data.lastActiveDate ?? '',
+            lastSyncedAt: cached?.lastSyncedAt,
+            loadedAt: now,
           });
 
-          // Push immediately if >= 30 tasbihat accumulated OR if Android background tasbihat just synced
           let hasNativePendingSync = false;
           try {
             hasNativePendingSync = localStorage.getItem('hisn_pending_challenge_sync_v1') === '1';
@@ -543,7 +621,10 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             // Ignore storage access failure
           }
           const currentStats = latestSyncContextRef.current.userStats;
-          if (hasNativePendingSync || currentStats.totalScore - (data.totalScore ?? 0) >= SYNC_BATCH_THRESHOLD) {
+          if (
+            (hasNativePendingSync && currentStats.totalScore - (data.totalScore ?? 0) >= CHALLENGE_MIN_FLUSH_DELTA) ||
+            currentStats.totalScore - (data.totalScore ?? 0) >= SYNC_BATCH_THRESHOLD
+          ) {
             try {
               localStorage.removeItem('hisn_pending_challenge_sync_v1');
             } catch {
@@ -557,8 +638,6 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             firebaseUser.displayName?.trim() || latestSyncContextRef.current.defaultName
           ).slice(0, 60);
           const defaultColor = getAvatarBgColor(defaultName);
-          setInputName(defaultName);
-          setSelectedGradient(defaultColor);
 
           await setDoc(ref, {
             uid,
@@ -574,15 +653,32 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             updatedAt: serverTimestamp(),
           });
           if (cancelled) return;
-          setProfileDocExists(true);
-          lastSyncedTotalRef.current = currentStats.totalScore;
-          lastSyncedDateRef.current = currentStats.lastActiveDate;
+          applyProfileState(
+            defaultName,
+            defaultColor,
+            currentStats.totalScore,
+            currentStats.lastActiveDate,
+            now
+          );
           saveChallengeProfileCache({
             uid,
             displayName: defaultName,
             avatarColor: defaultColor,
             lastSyncedTotal: currentStats.totalScore,
             lastSyncedDate: currentStats.lastActiveDate,
+            lastSyncedAt: now,
+            loadedAt: now,
+          });
+          patchLeaderboardCacheUser({
+            uid,
+            displayName: defaultName,
+            avatarColor: defaultColor,
+            dailyScore: currentStats.dailyScore,
+            weeklyScore: currentStats.weeklyScore,
+            monthlyScore: currentStats.monthlyScore,
+            totalScore: currentStats.totalScore,
+            streak: currentStats.streak,
+            lastActiveDate: currentStats.lastActiveDate,
           });
         }
       } catch (err) {
@@ -598,7 +694,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     };
   }, [authReady, firebaseUser]);
 
-  // Batch trigger: send update to Firestore every 30 tasbihat, or immediately when Android floating tasbihat sync
+  // Batch trigger: send update to Firestore every 100 tasbihat (with 60s cooldown)
   useEffect(() => {
     if (!authReady || !firebaseUser || profileDocExists !== true) return;
     if (lastSyncedTotalRef.current === null) return;
@@ -609,7 +705,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       // Ignore
     }
     const pendingDelta = userStats.totalScore - lastSyncedTotalRef.current;
-    if (hasNativePendingSync && pendingDelta > 0) {
+    if (hasNativePendingSync && pendingDelta >= CHALLENGE_MIN_FLUSH_DELTA) {
       try {
         localStorage.removeItem('hisn_pending_challenge_sync_v1');
       } catch {
@@ -621,7 +717,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     }
   }, [authReady, firebaseUser, profileDocExists, userStats.totalScore]);
 
-  // Flush remaining buffered tasbihat (< 30) only when leaving the Challenge screen or hiding/closing the page
+  // Flush remaining buffered tasbihat only when >= 15 taps accumulated and cooldown elapsed
   useEffect(() => {
     const handlePageHide = () => {
       void flushBufferedSync(true);
@@ -640,7 +736,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       }
       window.setTimeout(() => {
         void flushBufferedSync(true);
-      }, 200);
+      }, 250);
     };
 
     window.addEventListener('pagehide', handlePageHide);
@@ -657,42 +753,82 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     };
   }, []);
 
-  // Real-time Firestore leaderboard listener capped strictly to Top 50 participants (public read)
+  // Quota-efficient one-time getDocs leaderboard fetch with 3-minute localStorage cache (Top 25)
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
 
-    setLoadingLeaderboard(true);
-    const scoreField =
-      timeFilter === 'daily'
-        ? 'dailyScore'
-        : timeFilter === 'weekly'
-          ? 'weeklyScore'
-          : 'monthlyScore';
+    const cached = loadLeaderboardCache(timeFilter, true);
+    if (cached) {
+      setParticipants(cached.rows);
+      if (cached.isFresh && refreshNonce === 0) {
+        setLoadingLeaderboard(false);
+        return;
+      }
+    }
 
-    const collectionPath = 'challengeParticipants';
-    const q = query(
-      collection(db, collectionPath),
-      orderBy(scoreField, 'desc'),
-      limit(LEADERBOARD_LIMIT)
-    );
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setLoadingLeaderboard(false);
+      return;
+    }
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
+    const fetchLeaderboard = async () => {
+      setLoadingLeaderboard(true);
+      const scoreField =
+        timeFilter === 'daily'
+          ? 'dailyScore'
+          : timeFilter === 'weekly'
+            ? 'weeklyScore'
+            : 'monthlyScore';
+
+      const collectionPath = 'challengeParticipants';
+      try {
+        const q = query(
+          collection(db, collectionPath),
+          orderBy(scoreField, 'desc'),
+          limit(LEADERBOARD_LIMIT)
+        );
+        const snapshot = await getDocs(q);
+        if (cancelled) return;
         const rows: ChallengeProfileDoc[] = snapshot.docs.map(
           (docSnap) => docSnap.data() as ChallengeProfileDoc
         );
         setParticipants(rows);
-        setLoadingLeaderboard(false);
-      },
-      (err) => {
-        setLoadingLeaderboard(false);
-        handleFirestoreError(err, OperationType.LIST, collectionPath);
+        saveLeaderboardCache(timeFilter, rows);
+      } catch (err) {
+        if (!cancelled) {
+          handleFirestoreError(err, OperationType.LIST, collectionPath);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingLeaderboard(false);
+        }
       }
-    );
+    };
 
-    return unsubscribe;
-  }, [authReady, timeFilter]);
+    void fetchLeaderboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, timeFilter, refreshNonce]);
+
+  useEffect(() => {
+    if (!refreshCooldownUntil) return;
+    const remaining = refreshCooldownUntil - Date.now();
+    if (remaining <= 0) {
+      setRefreshCooldownUntil(0);
+      return;
+    }
+    const timer = window.setTimeout(() => setRefreshCooldownUntil(0), remaining + 20);
+    return () => window.clearTimeout(timer);
+  }, [refreshCooldownUntil]);
+
+  const handleManualRefresh = () => {
+    const now = Date.now();
+    if (loadingLeaderboard || now < refreshCooldownUntil) return;
+    setRefreshCooldownUntil(now + LEADERBOARD_REFRESH_COOLDOWN_MS);
+    setRefreshNonce((n) => n + 1);
+  };
 
   const resolvePublicAuthBaseUrl = (): string => {
     const raw = (customInviteUrl || getDefaultPublicBaseUrl()).trim();
@@ -763,7 +899,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
   };
 
   const handleLogout = async () => {
-    await flushBufferedSync(true);
+    await flushBufferedSync(true, true);
     try {
       await signOut(auth);
     } catch {
@@ -777,9 +913,21 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
     const trimmed = inputName.trim().slice(0, 60);
     if (!trimmed) return;
 
+    // Skip no-op writes if nothing changed to preserve free-tier write quota
+    const nothingChanged =
+      trimmed === savedNameRef.current &&
+      selectedGradient === savedColorRef.current &&
+      lastSyncedTotalRef.current === userStats.totalScore;
+    if (nothingChanged) {
+      setProfileSavedToast(true);
+      window.setTimeout(() => setProfileSavedToast(false), 1800);
+      return;
+    }
+
     setSavingProfile(true);
     const uid = firebaseUser.uid;
     const docPath = `challengeParticipants/${uid}`;
+    const now = Date.now();
     try {
       await updateDoc(doc(db, 'challengeParticipants', uid), {
         displayName: trimmed,
@@ -794,12 +942,28 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
       });
       lastSyncedTotalRef.current = userStats.totalScore;
       lastSyncedDateRef.current = userStats.lastActiveDate;
+      lastSyncedAtRef.current = now;
+      savedNameRef.current = trimmed;
+      savedColorRef.current = selectedGradient;
       saveChallengeProfileCache({
         uid,
         displayName: trimmed,
         avatarColor: selectedGradient,
         lastSyncedTotal: userStats.totalScore,
         lastSyncedDate: userStats.lastActiveDate,
+        lastSyncedAt: now,
+        loadedAt: now,
+      });
+      patchLeaderboardCacheUser({
+        uid,
+        displayName: trimmed,
+        avatarColor: selectedGradient,
+        dailyScore: userStats.dailyScore,
+        weeklyScore: userStats.weeklyScore,
+        monthlyScore: userStats.monthlyScore,
+        totalScore: userStats.totalScore,
+        streak: userStats.streak,
+        lastActiveDate: userStats.lastActiveDate,
       });
       setProfileSavedToast(true);
       window.setTimeout(() => setProfileSavedToast(false), 1800);
@@ -1421,46 +1585,67 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({ t, todayLog, allLo
             </p>
           </div>
 
-          {/* Sliding Glow Timeframe Tabs */}
-          <div
-            className="relative inline-flex rounded-xl p-1 border text-xs font-medium"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-          >
-            {(['daily', 'weekly', 'monthly'] as const).map((mode) => {
-              const active = timeFilter === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setTimeFilter(mode)}
-                  className="relative min-h-[44px] px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
-                  style={{
-                    color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="challengeTimeFilterGlow"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
-                      className="absolute inset-0 rounded-lg pointer-events-none"
-                      style={{
-                        backgroundColor: 'var(--accent)',
-                        boxShadow:
-                          '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
-                      }}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="relative z-10">
-                    {mode === 'daily'
-                      ? t.challengeFilterDaily
-                      : mode === 'weekly'
-                        ? t.challengeFilterWeekly
-                        : t.challengeFilterMonthly}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Sliding Glow Timeframe Tabs */}
+            <div
+              className="relative inline-flex rounded-xl p-1 border text-xs font-medium"
+              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+            >
+              {(['daily', 'weekly', 'monthly'] as const).map((mode) => {
+                const active = timeFilter === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setRefreshNonce(0);
+                      setTimeFilter(mode);
+                    }}
+                    className="relative min-h-[44px] px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                    style={{
+                      color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="challengeTimeFilterGlow"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                        className="absolute inset-0 rounded-lg pointer-events-none"
+                        style={{
+                          backgroundColor: 'var(--accent)',
+                          boxShadow:
+                            '0 0 18px 1px rgba(var(--accent-rgb), 0.45), 0 0 8px rgba(var(--accent-gold-rgb), 0.35)',
+                        }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {mode === 'daily'
+                        ? t.challengeFilterDaily
+                        : mode === 'weekly'
+                          ? t.challengeFilterWeekly
+                          : t.challengeFilterMonthly}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={loadingLeaderboard || Date.now() < refreshCooldownUntil}
+              className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all disabled:opacity-45"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              aria-label="تحديث الترتيب"
+              title="تحديث الترتيب"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingLeaderboard ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import type { LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
@@ -12,126 +12,36 @@ interface SplashScreenProps {
 
 const VERSE_TEXT = '{ أَلَا بِذِكْرِ اِ۬للَّهِ تَطْمَئِنُّ اُ۬لْقُلُوبُۖ }';
 const VERSE_REF = '[سُورَةُ الرَّعْدِ: ٢٩]';
-
-const segmentArabicGraphemes = (text: string): string[] => {
-  const IntlAny = Intl as unknown as {
-    Segmenter?: new (
-      locale: string,
-      options: { granularity: 'grapheme' }
-    ) => { segment: (input: string) => Iterable<{ segment: string }> };
-  };
-  if (typeof Intl !== 'undefined' && typeof IntlAny.Segmenter === 'function') {
-    const segmenter = new IntlAny.Segmenter('ar', { granularity: 'grapheme' });
-    return Array.from(segmenter.segment(text), (item) => item.segment);
-  }
-  const clusters: string[] = [];
-  const markRe = /^[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u200C\u200D]$/;
-  for (const ch of Array.from(text)) {
-    if (clusters.length > 0 && markRe.test(ch)) {
-      clusters[clusters.length - 1] += ch;
-    } else {
-      clusters.push(ch);
-    }
-  }
-  return clusters;
-};
-
-const ARABIC_DUAL_JOINING =
-  /^[\u0626\u0628\u062A-\u062E\u0633-\u063A\u0641-\u0647\u0649\u064A\u066E\u066F\u0678-\u0687\u069A-\u06BF\u06C1-\u06C2\u06CC\u06CE]/;
-const ARABIC_LETTER = /^[\u0621-\u064A\u0671-\u06D3]/;
-
-const buildJoinedPrefix = (clusters: string[], count: number): string => {
-  if (count <= 0) return '';
-  if (count >= clusters.length) return clusters.join('');
-  const slice = clusters.slice(0, count);
-  const lastCluster = slice[slice.length - 1] ?? '';
-  const nextCluster = clusters[count] ?? '';
-  const shouldJoin =
-    ARABIC_DUAL_JOINING.test(lastCluster) && ARABIC_LETTER.test(nextCluster);
-  return shouldJoin ? `${slice.join('')}\u200D` : slice.join('');
-};
-
-const VERSE_CLUSTERS = segmentArabicGraphemes(VERSE_TEXT);
-const REF_CLUSTERS = segmentArabicGraphemes(VERSE_REF);
+const SPLASH_DURATION_MS = 950;
 
 export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, onComplete }) => {
   useBodyScrollLock(true);
-  const [verseCount, setVerseCount] = useState(0);
-  const [refCount, setRefCount] = useState(0);
+  const dismissedRef = useRef(false);
+
+  const dismissNow = () => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    onComplete();
+  };
 
   useEffect(() => {
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    if (prefersReducedMotion) {
-      setVerseCount(VERSE_CLUSTERS.length);
-      setRefCount(REF_CLUSTERS.length);
-    } else {
-      const VERSE_START_MS = 100;
-      const VERSE_STEP_MS = 56;
-      const REF_START_MS = 1950;
-      const REF_STEP_MS = 50;
-      const startTs = performance.now();
-      let rafId = 0;
-
-      const tick = (nowTs: number) => {
-        const elapsed = nowTs - startTs;
-        const nextVerseCount =
-          elapsed < VERSE_START_MS
-            ? 0
-            : Math.min(
-                VERSE_CLUSTERS.length,
-                Math.floor((elapsed - VERSE_START_MS) / VERSE_STEP_MS) + 1
-              );
-
-        const nextRefCount =
-          elapsed < REF_START_MS
-            ? 0
-            : Math.min(
-                REF_CLUSTERS.length,
-                Math.floor((elapsed - REF_START_MS) / REF_STEP_MS) + 1
-              );
-
-        setVerseCount((prev) => (prev === nextVerseCount ? prev : nextVerseCount));
-        setRefCount((prev) => (prev === nextRefCount ? prev : nextRefCount));
-
-        if (
-          nextVerseCount < VERSE_CLUSTERS.length ||
-          nextRefCount < REF_CLUSTERS.length
-        ) {
-          rafId = window.requestAnimationFrame(tick);
-        }
-      };
-
-      rafId = window.requestAnimationFrame(tick);
-      const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(
+      () => {
+        if (dismissedRef.current) return;
+        dismissedRef.current = true;
         onComplete();
-      }, 5000);
-
-      return () => {
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(timer);
-      };
-    }
-
-    const timer = window.setTimeout(() => {
-      onComplete();
-    }, 5000);
+      },
+      prefersReducedMotion ? 320 : SPLASH_DURATION_MS
+    );
 
     return () => {
       window.clearTimeout(timer);
     };
   }, [onComplete]);
-
-  const typedVerse =
-    verseCount >= VERSE_CLUSTERS.length
-      ? VERSE_TEXT
-      : buildJoinedPrefix(VERSE_CLUSTERS, verseCount);
-  const typedRef =
-    refCount >= REF_CLUSTERS.length
-      ? VERSE_REF
-      : buildJoinedPrefix(REF_CLUSTERS, refCount);
 
   // Exact vector path geometry matching the official emerald & 3D gold icon
   const upperShieldPath =
@@ -159,20 +69,23 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
   return (
     <motion.div
       key="hisn-splash-screen"
-      initial={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 1 }}
       exit={{
         opacity: 0,
-        transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+        transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
       }}
-      onClick={onComplete}
-      onTouchStart={onComplete}
-      className="fixed inset-[-4px] w-[calc(100vw+8px)] h-[calc(100vh+8px)] z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden m-0 p-0 will-change-transform transform-gpu splash-smooth-fade"
+      onPointerDown={dismissNow}
+      onClick={dismissNow}
+      onTouchStart={dismissNow}
+      className="fixed inset-[-4px] w-[calc(100vw+8px)] h-[calc(100vh+8px)] z-[100] flex flex-col items-center justify-between px-5 text-center cursor-pointer select-none overflow-hidden m-0 p-0 transform-gpu splash-smooth-fade"
       style={{
         paddingTop: 'calc(2.25rem + env(safe-area-inset-top, 0px))',
         paddingBottom: 'calc(2.25rem + env(safe-area-inset-bottom, 0px))',
-        backgroundColor: '#0B0F13',
+        backgroundColor: 'rgba(11, 15, 19, 0.76)',
         backgroundImage:
-          'radial-gradient(circle at 50% 42%, rgba(6, 95, 70, 0.38) 0%, rgba(2, 44, 34, 0.24) 38%, rgba(11, 15, 19, 0) 74%)',
+          'radial-gradient(ellipse 90% 65% at 50% 30%, rgba(6, 95, 70, 0.38) 0%, rgba(4, 71, 53, 0.22) 42%, rgba(11, 15, 19, 0.88) 100%), linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, transparent 60%)',
+        backdropFilter: 'blur(28px) saturate(175%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(175%)',
       }}
       role="dialog"
       aria-label={t.appName}
@@ -180,25 +93,40 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
       {/* Top spacer for balanced vertical centering */}
       <div className="h-4 shrink-0" aria-hidden="true" />
 
-      {/* Obsidian + Emerald ambient central breathing halo */}
+      {/* Lightweight GPU-friendly soft radial ambient halo with mist glow */}
       <div
-        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 sm:w-[26rem] sm:h-[26rem] rounded-full blur-3xl splash-halo-breathe"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[26rem] h-[26rem] sm:w-[32rem] sm:h-[32rem] rounded-full splash-halo-breathe"
         style={{
           background:
-            'radial-gradient(circle, rgba(16, 185, 129, 0.34) 0%, rgba(6, 95, 70, 0.26) 42%, rgba(245, 158, 11, 0.16) 64%, transparent 78%)',
+            'radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(6, 95, 70, 0.18) 36%, rgba(245, 158, 11, 0.09) 58%, transparent 74%)',
+          filter: 'blur(16px)',
         }}
         aria-hidden="true"
       />
 
-      {/* Center Exact Emerald & Gold Emblem + Vocalized Title + Shimmering Gold Verse */}
-      <div className="relative z-10 flex flex-col items-center max-w-md w-full">
+      {/* Center Translucent Frosted Misty Glass Stage Enclosing Emblem, Title & Verse */}
+      <div
+        className="relative z-10 flex flex-col items-center max-w-md w-full px-6 py-6 sm:py-7 rounded-[32px] border overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(155deg, rgba(255, 255, 255, 0.15) 0%, rgba(6, 95, 70, 0.24) 40%, rgba(11, 15, 19, 0.42) 100%)',
+          borderColor: 'rgba(255, 255, 255, 0.22)',
+          backdropFilter: 'blur(20px) saturate(165%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(165%)',
+          isolation: 'isolate',
+          boxShadow:
+            '0 28px 60px -16px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 0 32px -8px rgba(16, 185, 129, 0.22)',
+        }}
+      >
         <div
-          className="relative w-48 h-48 sm:w-56 sm:h-56 mb-6 flex items-center justify-center rounded-[24%] overflow-hidden shadow-2xl splash-emblem-pulse"
+          className="relative w-44 h-44 sm:w-52 sm:h-52 mb-5 flex items-center justify-center rounded-[24%] overflow-hidden shadow-2xl splash-emblem-pulse"
           style={{
             background: 'linear-gradient(155deg, #065F46 0%, #044735 50%, #022C22 100%)',
+            boxShadow:
+              '0 16px 36px -10px rgba(0, 0, 0, 0.55), 0 0 24px rgba(16, 185, 129, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35)',
           }}
         >
-          {/* Complete Emerald & Sculpted Gold Emblem Visible from 0ms */}
+          {/* Complete Emerald & Sculpted Gold Emblem Visible Immediately at 0ms */}
           <svg
             viewBox="0 0 200 200"
             className="w-full h-full block"
@@ -206,21 +134,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
             aria-hidden="true"
           >
             <defs>
-              {/* Royal Emerald Squircle Surface Gradient (#065F46 -> #022C22) */}
               <linearGradient id="emeraldSquircleGrad" x1="15%" y1="0%" x2="85%" y2="100%">
                 <stop offset="0%" stopColor="#065F46" />
                 <stop offset="52%" stopColor="#044735" />
                 <stop offset="100%" stopColor="#022C22" />
               </linearGradient>
 
-              {/* Soft Top Specular Highlight on Emerald Tile */}
               <radialGradient id="emeraldCrownGlow" cx="50%" cy="28%" r="62%">
                 <stop offset="0%" stopColor="#10B981" stopOpacity="0.26" />
                 <stop offset="65%" stopColor="#065F46" stopOpacity="0.08" />
                 <stop offset="100%" stopColor="#022C22" stopOpacity="0" />
               </radialGradient>
 
-              {/* Tiled Islamic Octagram Geometric Background Pattern */}
               <pattern id="emeraldIslamicPattern" width="50" height="50" patternUnits="userSpaceOnUse">
                 <g stroke="#011D15" strokeWidth="1.4" strokeOpacity="0.46">
                   <rect x="11" y="11" width="28" height="28" rx="1.5" />
@@ -236,7 +161,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
                 </g>
               </pattern>
 
-              {/* Sculpted 3D Brushed Gold Gradients */}
               <linearGradient id="gold3dMain" x1="12%" y1="6%" x2="88%" y2="94%">
                 <stop offset="0%" stopColor="#FEF3C7" />
                 <stop offset="28%" stopColor="#FBBF24" />
@@ -273,19 +197,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <clipPath id="emeraldSquircleClip">
                 <rect x="0" y="0" width="200" height="200" rx="48" />
               </clipPath>
-
-              <filter id="goldEmbossShadow" x="-16%" y="-16%" width="132%" height="132%">
-                <feDropShadow dx="0" dy="2.5" stdDeviation="2.6" floodColor="#011A12" floodOpacity="0.68" />
-              </filter>
             </defs>
 
-            {/* Immediate 0ms Royal Emerald Canvas & Subtle Engraved Pattern */}
             <g clipPath="url(#emeraldSquircleClip)">
               <rect x="0" y="0" width="200" height="200" fill="url(#emeraldSquircleGrad)" />
               <rect x="0" y="0" width="200" height="200" fill="url(#emeraldCrownGlow)" />
               <rect x="0" y="0" width="200" height="200" fill="url(#emeraldIslamicPattern)" opacity="0.92" />
-
-              {/* Inner Vignette Depth */}
               <rect
                 x="1"
                 y="1"
@@ -298,7 +215,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
             </g>
 
-            {/* Outer Gold Rim & Islamic Geometric Lattice */}
             <rect
               x="4"
               y="4"
@@ -314,12 +230,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <rect x="34" y="34" width="132" height="132" rx="8" transform="rotate(45 100 100)" />
             </g>
 
-            {/* Open Split 3D Gold Shield — Animated Vector Drawing */}
-            <g filter="url(#goldEmbossShadow)">
+            <g>
               <path
                 d={upperShieldPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '440px', '--draw-dur': '2.2s', '--draw-delay': '0.05s' } as React.CSSProperties}
+                style={{ '--path-len': '440px', '--draw-dur': '0.52s', '--draw-delay': '0s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.5"
@@ -329,7 +244,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d={lowerShieldBandPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '480px', '--draw-dur': '2.2s', '--draw-delay': '0.15s' } as React.CSSProperties}
+                style={{ '--path-len': '480px', '--draw-dur': '0.56s', '--draw-delay': '0.04s' } as React.CSSProperties}
                 fill="url(#gold3dMain)"
                 fillRule="evenodd"
                 stroke="url(#goldStrokeGrad)"
@@ -337,12 +252,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-
-              {/* Crisp 3D Inner Bevel Rim Highlights on Shield */}
               <path
                 d="M 100 32.5 Q 127 51 153.5 54 L 153.5 87.5 M 100 32.5 Q 73 51 46.5 54 L 46.5 87.5"
                 className="splash-stroke-path"
-                style={{ '--path-len': '220px', '--draw-dur': '1.8s', '--draw-delay': '0.35s', '--target-opacity': '0.85' } as React.CSSProperties}
+                style={{ '--path-len': '220px', '--draw-dur': '0.45s', '--draw-delay': '0.08s', '--target-opacity': '0.85' } as React.CSSProperties}
                 stroke="#FEF9C3"
                 strokeOpacity="0.85"
                 strokeWidth="0.95"
@@ -351,7 +264,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d="M 51 122.5 C 56.5 148 75.5 163 100 171.2 C 124.5 163 143.5 148 149 122.5"
                 className="splash-stroke-path"
-                style={{ '--path-len': '220px', '--draw-dur': '1.8s', '--draw-delay': '0.45s', '--target-opacity': '0.72' } as React.CSSProperties}
+                style={{ '--path-len': '220px', '--draw-dur': '0.45s', '--draw-delay': '0.1s', '--target-opacity': '0.72' } as React.CSSProperties}
                 stroke="#92400E"
                 strokeOpacity="0.72"
                 strokeWidth="1.15"
@@ -359,12 +272,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
             </g>
 
-            {/* Sculpted Crescent Moon inside Shield Chamber — Animated Vector Drawing */}
-            <g filter="url(#goldEmbossShadow)">
+            <g>
               <path
                 d={crescentPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '180px', '--draw-dur': '2.0s', '--draw-delay': '0.2s' } as React.CSSProperties}
+                style={{ '--path-len': '180px', '--draw-dur': '0.48s', '--draw-delay': '0.05s' } as React.CSSProperties}
                 fill="url(#gold3dCrescent)"
                 stroke="#FEF08A"
                 strokeWidth="1.35"
@@ -373,12 +285,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               />
             </g>
 
-            {/* Protruding Open Mushaf — Animated Vector Drawing */}
-            <g filter="url(#goldEmbossShadow)">
+            <g>
               <path
                 d={coverWingPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '380px', '--draw-dur': '2.1s', '--draw-delay': '0.25s' } as React.CSSProperties}
+                style={{ '--path-len': '380px', '--draw-dur': '0.5s', '--draw-delay': '0.06s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.3"
@@ -388,7 +299,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d={leftMidLeafPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '260px', '--draw-dur': '2.0s', '--draw-delay': '0.35s' } as React.CSSProperties}
+                style={{ '--path-len': '260px', '--draw-dur': '0.48s', '--draw-delay': '0.08s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.25"
@@ -398,7 +309,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d={rightMidLeafPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '260px', '--draw-dur': '2.0s', '--draw-delay': '0.35s' } as React.CSSProperties}
+                style={{ '--path-len': '260px', '--draw-dur': '0.48s', '--draw-delay': '0.08s' } as React.CSSProperties}
                 fill="url(#gold3dPageMid)"
                 stroke="url(#goldStrokeGrad)"
                 strokeWidth="1.25"
@@ -408,7 +319,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d={leftTopLeafPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '240px', '--draw-dur': '1.9s', '--draw-delay': '0.45s' } as React.CSSProperties}
+                style={{ '--path-len': '240px', '--draw-dur': '0.46s', '--draw-delay': '0.1s' } as React.CSSProperties}
                 fill="url(#gold3dPageTop)"
                 stroke="#FEF3C7"
                 strokeWidth="1.2"
@@ -418,7 +329,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d={rightTopLeafPath}
                 className="splash-vector-path"
-                style={{ '--path-len': '240px', '--draw-dur': '1.9s', '--draw-delay': '0.45s' } as React.CSSProperties}
+                style={{ '--path-len': '240px', '--draw-dur': '0.46s', '--draw-delay': '0.1s' } as React.CSSProperties}
                 fill="url(#gold3dPageTop)"
                 stroke="#FEF3C7"
                 strokeWidth="1.2"
@@ -428,7 +339,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
               <path
                 d="M 52 89.2 C 67.5 92.2 83.5 99.5 97 116.8 M 148 89.2 C 132.5 92.2 116.5 99.5 103 116.8"
                 className="splash-stroke-path"
-                style={{ '--path-len': '140px', '--draw-dur': '1.6s', '--draw-delay': '0.55s', '--target-opacity': '0.92' } as React.CSSProperties}
+                style={{ '--path-len': '140px', '--draw-dur': '0.42s', '--draw-delay': '0.12s', '--target-opacity': '0.92' } as React.CSSProperties}
                 stroke="#FEF9C3"
                 strokeOpacity="0.92"
                 strokeWidth="0.95"
@@ -437,57 +348,48 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
             </g>
           </svg>
 
-          {/* Metallic gold shimmer sweep gliding across bright emblem */}
+          {/* Fast metallic gold shimmer sweep */}
           <div className="splash-icon-sweep" aria-hidden="true" />
         </div>
 
         {/* Official Vocalized App Title — Immediate 0ms */}
         <h1
-          className="text-[clamp(1.65rem,6vw,2.25rem)] font-bold tracking-tight mb-2.5 will-change-transform"
+          className="text-[clamp(1.65rem,6vw,2.25rem)] font-bold tracking-tight mb-2.5"
           style={{ color: '#F8FAFC' }}
         >
           {t.appName}
         </h1>
 
-        {/* Transparent Background — Grapheme-by-Grapheme Connected Arabic Reveal */}
-        <div dir="rtl" lang="ar" className="mb-3 space-y-1.5 flex flex-col items-center bg-transparent">
-          <div className="relative inline-block bg-transparent">
-            <p
-              aria-hidden="true"
-              className="font-amiri text-[clamp(1.12rem,4.4vw,1.48rem)] font-bold leading-relaxed opacity-0 select-none pointer-events-none bg-transparent"
-            >
-              {VERSE_TEXT}
-            </p>
-            <p
-              className="absolute inset-0 text-start font-amiri text-[clamp(1.12rem,4.4vw,1.48rem)] font-bold leading-relaxed bg-transparent"
-              style={{
-                color: '#FBBF24',
-                textShadow:
-                  '0 0 18px rgba(251, 191, 36, 0.42), 0 2px 10px rgba(217, 119, 6, 0.45)',
-              }}
-            >
-              {typedVerse}
-            </p>
-          </div>
+        {/* Instant Verse Display — Zero Per-Frame React Re-renders */}
+        <motion.div
+          dir="rtl"
+          lang="ar"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="mb-3 space-y-1.5 flex flex-col items-center bg-transparent"
+        >
+          <p
+            className="font-amiri text-[clamp(1.12rem,4.4vw,1.48rem)] font-bold leading-relaxed bg-transparent"
+            style={{
+              color: '#FBBF24',
+              textShadow:
+                '0 0 18px rgba(251, 191, 36, 0.42), 0 2px 10px rgba(217, 119, 6, 0.45)',
+            }}
+          >
+            {VERSE_TEXT}
+          </p>
 
-          <div className="relative inline-block bg-transparent whitespace-nowrap">
-            <p
-              aria-hidden="true"
-              className="font-amiri text-xs sm:text-sm font-semibold opacity-0 select-none pointer-events-none bg-transparent whitespace-nowrap"
-            >
-              {VERSE_REF}
-            </p>
-            <p
-              className="absolute inset-0 text-start font-amiri text-xs sm:text-sm font-semibold opacity-95 bg-transparent whitespace-nowrap"
-              style={{
-                color: '#FBBF24',
-                textShadow: '0 0 12px rgba(251, 191, 36, 0.3)',
-              }}
-            >
-              {typedRef}
-            </p>
-          </div>
-        </div>
+          <p
+            className="font-amiri text-xs sm:text-sm font-semibold opacity-95 bg-transparent whitespace-nowrap"
+            style={{
+              color: '#FBBF24',
+              textShadow: '0 0 12px rgba(251, 191, 36, 0.3)',
+            }}
+          >
+            {VERSE_REF}
+          </p>
+        </motion.div>
 
         {language !== 'ar' && t.splashVerseMeaning && (
           <p
@@ -499,13 +401,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = memo(({ t, language, on
         )}
       </div>
 
-      {/* Bottom Sleek Gold Progress Bar (0% -> 100% over 5.5s without React re-renders) */}
+      {/* Bottom Sleek Gold Progress Bar (0% -> 100% over 0.95s) */}
       <div className="relative z-10 w-full max-w-xs pb-2">
         <div
           className="w-full h-1.5 rounded-full overflow-hidden border"
           style={{
-            backgroundColor: 'rgba(6, 95, 70, 0.28)',
-            borderColor: 'rgba(245, 158, 11, 0.22)',
+            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+            borderColor: 'rgba(255, 255, 255, 0.22)',
+            backdropFilter: 'blur(12px)',
           }}
         >
           <div

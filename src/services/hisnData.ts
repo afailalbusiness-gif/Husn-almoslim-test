@@ -55,23 +55,49 @@ export function sanitizeChapter(ch: Chapter): Chapter {
 
 export const HISN_DATASET_URLS: string[] = [];
 
+let memoizedDataset: { chapters: Chapter[]; isComplete: boolean } | null = null;
+let cacheSyncScheduled = false;
+
+function scheduleDeferredCacheWrite(chapters: Chapter[]): void {
+  if (cacheSyncScheduled || typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return;
+  }
+  cacheSyncScheduled = true;
+  const run = () => {
+    try {
+      purgeLegacyDatasetCaches();
+      if (!localStorage.getItem(CACHE_KEY)) {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(chapters));
+        localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+      }
+    } catch {
+      // Ignore storage quota issues
+    }
+  };
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(run, { timeout: 2500 });
+  } else {
+    window.setTimeout(run, 1500);
+  }
+}
+
 export function getCachedChapters(): {
   chapters: Chapter[];
   isComplete: boolean;
 } {
-  purgeLegacyDatasetCaches();
-  const verifiedChapters = FALLBACK_CHAPTERS.map(sanitizeChapter);
-
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(verifiedChapters));
-      localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
-    }
-  } catch {
-    // Ignore storage quota issues
+  if (memoizedDataset) {
+    return memoizedDataset;
   }
-
-  return { chapters: verifiedChapters, isComplete: verifiedChapters.length >= 132 };
+  const verifiedChapters = FALLBACK_CHAPTERS.map(sanitizeChapter);
+  memoizedDataset = {
+    chapters: verifiedChapters,
+    isComplete: verifiedChapters.length >= 132,
+  };
+  scheduleDeferredCacheWrite(verifiedChapters);
+  return memoizedDataset;
 }
 
 export async function fetchAndCacheHisnChapters(): Promise<{

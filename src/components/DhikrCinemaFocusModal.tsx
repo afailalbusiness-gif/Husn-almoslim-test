@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ChevronLeft,
+  ChevronRight,
   Film,
   Pause,
   Play,
-  Sparkles,
+  Moon,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -33,6 +36,12 @@ interface CinemaCopy {
   closeCinema: string;
   sceneButton: string;
   exportMedia: string;
+  nextDhikr: string;
+  prevDhikr: string;
+  nextChapter: string;
+  prevChapter: string;
+  firstDhikr: string;
+  lastDhikr: string;
 }
 
 const CINEMA_COPY: Record<LanguageCode, CinemaCopy> = {
@@ -41,48 +50,124 @@ const CINEMA_COPY: Record<LanguageCode, CinemaCopy> = {
     closeCinema: 'إغلاق',
     sceneButton: 'تغيير الخلفية',
     exportMedia: 'حفظ صورة أو فيديو',
+    nextDhikr: 'الذكر التالي',
+    prevDhikr: 'الذكر السابق',
+    nextChapter: 'الباب التالي',
+    prevChapter: 'الباب السابق',
+    firstDhikr: 'بداية الأذكار',
+    lastDhikr: 'آخر ذكر',
   },
   en: {
     focusLabel: 'Focus View',
     closeCinema: 'Close',
     sceneButton: 'Change background',
     exportMedia: 'Save image or video',
+    nextDhikr: 'Next dhikr',
+    prevDhikr: 'Previous dhikr',
+    nextChapter: 'Next chapter',
+    prevChapter: 'Previous chapter',
+    firstDhikr: 'First dhikr',
+    lastDhikr: 'Last dhikr',
   },
   fr: {
     focusLabel: 'Vue Focus',
     closeCinema: 'Fermer',
     sceneButton: 'Changer le fond',
     exportMedia: 'Enregistrer image ou vidéo',
+    nextDhikr: 'Dhikr suivant',
+    prevDhikr: 'Dhikr précédent',
+    nextChapter: 'Chapitre suivant',
+    prevChapter: 'Chapitre précédent',
+    firstDhikr: 'Premier dhikr',
+    lastDhikr: 'Dernier dhikr',
   },
   es: {
     focusLabel: 'Modo Enfoque',
     closeCinema: 'Cerrar',
     sceneButton: 'Cambiar fondo',
     exportMedia: 'Guardar imagen o vídeo',
+    nextDhikr: 'Siguiente dhikr',
+    prevDhikr: 'Dhikr anterior',
+    nextChapter: 'Siguiente capítulo',
+    prevChapter: 'Capítulo anterior',
+    firstDhikr: 'Primer dhikr',
+    lastDhikr: 'Último dhikr',
   },
   tr: {
     focusLabel: 'Odak Görünümü',
     closeCinema: 'Kapat',
     sceneButton: 'Arka planı değiştir',
     exportMedia: 'Görsel veya video kaydet',
+    nextDhikr: 'Sonraki zikir',
+    prevDhikr: 'Önceki zikir',
+    nextChapter: 'Sonraki bölüm',
+    prevChapter: 'Önceki bölüm',
+    firstDhikr: 'İlk zikir',
+    lastDhikr: 'Son zikir',
   },
   ur: {
     focusLabel: 'توجہ موڈ',
     closeCinema: 'بند کریں',
     sceneButton: 'پس منظر تبدیل کریں',
     exportMedia: 'تصویر یا ویڈیو محفوظ کریں',
+    nextDhikr: 'اگلا ذکر',
+    prevDhikr: 'پچھلا ذکر',
+    nextChapter: 'اگلا باب',
+    prevChapter: 'پچھلا باب',
+    firstDhikr: 'پہلا ذکر',
+    lastDhikr: 'آخری ذکر',
   },
   id: {
     focusLabel: 'Mode Fokus',
     closeCinema: 'Tutup',
     sceneButton: 'Ubah latar',
     exportMedia: 'Simpan gambar atau video',
+    nextDhikr: 'Dzikir berikutnya',
+    prevDhikr: 'Dzikir sebelumnya',
+    nextChapter: 'Bab berikutnya',
+    prevChapter: 'Bab sebelumnya',
+    firstDhikr: 'Dzikir pertama',
+    lastDhikr: 'Dzikir terakhir',
   },
 };
 
-const MIN_ZOOM = 0.85;
-const MAX_ZOOM = 4.5;
-const PINCH_CLOSE_THRESHOLD = 0.72;
+const ARABIC_ORDINALS = [
+  'الأول',
+  'الثاني',
+  'الثالث',
+  'الرابع',
+  'الخامس',
+  'السادس',
+  'السابع',
+  'الثامن',
+  'التاسع',
+  'العاشر',
+];
+
+function toArabicIndicDigits(value: number): string {
+  return String(value).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+}
+
+function formatDhikrPosition(index: number, total: number, language: LanguageCode): string {
+  const safeTotal = Math.max(1, total);
+  const current = Math.max(1, Math.min(safeTotal, index + 1));
+  if (language === 'ar') {
+    const totalAr = toArabicIndicDigits(safeTotal);
+    if (safeTotal <= 10 && current <= 10) {
+      return `${ARABIC_ORDINALS[current - 1]} من ${totalAr}`;
+    }
+    return `${toArabicIndicDigits(current)} من ${totalAr}`;
+  }
+  if (language === 'fr') return `${current} sur ${safeTotal}`;
+  if (language === 'es') return `${current} de ${safeTotal}`;
+  if (language === 'tr') return `${current} / ${safeTotal}`;
+  if (language === 'ur') return `${current} از ${safeTotal}`;
+  if (language === 'id') return `${current} dari ${safeTotal}`;
+  return `${current} of ${safeTotal}`;
+}
+
+const MIN_ZOOM = 0.65;
+const MAX_ZOOM = 7.5;
 const LONG_PRESS_DURATION_MS = 700;
 const LONG_PRESS_RING_DELAY_MS = 80;
 const MOVE_CANCEL_THRESHOLD_PX = 10;
@@ -140,6 +225,10 @@ interface DhikrCinemaFocusModalProps {
   onTapCounter: (dhikrId: number, targetCount: number, itemIndex: number) => void;
   onListen: (item: DhikrItem, idx: number) => void;
   onSelectIndex: (nextIdx: number) => void;
+  prevChapterTitle?: string;
+  nextChapterTitle?: string;
+  onNavigatePrevChapter?: (currentRotation?: number) => void;
+  onNavigateNextChapter?: (currentRotation?: number) => void;
   ambientScene?: AmbientSceneId;
   onChangeAmbientScene?: (scene: AmbientSceneId) => void;
   onOpenMediaExport?: () => void;
@@ -172,10 +261,16 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   chapter,
   item,
   itemIndex,
+  totalItems,
   initialRotation = 0,
   language,
   t,
   onListen,
+  onSelectIndex,
+  prevChapterTitle,
+  nextChapterTitle,
+  onNavigatePrevChapter,
+  onNavigateNextChapter,
   ambientScene,
   onChangeAmbientScene,
   onOpenMediaExport,
@@ -183,6 +278,17 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   const copy = CINEMA_COPY[language] || CINEMA_COPY.ar;
   const isRtl = isRtlLanguage(language);
   const audio = useDhikrAudio();
+  const chapterTitleText = useMemo(
+    () => getTranslatedChapterTitle(chapter.title, language),
+    [chapter.title, language]
+  );
+  const safeTotalItems = Math.max(1, totalItems || chapter.items.length);
+  const positionLabel = useMemo(
+    () => formatDhikrPosition(itemIndex, safeTotalItems, language),
+    [itemIndex, safeTotalItems, language]
+  );
+  const canGoPrev = itemIndex > 0 || Boolean(onNavigatePrevChapter);
+  const canGoNext = itemIndex < safeTotalItems - 1 || Boolean(onNavigateNextChapter);
 
   const [zoomScale, setZoomScale] = useState(1.12);
   const [livePinchRatio, setLivePinchRatio] = useState(1);
@@ -237,6 +343,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     startRot: number;
     latestZoom: number;
     latestRotDelta: number;
+    mode: 'undecided' | 'zoom' | 'rotate';
   } | null>(null);
 
   const gestureRef = useRef<GestureSession | null>(null);
@@ -253,6 +360,18 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   const pendingSingleTapTimerRef = useRef<number | null>(null);
   const toggleBadgeTimerRef = useRef<number | null>(null);
 
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const [isSwipeDragging, setIsSwipeDragging] = useState(false);
+  const [slideEnterDir, setSlideEnterDir] = useState<'next' | 'prev' | null>(null);
+
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startedAt: number;
+    lastDx: number;
+    locked: 'none' | 'horizontal' | 'vertical';
+  } | null>(null);
+
   const rotationRef = useRef(rotationDeg);
   rotationRef.current = rotationDeg;
   const zoomRef = useRef(zoomScale);
@@ -261,6 +380,64 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
   liveRotDeltaRef.current = liveRotDelta;
   const isTwoFingerActiveRef = useRef(isTwoFingerActive);
   isTwoFingerActiveRef.current = isTwoFingerActive;
+
+  const goToNext = useCallback(() => {
+    if (itemIndex < safeTotalItems - 1) {
+      setSlideEnterDir('next');
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(10);
+      }
+      onSelectIndex(itemIndex + 1);
+      return true;
+    }
+    if (onNavigateNextChapter) {
+      setSlideEnterDir('next');
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(14);
+      }
+      onNavigateNextChapter(rotationRef.current);
+      return true;
+    }
+    return false;
+  }, [itemIndex, safeTotalItems, onSelectIndex, onNavigateNextChapter]);
+
+  const goToPrev = useCallback(() => {
+    if (itemIndex > 0) {
+      setSlideEnterDir('prev');
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(10);
+      }
+      onSelectIndex(itemIndex - 1);
+      return true;
+    }
+    if (onNavigatePrevChapter) {
+      setSlideEnterDir('prev');
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(14);
+      }
+      onNavigatePrevChapter(rotationRef.current);
+      return true;
+    }
+    return false;
+  }, [itemIndex, onSelectIndex, onNavigatePrevChapter]);
+
+  // Keyboard Left/Right navigation on desktop
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (isRtl) goToPrev();
+        else goToNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (isRtl) goToNext();
+        else goToPrev();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isRtl, goToNext, goToPrev]);
 
   const clearLongPressTimers = useCallback(() => {
     if (longPressRingTimerRef.current !== null) {
@@ -362,8 +539,13 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     if (!el) return;
 
     const handleOverlayTouchMove = (e: TouchEvent) => {
-      if (e.touches.length >= 2 || pinchRef.current !== null || gestureRef.current?.armed) {
-        e.preventDefault();
+      if (
+        e.touches.length >= 2 ||
+        pinchRef.current !== null ||
+        gestureRef.current?.armed ||
+        swipeRef.current?.locked === 'horizontal'
+      ) {
+        if (e.cancelable) e.preventDefault();
       }
     };
 
@@ -1304,10 +1486,23 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     ]
   );
 
-  // Two-finger Touch Gestures: Pinch Zoom (up to 4.5×) + Rotation
+  // Two-finger Touch Gestures: Pinch Zoom (up to 4.5×) + Rotation; single-finger horizontal swipe for prev/next dhikr & chapter
+  const clientDeltaToStageLocal = useCallback((rawDx: number, rawDy: number) => {
+    const totalRotRad = ((rotationRef.current + liveRotDeltaRef.current) * Math.PI) / 180;
+    const cos = Math.cos(-totalRotRad);
+    const sin = Math.sin(-totalRotRad);
+    return {
+      dx: rawDx * cos - rawDy * sin,
+      dy: rawDx * sin + rawDy * cos,
+    };
+  }, []);
+
   const handleOverlayTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (e.touches.length === 2) {
+        swipeRef.current = null;
+        setIsSwipeDragging(false);
+        setSwipeOffsetX(0);
         clearLongPressTimers();
         stopEdgeAutoScroll();
         hideLongPressRingSoon(0);
@@ -1334,65 +1529,161 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           startRot: rotationRef.current,
           latestZoom: zoomRef.current,
           latestRotDelta: 0,
+          mode: 'undecided',
+        };
+        return;
+      }
+
+      if (e.touches.length === 1 && !pinchRef.current && !isSceneMenuOpen) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, [data-no-cinema-swipe="true"]')) {
+          swipeRef.current = null;
+          return;
+        }
+        const t0 = e.touches[0];
+        swipeRef.current = {
+          startX: t0.clientX,
+          startY: t0.clientY,
+          startedAt: Date.now(),
+          lastDx: 0,
+          locked: 'none',
         };
       }
     },
-    [clearLongPressTimers, stopEdgeAutoScroll, hideLongPressRingSoon]
+    [clearLongPressTimers, stopEdgeAutoScroll, hideLongPressRingSoon, isSceneMenuOpen]
   );
 
-  const handleOverlayTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
-    const p = pinchRef.current;
-    if (!p || e.touches.length !== 2) return;
-    const t0 = e.touches[0];
-    const t1 = e.touches[1];
-    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-    const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+  const handleOverlayTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const p = pinchRef.current;
+      if (p && e.touches.length === 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
 
-    const scaleRatio = dist / p.startDist;
-    const nextZoom = Math.max(0.55, Math.min(MAX_ZOOM + 0.15, p.startZoom * scaleRatio));
-    const deltaAngle = normalizeDegDelta(angle - p.startAngle);
+        const rawScaleRatio = dist / p.startDist;
+        const amplifiedRatio =
+          rawScaleRatio > 1 ? 1 + (rawScaleRatio - 1) * 1.35 : rawScaleRatio;
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, p.startZoom * amplifiedRatio));
+        const rawDeltaAngle = normalizeDegDelta(angle - p.startAngle);
+        const absAngle = Math.abs(rawDeltaAngle);
 
-    p.latestZoom = nextZoom;
-    p.latestRotDelta = deltaAngle;
+        const ROTATE_DEADZONE_DEG = 22;
+        const ZOOM_LOCK_RATIO_DELTA = 0.12;
 
-    setLivePinchRatio(nextZoom / p.startZoom);
-    setLiveRotDelta(deltaAngle);
-  }, []);
+        if (p.mode === 'undecided') {
+          if (Math.abs(rawScaleRatio - 1) >= ZOOM_LOCK_RATIO_DELTA && absAngle < ROTATE_DEADZONE_DEG) {
+            p.mode = 'zoom';
+          } else if (absAngle >= ROTATE_DEADZONE_DEG) {
+            p.mode = 'rotate';
+          }
+        }
+
+        const effectiveRotDelta =
+          p.mode === 'rotate'
+            ? rawDeltaAngle - Math.sign(rawDeltaAngle) * ROTATE_DEADZONE_DEG
+            : 0;
+
+        p.latestZoom = nextZoom;
+        p.latestRotDelta = effectiveRotDelta;
+
+        setLivePinchRatio(nextZoom / p.startZoom);
+        setLiveRotDelta(effectiveRotDelta);
+        return;
+      }
+
+      const sw = swipeRef.current;
+      if (!sw || e.touches.length !== 1 || gestureRef.current?.armed) {
+        return;
+      }
+
+      const t0 = e.touches[0];
+      const { dx, dy } = clientDeltaToStageLocal(t0.clientX - sw.startX, t0.clientY - sw.startY);
+      sw.lastDx = dx;
+
+      if (sw.locked === 'none') {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+          sw.locked = 'vertical';
+          return;
+        }
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          sw.locked = 'horizontal';
+          clearLongPressTimers();
+          hideLongPressRingSoon(0);
+          if (gestureRef.current) {
+            gestureRef.current.movedBeforeArm = true;
+          }
+          setIsSwipeDragging(true);
+        }
+      }
+
+      if (sw.locked === 'horizontal') {
+        const wantsNext = isRtl ? dx > 0 : dx < 0;
+        const canMove = wantsNext ? canGoNext : canGoPrev;
+        const damped = canMove ? dx * 0.72 : dx * 0.22;
+        setSwipeOffsetX(Math.max(-140, Math.min(140, damped)));
+      }
+    },
+    [clientDeltaToStageLocal, clearLongPressTimers, hideLongPressRingSoon, isRtl, canGoNext, canGoPrev]
+  );
 
   const handleOverlayTouchEnd = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       const p = pinchRef.current;
-      if (!p) return;
-      if (e.touches.length < 2) {
-        pinchRef.current = null;
-        setIsTwoFingerActive(false);
-        setLivePinchRatio(1);
-        setLiveRotDelta(0);
+      if (p) {
+        if (e.touches.length < 2) {
+          pinchRef.current = null;
+          setIsTwoFingerActive(false);
+          setLivePinchRatio(1);
+          setLiveRotDelta(0);
 
-        // Pinch-in below threshold exits Focus Cinema smoothly
-        if (p.latestZoom < PINCH_CLOSE_THRESHOLD) {
-          onClose();
-          return;
+          const settledZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, p.latestZoom));
+          setZoomScale(settledZoom);
+
+          // Snap rotation cleanly to Portrait (0°) or Landscape (±90°) only on deliberate rotation
+          if (p.mode === 'rotate') {
+            const d = p.latestRotDelta;
+            if (p.startRot === 0) {
+              if (d >= 16) setRotationDeg(90);
+              else if (d <= -16) setRotationDeg(-90);
+            } else if (p.startRot === 90) {
+              if (d <= -16) setRotationDeg(0);
+              else if (d >= 90) setRotationDeg(-90);
+            } else if (p.startRot === -90) {
+              if (d >= 16) setRotationDeg(0);
+              else if (d <= -90) setRotationDeg(90);
+            }
+          }
         }
+        return;
+      }
 
-        const settledZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, p.latestZoom));
-        setZoomScale(settledZoom);
+      const sw = swipeRef.current;
+      swipeRef.current = null;
+      if (sw && sw.locked === 'horizontal') {
+        const elapsed = Math.max(1, Date.now() - sw.startedAt);
+        const absDx = Math.abs(sw.lastDx);
+        const velocity = absDx / elapsed;
+        const shouldCommit = absDx >= 56 || (elapsed < 340 && velocity >= 0.42 && absDx >= 30);
 
-        // Snap rotation cleanly to Portrait (0°) or Landscape (±90°)
-        const d = p.latestRotDelta;
-        if (p.startRot === 0) {
-          if (d >= 26) setRotationDeg(90);
-          else if (d <= -26) setRotationDeg(-90);
-        } else if (p.startRot === 90) {
-          if (d <= -26) setRotationDeg(0);
-          else if (d >= 110) setRotationDeg(-90);
-        } else if (p.startRot === -90) {
-          if (d >= 26) setRotationDeg(0);
-          else if (d <= -110) setRotationDeg(90);
+        setIsSwipeDragging(false);
+        setSwipeOffsetX(0);
+
+        if (shouldCommit) {
+          const wantsNext = isRtl ? sw.lastDx > 0 : sw.lastDx < 0;
+          if (wantsNext) {
+            goToNext();
+          } else {
+            goToPrev();
+          }
         }
+      } else {
+        setIsSwipeDragging(false);
+        setSwipeOffsetX(0);
       }
     },
-    [onClose]
+    [isRtl, goToNext, goToPrev]
   );
 
   // Desktop Ctrl+Wheel smooth zoom (up to 4.5×); regular wheel scrolls vertically & pauses auto-follow
@@ -1430,10 +1721,10 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
 
   const isLandscape = Math.abs(rotationDeg) === 90;
   const totalStageRotation = rotationDeg + liveRotDelta;
-  const effectiveZoom = Math.max(0.75, Math.min(MAX_ZOOM, zoomScale * livePinchRatio));
+  const effectiveZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomScale * livePinchRatio));
   // Gently tighten leading at very high zoom so Arabic diacritics breathe without vast vertical gaps
   const effectiveLineHeight = Number(
-    Math.max(1.66, 2.05 - Math.max(0, effectiveZoom - 1.4) * 0.12).toFixed(2)
+    Math.max(1.38, 2.05 - Math.max(0, effectiveZoom - 1.4) * 0.13).toFixed(2)
   );
 
   const dragTrailPathD = useMemo(() => {
@@ -1475,7 +1766,9 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
       ? 28
       : audioProgressPct;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
@@ -1485,7 +1778,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[60] overflow-hidden select-none"
+          className="fixed inset-0 z-[90] overflow-hidden select-none"
           role="dialog"
           aria-modal="true"
           aria-label={copy.focusLabel}
@@ -1506,14 +1799,10 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           <div
             className="absolute inset-0"
             style={{
-              backdropFilter:
-                activeAmbientScene === 'fog' ? 'blur(26px) saturate(1.12)' : 'blur(4px) saturate(1.06)',
-              WebkitBackdropFilter:
-                activeAmbientScene === 'fog' ? 'blur(26px) saturate(1.12)' : 'blur(4px) saturate(1.06)',
               backgroundColor:
                 activeAmbientScene === 'fog'
-                  ? 'color-mix(in srgb, var(--bg-canvas) 36%, rgba(4, 7, 14, 0.56))'
-                  : 'rgba(4, 7, 14, 0.18)',
+                  ? 'color-mix(in srgb, var(--bg-canvas) 82%, #04070e 18%)'
+                  : 'rgba(4, 7, 14, 0.24)',
             }}
             onClick={() => {
               if (isSceneMenuOpen) {
@@ -1541,21 +1830,53 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
           >
             {/* Subtle Top & Bottom Edge Scrims so scrolled text glides smoothly behind controls */}
             <div
-              className="pointer-events-none absolute inset-x-0 top-0 h-[calc(max(14px,env(safe-area-inset-top,14px))+58px)] z-30"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[calc(max(14px,env(safe-area-inset-top,14px))+86px)] z-30"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(4, 7, 14, 0.58) 0%, rgba(4, 7, 14, 0.28) 55%, rgba(4, 7, 14, 0) 100%)',
+                  'linear-gradient(180deg, rgba(4, 7, 14, 0.68) 0%, rgba(4, 7, 14, 0.34) 58%, rgba(4, 7, 14, 0) 100%)',
               }}
               aria-hidden="true"
             />
             <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 z-30"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-28 z-30"
               style={{
                 background:
-                  'linear-gradient(0deg, rgba(4, 7, 14, 0.42) 0%, rgba(4, 7, 14, 0) 100%)',
+                  'linear-gradient(0deg, rgba(4, 7, 14, 0.86) 0%, rgba(4, 7, 14, 0.62) 32%, rgba(4, 7, 14, 0.28) 64%, rgba(4, 7, 14, 0) 100%)',
               }}
               aria-hidden="true"
             />
+
+            {/* Top-Start Chapter Title & Dhikr Ordinal/Count Badge */}
+            <div
+              className="absolute top-[max(14px,env(safe-area-inset-top,14px))] start-4 end-[152px] z-40 min-w-0 flex flex-col items-start gap-0.5 pointer-events-none"
+            >
+              <div
+                className="max-w-full rounded-2xl border px-3 py-1.5 flex flex-col items-start gap-0.5"
+                style={{
+                  backgroundColor: 'rgba(8, 12, 20, 0.74)',
+                  borderColor: 'rgba(255, 255, 255, 0.14)',
+                }}
+              >
+                <span
+                  className="max-w-full whitespace-normal break-words text-xs sm:text-[13px] font-semibold leading-snug"
+                  style={{ color: 'rgba(255, 255, 255, 0.94)' }}
+                  title={chapterTitleText}
+                >
+                  {chapterTitleText}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold leading-tight"
+                  style={{ color: 'var(--accent-gold)' }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--accent-gold)' }}
+                    aria-hidden="true"
+                  />
+                  <span>{positionLabel}</span>
+                </span>
+              </div>
+            </div>
 
             {/* Discreet Top-End Controls: Scene Switcher, Export Image/Video, Close */}
             <div className="absolute top-[max(14px,env(safe-area-inset-top,14px))] end-4 z-40 flex items-center gap-2">
@@ -1581,7 +1902,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                 aria-label={copy.sceneButton}
                 aria-expanded={isSceneMenuOpen}
               >
-                <Sparkles className="w-4 h-4" />
+                <Moon className="w-4 h-4" />
               </button>
 
               {onOpenMediaExport && (
@@ -1628,9 +1949,9 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -8, scale: 0.96 }}
                   transition={{ duration: 0.18 }}
-                  className="absolute top-[calc(max(14px,env(safe-area-inset-top,14px))+50px)] end-4 start-4 sm:start-auto z-40 rounded-2xl border p-2 backdrop-blur-xl shadow-2xl flex items-center gap-1.5 overflow-x-auto max-w-full sm:max-w-lg"
+                  className="absolute top-[calc(max(14px,env(safe-area-inset-top,14px))+50px)] end-4 start-4 sm:start-auto z-40 rounded-2xl border p-2 shadow-2xl flex items-center gap-1.5 overflow-x-auto max-w-full sm:max-w-lg"
                   style={{
-                    backgroundColor: 'rgba(7, 11, 20, 0.82)',
+                    backgroundColor: 'rgba(7, 11, 20, 0.94)',
                     borderColor: 'rgba(255, 255, 255, 0.16)',
                   }}
                 >
@@ -1731,11 +2052,11 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 1.28 }}
                     transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border backdrop-blur-md flex items-center justify-center shadow-2xl"
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border flex items-center justify-center shadow-2xl"
                     style={{
                       left: toggleBadge.x,
                       top: toggleBadge.y,
-                      backgroundColor: 'rgba(8, 12, 20, 0.68)',
+                      backgroundColor: 'rgba(8, 12, 20, 0.88)',
                       borderColor: 'rgba(var(--accent-gold-rgb), 0.65)',
                       color: 'var(--accent-gold)',
                     }}
@@ -1750,16 +2071,63 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
               </AnimatePresence>
             </div>
 
+            {/* Live Swipe Direction Pill (Visible only while dragging horizontally) */}
+            <AnimatePresence>
+              {isSwipeDragging && Math.abs(swipeOffsetX) > 18 && (() => {
+                const draggingToNext = isRtl ? swipeOffsetX > 0 : swipeOffsetX < 0;
+                const crossingChapter = draggingToNext
+                  ? itemIndex >= safeTotalItems - 1 && Boolean(onNavigateNextChapter)
+                  : itemIndex <= 0 && Boolean(onNavigatePrevChapter);
+                const label = draggingToNext
+                  ? itemIndex < safeTotalItems - 1
+                    ? copy.nextDhikr
+                    : nextChapterTitle
+                    ? `${copy.nextChapter}: ${nextChapterTitle}`
+                    : copy.lastDhikr
+                  : itemIndex > 0
+                  ? copy.prevDhikr
+                  : prevChapterTitle
+                  ? `${copy.prevChapter}: ${prevChapterTitle}`
+                  : copy.firstDhikr;
+                const activeTarget = draggingToNext ? canGoNext : canGoPrev;
+                return (
+                  <motion.div
+                    key="cinema-swipe-hint-pill"
+                    initial={{ opacity: 0, y: -6, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.94 }}
+                    transition={{ duration: 0.14 }}
+                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-[calc(max(14px,env(safe-area-inset-top,14px))+82px)] z-50 max-w-[85vw] rounded-2xl border px-3.5 py-1.5 text-xs font-semibold text-center whitespace-normal break-words shadow-lg"
+                    style={{
+                      backgroundColor: 'rgba(8, 12, 20, 0.92)',
+                      borderColor: crossingChapter
+                        ? 'rgba(var(--accent-gold-rgb), 0.7)'
+                        : activeTarget
+                        ? 'rgba(var(--accent-rgb), 0.55)'
+                        : 'rgba(255, 255, 255, 0.2)',
+                      color: crossingChapter
+                        ? 'var(--accent-gold)'
+                        : activeTarget
+                        ? '#FFFFFF'
+                        : 'rgba(255, 255, 255, 0.65)',
+                    }}
+                  >
+                    {label}
+                  </motion.div>
+                );
+              })()}
+            </AnimatePresence>
+
             {/* Vertical-Only Free Scroll Stage (uses my-auto so short texts center & long texts start cleanly below top controls) */}
             <div
               ref={scrollContainerRef}
-              className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col items-center px-5 sm:px-10 pt-[calc(max(14px,env(safe-area-inset-top,14px))+62px)] pb-[calc(max(24px,env(safe-area-inset-bottom,24px))+32px)]"
+              className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col items-center px-5 sm:px-10 pt-[calc(max(14px,env(safe-area-inset-top,14px))+94px)] pb-[calc(max(24px,env(safe-area-inset-bottom,24px))+76px)] scroll-bottom-mist"
               style={{
                 touchAction: 'pan-y',
                 WebkitOverflowScrolling: 'touch',
               }}
               onTouchMove={(e) => {
-                if (e.touches.length === 1 && !gestureRef.current?.armed && !pinchRef.current) {
+                if (e.touches.length === 1 && !gestureRef.current?.armed && !pinchRef.current && swipeRef.current?.locked !== 'horizontal') {
                   pauseAutoFollowTemporarily();
                 }
               }}
@@ -1774,10 +2142,26 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
               }}
             >
               <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: 10 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                key={`${chapter.id}-${item.id}`}
+                initial={
+                  slideEnterDir
+                    ? {
+                        opacity: 0.25,
+                        x: slideEnterDir === 'next' ? (isRtl ? -44 : 44) : isRtl ? 44 : -44,
+                      }
+                    : { opacity: 0, scale: 0.96, y: 8 }
+                }
+                animate={{
+                  opacity: 1,
+                  scale: 1,
+                  y: 0,
+                  x: swipeOffsetX,
+                }}
+                transition={
+                  isSwipeDragging
+                    ? { duration: 0 }
+                    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
                 className="relative w-full max-w-4xl min-w-0 mx-auto my-auto flex flex-col items-center"
               >
                 {/* Floating Borderless Dhikr Typography + Liquid Water-Droplet Lens */}
@@ -1829,7 +2213,7 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                     lineHeight: effectiveLineHeight,
                     color: '#FFFFFF',
                     textShadow: '0 2px 18px rgba(0, 0, 0, 0.65), 0 1px 3px rgba(0, 0, 0, 0.75)',
-                    overflowWrap: 'anywhere',
+                    overflowWrap: 'break-word',
                     touchAction: 'pan-y',
                   }}
                 >
@@ -2050,9 +2434,95 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                 </div>
               </motion.div>
             </div>
+
+            {/* Discreet Bottom Prev / Counter / Next Navigation Bar (Tap or Swipe) */}
+            <div
+              data-no-cinema-swipe="true"
+              className="absolute bottom-[max(14px,env(safe-area-inset-bottom,14px))] inset-x-4 z-40 flex items-center justify-center pointer-events-none"
+            >
+              <div
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border px-2 py-1.5 shadow-xl"
+                style={{
+                  backgroundColor: 'rgba(8, 12, 20, 0.82)',
+                  borderColor: 'rgba(255, 255, 255, 0.14)',
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={!canGoPrev}
+                  onClick={() => goToPrev()}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default transition-colors"
+                  style={{
+                    backgroundColor: canGoPrev ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                    color: itemIndex === 0 && onNavigatePrevChapter ? 'var(--accent-gold)' : '#FFFFFF',
+                  }}
+                  title={
+                    itemIndex > 0
+                      ? copy.prevDhikr
+                      : prevChapterTitle
+                      ? `${copy.prevChapter}: ${prevChapterTitle}`
+                      : copy.firstDhikr
+                  }
+                  aria-label={itemIndex > 0 ? copy.prevDhikr : copy.prevChapter}
+                >
+                  {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                </button>
+
+                <div className="px-2 flex flex-col items-center min-w-[78px]">
+                  <span
+                    className="text-[11px] font-semibold leading-tight whitespace-nowrap"
+                    style={{ color: 'var(--accent-gold)' }}
+                  >
+                    {positionLabel}
+                  </span>
+                  {safeTotalItems > 1 && safeTotalItems <= 10 && (
+                    <div className="flex items-center gap-1 mt-1" aria-hidden="true">
+                      {Array.from({ length: safeTotalItems }).map((_, dotIdx) => (
+                        <span
+                          key={dotIdx}
+                          className="h-1 rounded-full transition-all duration-150"
+                          style={{
+                            width: dotIdx === itemIndex ? 12 : 4,
+                            backgroundColor:
+                              dotIdx === itemIndex
+                                ? 'var(--accent-gold)'
+                                : 'rgba(255, 255, 255, 0.25)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!canGoNext}
+                  onClick={() => goToNext()}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default transition-colors"
+                  style={{
+                    backgroundColor: canGoNext ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                    color:
+                      itemIndex === safeTotalItems - 1 && onNavigateNextChapter
+                        ? 'var(--accent-gold)'
+                        : '#FFFFFF',
+                  }}
+                  title={
+                    itemIndex < safeTotalItems - 1
+                      ? copy.nextDhikr
+                      : nextChapterTitle
+                      ? `${copy.nextChapter}: ${nextChapterTitle}`
+                      : copy.lastDhikr
+                  }
+                  aria-label={itemIndex < safeTotalItems - 1 ? copy.nextDhikr : copy.nextChapter}
+                >
+                  {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { AnimatePresence, motion } from 'motion/react';
 import { WifiOff } from 'lucide-react';
@@ -23,40 +23,90 @@ import {
   type SunnahTimesConfig,
   type FastingReminderConfig,
   type UiStyleMode,
-  type FloatingTasbihShapeOption,
 } from './types/hisn';
 import { UiStyleProvider } from './contexts/UiStyleContext';
 import { TRANSLATIONS } from './data/i18n';
 import { pickAbsoluteDhikr, pickRandomTargetCount } from './data/absoluteAdhkar';
 import { getDhikrMeaning } from './data/dhikrMeanings';
 import {
-  fetchAndCacheHisnChapters,
   getCachedChapters,
   HISN_DATASET_URLS,
 } from './services/hisnData';
 import { TopBar } from './components/TopBar';
 import { DashboardHeader } from './components/DashboardHeader';
 import { ChapterGrid } from './components/ChapterGrid';
-import { ChapterReader } from './components/ChapterReader';
-import { FavoritesView } from './components/FavoritesView';
-import { RemindMeView } from './components/RemindMeView';
-import { QuickSettingsPanel } from './components/QuickSettingsPanel';
 import { DhikrAudioDock } from './components/DhikrAudioDock';
 import { useDhikrAudio } from './services/dhikrAudioPlayer';
 import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
-import {
-  FLOATING_DHIKR_PRESETS,
-  FloatingTasbihOrb,
-  type FloatingTasbihState,
-} from './components/FloatingTasbihOrb';
-import { AnalyticsView } from './components/AnalyticsView';
-import { ChallengeView } from './components/ChallengeView';
-import { NativeAuthRelay } from './components/NativeAuthRelay';
+import type { FloatingTasbihState } from './components/FloatingTasbihOrb';
 import { SplashScreen } from './components/SplashScreen';
-import {
-  PermissionsModal,
-  readNativePermissionsStatus,
-} from './components/PermissionsModal';
+
+const ChapterReader = lazy(() =>
+  import('./components/ChapterReader').then((m) => ({ default: m.ChapterReader }))
+);
+const FavoritesView = lazy(() =>
+  import('./components/FavoritesView').then((m) => ({ default: m.FavoritesView }))
+);
+const RemindMeView = lazy(() =>
+  import('./components/RemindMeView').then((m) => ({ default: m.RemindMeView }))
+);
+const QuickSettingsPanel = lazy(() =>
+  import('./components/QuickSettingsPanel').then((m) => ({ default: m.QuickSettingsPanel }))
+);
+const FloatingTasbihOrb = lazy(() =>
+  import('./components/FloatingTasbihOrb').then((m) => ({ default: m.FloatingTasbihOrb }))
+);
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
+);
+const ChallengeView = lazy(() =>
+  import('./components/ChallengeView').then((m) => ({ default: m.ChallengeView }))
+);
+const NativeAuthRelay = lazy(() =>
+  import('./components/NativeAuthRelay').then((m) => ({ default: m.NativeAuthRelay }))
+);
+const PermissionsModal = lazy(() =>
+  import('./components/PermissionsModal').then((m) => ({ default: m.PermissionsModal }))
+);
+
+const SPLASH_SESSION_KEY = 'hisn_splash_seen_session';
+
+const NATIVE_TASBIH_PRESET_ARABIC: Record<string, string> = {
+  free: '',
+  subhanallah: 'سُبْحَانَ اللَّهِ',
+  alhamdulillah: 'الْحَمْدُ لِلَّهِ',
+  allahuakbar: 'اللَّهُ أَكْبَرُ',
+  tahlil: 'لَا إِلَهَ إِلَّا اللَّهُ',
+  tasbih_bi_hamdih: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+  tawhid: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+  istighfar: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
+  salawat: 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
+  hawqala: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
+};
+
+function readNativePermissionsQuick(): {
+  overlay: boolean;
+  notifications: boolean;
+  exactAlarm: boolean;
+} {
+  const fallback = { overlay: true, notifications: true, exactAlarm: true };
+  if (typeof window === 'undefined') return fallback;
+  const bridge = (window as any).HisnNative;
+  if (!bridge || typeof bridge.checkPermissionsStatus !== 'function') {
+    return fallback;
+  }
+  try {
+    const raw = bridge.checkPermissionsStatus();
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return {
+      overlay: Boolean(parsed?.overlay),
+      notifications: Boolean(parsed?.notifications),
+      exactAlarm: Boolean(parsed?.exactAlarm),
+    };
+  } catch {
+    return fallback;
+  }
+}
 import {
   attachNativeActionListener,
   canDrawNativeOverlays,
@@ -280,6 +330,7 @@ function getTodayDateKey(): string {
 }
 
 const VALID_POPUP_STYLES: PopupStyleOption[] = [
+  'frosted-mist',
   'glass-card',
   'dynamic-island',
   'side-ribbon',
@@ -326,18 +377,14 @@ function loadSettings(): AppSettings {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings> & { popupStyle?: string };
       const parsedStyle = parsed.popupStyle as PopupStyleOption | undefined;
-      const hasExplicitNonCapsule =
-        Boolean(parsedStyle) &&
-        parsedStyle !== 'dynamic-island' &&
-        VALID_POPUP_STYLES.includes(parsedStyle as PopupStyleOption);
-      const isCustomized = Boolean(parsed.popupStyleCustomized) || hasExplicitNonCapsule;
+      const isValidParsedStyle =
+        Boolean(parsedStyle) && VALID_POPUP_STYLES.includes(parsedStyle as PopupStyleOption);
+      const isCustomized = Boolean(parsed.popupStyleCustomized);
 
       const sanitizedStyle: PopupStyleOption =
-        hasExplicitNonCapsule
+        isCustomized && isValidParsedStyle
           ? (parsedStyle as PopupStyleOption)
-          : parsedStyle === 'dynamic-island' && isCustomized
-          ? 'dynamic-island'
-          : 'glass-card';
+          : 'frosted-mist';
 
       const sanitizedAnim: PopupAnimationOption = VALID_POPUP_ANIMATIONS.includes(
         parsed.popupAnimation as PopupAnimationOption
@@ -406,7 +453,7 @@ function loadSettings(): AppSettings {
     language: 'ar',
     fontSizeStep: 1,
     autoAdvance: true,
-    popupStyle: 'glass-card',
+    popupStyle: 'frosted-mist',
     popupStyleCustomized: false,
     popupAnimation: 'slide-top',
     popupColorTheme: 'theme',
@@ -519,25 +566,11 @@ function loadFloatingTasbihState(): FloatingTasbihState {
     const raw = localStorage.getItem(FLOATING_TASBIH_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FloatingTasbihState>;
-      const validShapes: FloatingTasbihShapeOption[] = [
-        'classic-ring',
-        'golden-rosary',
-        'modern-capsule',
-        'digital-tally',
-        'arabesque-octagram',
-        'lotus-mihrab',
-      ];
-      const shapeStyle =
-        parsed.shapeStyle && validShapes.includes(parsed.shapeStyle as FloatingTasbihShapeOption)
-          ? (parsed.shapeStyle as FloatingTasbihShapeOption)
-          : 'golden-rosary';
-
       return {
         enabled: isAndroidNative ? false : Boolean(parsed.enabled),
         count: Math.max(0, Number(parsed.count) || 0),
         target: Math.max(0, Number(parsed.target ?? 33) || 0),
         presetId: typeof parsed.presetId === 'string' ? parsed.presetId : 'free',
-        shapeStyle,
       };
     }
   } catch {
@@ -548,7 +581,6 @@ function loadFloatingTasbihState(): FloatingTasbihState {
     count: 0,
     target: 33,
     presetId: 'free',
-    shapeStyle: 'golden-rosary',
   };
 }
 
@@ -602,8 +634,8 @@ export default function App() {
 
   const initialData = useMemo(() => getCachedChapters(), []);
 
-  const [chapters, setChapters] = useState<Chapter[]>(initialData.chapters);
-  const [isCompleteDataset, setIsCompleteDataset] = useState<boolean>(initialData.isComplete);
+  const [chapters] = useState<Chapter[]>(initialData.chapters);
+  const [isCompleteDataset] = useState<boolean>(initialData.isComplete);
 
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [progress, setProgress] = useState<DailyProgressMap>(loadProgress);
@@ -632,9 +664,12 @@ export default function App() {
 
   useEffect(() => {
     if (isAndroidNative || hasHisnNativeBridge()) {
-      const cfg = loadAlertSoundConfig();
-      saveAlertSoundConfig(cfg, '__KEEP__');
-      void syncAllCustomAudioToNative();
+      const timer = window.setTimeout(() => {
+        const cfg = loadAlertSoundConfig();
+        saveAlertSoundConfig(cfg, '__KEEP__');
+        void syncAllCustomAudioToNative();
+      }, 450);
+      return () => window.clearTimeout(timer);
     }
   }, []);
   const [favoriteChapterIds, setFavoriteChapterIds] = useState<number[]>(() =>
@@ -666,12 +701,18 @@ export default function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const lastBrowserAlertAtRef = useRef<number>(0);
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      return typeof sessionStorage === 'undefined' || sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(() => {
     if (!isAndroidNative) return false;
     try {
       if (localStorage.getItem(PERMISSIONS_SETUP_DONE_KEY) === '1') return false;
-      const permStatus = readNativePermissionsStatus();
+      const permStatus = readNativePermissionsQuick();
       return (
         !permStatus.overlay ||
         !permStatus.notifications ||
@@ -1461,18 +1502,27 @@ export default function App() {
     void registerNativeTasbihAction(t.tapNowLabel);
   }, [t.tapNowLabel]);
 
-  // Fetch complete 132-chapter GitHub JSON dataset and cache offline
+  // Idle-prefetch the two most frequently opened secondary views for instant first tap
   useEffect(() => {
-    let active = true;
-    fetchAndCacheHisnChapters().then((res) => {
-      if (!active) return;
-      setChapters(res.chapters);
-      setIsCompleteDataset(res.isComplete);
-    });
-    return () => {
-      active = false;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
     };
+    const prefetch = () => {
+      void import('./components/ChapterReader');
+      void import('./components/RemindMeView');
+      void import('./components/QuickSettingsPanel');
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(prefetch, { timeout: 2000 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1100);
+    return () => window.clearTimeout(timer);
   }, []);
+
+  // Skip redundant synchronous localStorage writes on initial mount
+  const didPersistRef = useRef(false);
 
   // Apply theme, custom accent color, RTL/LTR direction, and language
   useEffect(() => {
@@ -1511,6 +1561,17 @@ export default function App() {
       themeMeta.setAttribute('content', palette.canvasHex);
     }
 
+    const isLightTheme =
+      settings.theme === 'pearl-light' ||
+      settings.theme === 'frosted-crystal' ||
+      settings.theme === 'desert-sand' ||
+      settings.theme === 'lavender-mist';
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (colorSchemeMeta) {
+      colorSchemeMeta.setAttribute('content', isLightTheme ? 'only light' : 'only dark');
+    }
+
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {
@@ -1520,6 +1581,7 @@ export default function App() {
 
   // Persist user data
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
     } catch {
@@ -1528,6 +1590,7 @@ export default function App() {
   }, [progress]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(TASBIH_LOG_KEY, JSON.stringify(tasbihLog));
       setAllDailyLogs((prev) => {
@@ -1545,6 +1608,7 @@ export default function App() {
   }, [tasbihLog]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(FLOATING_TASBIH_KEY, JSON.stringify(floatingTasbih));
     } catch {
@@ -1553,6 +1617,7 @@ export default function App() {
   }, [floatingTasbih]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(FAV_CHAPTERS_KEY, JSON.stringify(favoriteChapterIds));
     } catch {
@@ -1561,6 +1626,7 @@ export default function App() {
   }, [favoriteChapterIds]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(FAV_ADHKAR_KEY, JSON.stringify(favoriteDhikrKeys));
     } catch {
@@ -1569,6 +1635,7 @@ export default function App() {
   }, [favoriteDhikrKeys]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     try {
       localStorage.setItem(REMINDERS_KEY, JSON.stringify(reminders));
     } catch {
@@ -1577,16 +1644,23 @@ export default function App() {
   }, [reminders]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     saveSunnahHistory(sunnahHistory);
   }, [sunnahHistory]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     saveSunnahAlertsConfig(sunnahAlerts);
   }, [sunnahAlerts]);
 
   useEffect(() => {
+    if (!didPersistRef.current) return;
     saveSunnahTimesConfig(sunnahTimes);
   }, [sunnahTimes]);
+
+  useEffect(() => {
+    didPersistRef.current = true;
+  }, []);
 
   const handleToggleSunnahAlert = useCallback((key: keyof SunnahAlertsConfig) => {
     setSunnahAlerts((prev) => ({
@@ -2134,7 +2208,7 @@ export default function App() {
       'jawami',
     ];
     const chosen = category ?? pool[Math.floor(Math.random() * pool.length)];
-    void fireAbsoluteNotification(chosen);
+    void fireAbsoluteNotification(chosen, undefined, true);
   };
 
   const handleBannerTasbihTap = () => {
@@ -2148,7 +2222,7 @@ export default function App() {
       'vibrate' in navigator &&
       localStorage.getItem('hisn_vibration_enabled_v1') !== 'false'
     ) {
-      navigator.vibrate(isCompleted ? [24, 40, 28] : 14);
+      navigator.vibrate(isCompleted ? [45, 45, 70] : 32);
     }
 
     recordTasbihTap(isCompleted);
@@ -2363,10 +2437,14 @@ export default function App() {
     [triggerStudioPreview]
   );
 
-  const viewKey = selectedChapter ? `reader-${selectedChapter.id}` : activeScreen;
-  const slideOffset = isRtlLanguage(settings.language) ? -28 : 28;
+  const viewKey = selectedChapter ? 'reader' : activeScreen;
 
   const handleDismissSplash = useCallback(() => {
+    try {
+      sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
     setShowSplash(false);
   }, []);
 
@@ -2379,13 +2457,11 @@ export default function App() {
 
   const pushTasbihToNative = useCallback((nextState: FloatingTasbihState) => {
     if (!isAndroidNative && !hasHisnNativeBridge()) return;
-    const preset = FLOATING_DHIKR_PRESETS.find((p) => p.id === nextState.presetId);
     syncNativeTasbihState({
       count: nextState.count,
       target: nextState.target,
       presetId: nextState.presetId,
-      dhikr: preset?.arabic ?? '',
-      shapeStyle: nextState.shapeStyle || 'golden-rosary',
+      dhikr: NATIVE_TASBIH_PRESET_ARABIC[nextState.presetId] ?? '',
     });
   }, []);
 
@@ -2412,6 +2488,18 @@ export default function App() {
     recordTasbihTap(reachedTarget);
   }, [pushTasbihToNative, recordTasbihTap]);
 
+  const handleFloatingTasbihDecrement = useCallback(() => {
+    const current = floatingTasbihRef.current;
+    if (current.count <= 0) return;
+    const nextState: FloatingTasbihState = {
+      ...current,
+      count: Math.max(0, current.count - 1),
+    };
+    floatingTasbihRef.current = nextState;
+    setFloatingTasbih(nextState);
+    pushTasbihToNative(nextState);
+  }, [pushTasbihToNative]);
+
   const handleFloatingTasbihReset = useCallback(() => {
     const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, count: 0 };
     floatingTasbihRef.current = nextState;
@@ -2435,17 +2523,6 @@ export default function App() {
       const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, presetId };
       floatingTasbihRef.current = nextState;
       setFloatingTasbih(nextState);
-      pushTasbihToNative(nextState);
-    },
-    [pushTasbihToNative]
-  );
-
-  const handleFloatingTasbihShape = useCallback(
-    (shapeStyle: FloatingTasbihShapeOption) => {
-      const nextState: FloatingTasbihState = { ...floatingTasbihRef.current, shapeStyle };
-      floatingTasbihRef.current = nextState;
-      setFloatingTasbih(nextState);
-      setSettings((prev) => ({ ...prev, floatingTasbihShape: shapeStyle }));
       pushTasbihToNative(nextState);
     },
     [pushTasbihToNative]
@@ -2506,7 +2583,11 @@ export default function App() {
   }, [fastingConfig.soundId, settings.language, settings.popupStyle]);
 
   if (isNativeAuthRelayMode) {
-    return <NativeAuthRelay />;
+    return (
+      <Suspense fallback={null}>
+        <NativeAuthRelay />
+      </Suspense>
+    );
   }
 
   return (
@@ -2522,13 +2603,15 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence>
         {!showSplash && showPermissionsModal && (
-          <PermissionsModal
-            isOpen={showPermissionsModal}
-            language={settings.language}
-            onComplete={handleCompletePermissionsSetup}
-          />
+          <Suspense fallback={null}>
+            <PermissionsModal
+              isOpen={showPermissionsModal}
+              language={settings.language}
+              onComplete={handleCompletePermissionsSetup}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -2549,18 +2632,20 @@ export default function App() {
         />
       )}
 
-      {!nativeFloatingTasbihVisible && (
-        <FloatingTasbihOrb
-          t={t}
-          language={settings.language}
-          state={floatingTasbih}
-          onIncrement={handleFloatingTasbihIncrement}
-          onReset={handleFloatingTasbihReset}
-          onChangeTarget={handleFloatingTasbihTarget}
-          onChangePreset={handleFloatingTasbihPreset}
-          onChangeShape={handleFloatingTasbihShape}
-          onHide={() => setFloatingTasbih((prev) => ({ ...prev, enabled: false }))}
-        />
+      {!nativeFloatingTasbihVisible && floatingTasbih.enabled && (
+        <Suspense fallback={null}>
+          <FloatingTasbihOrb
+            t={t}
+            language={settings.language}
+            state={floatingTasbih}
+            onIncrement={handleFloatingTasbihIncrement}
+            onDecrement={handleFloatingTasbihDecrement}
+            onReset={handleFloatingTasbihReset}
+            onChangeTarget={handleFloatingTasbihTarget}
+            onChangePreset={handleFloatingTasbihPreset}
+            onHide={() => setFloatingTasbih((prev) => ({ ...prev, enabled: false }))}
+          />
+        </Suspense>
       )}
 
       <TopBar
@@ -2599,23 +2684,30 @@ export default function App() {
         </div>
       )}
 
-      <QuickSettingsPanel
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        chapters={chapters}
-        onUpdateSettings={handleUpdateSettings}
-        t={t}
-      />
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <QuickSettingsPanel
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            settings={settings}
+            chapters={chapters}
+            onUpdateSettings={handleUpdateSettings}
+            t={t}
+          />
+        </Suspense>
+      )}
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-28">
-        <AnimatePresence mode="wait">
+        <Suspense fallback={null}>
           <motion.div
             key={viewKey}
-            initial={{ opacity: 0, x: slideOffset }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -slideOffset }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            initial={viewKey === 'chapters' ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              viewKey === 'chapters'
+                ? { duration: 0 }
+                : { duration: 0.14, ease: [0.22, 1, 0.36, 1] }
+            }
           >
             {selectedChapter ? (
               <ChapterReader
@@ -2698,10 +2790,6 @@ export default function App() {
                   nativeFloatingTasbihVisible || floatingTasbih.enabled
                 }
                 onToggleFloatingTasbih={handleToggleFloatingTasbih}
-                floatingTasbihShape={
-                  floatingTasbih.shapeStyle || settings.floatingTasbihShape || 'golden-rosary'
-                }
-                onChangeFloatingTasbihShape={handleFloatingTasbihShape}
                 fastingConfig={fastingConfig}
                 onUpdateFastingConfig={handleUpdateFastingConfig}
                 onTestFastingAlert={handleTestFastingAlert}
@@ -2748,7 +2836,7 @@ export default function App() {
               </>
             )}
           </motion.div>
-        </AnimatePresence>
+        </Suspense>
       </main>
 
       <DhikrAudioDock

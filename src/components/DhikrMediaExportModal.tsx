@@ -18,7 +18,7 @@ import {
   Pause,
   Play,
   Share2,
-  Sparkles,
+  Moon,
   Square,
   Trash2,
   Type,
@@ -344,8 +344,8 @@ function computeDhikrCanvasLayout(
   const titleBlockH = showTitle ? Math.round(titleFontSize * 1.95) : 0;
   const gapTitleToText = showTitle ? Math.round(height * 0.032) : 0;
 
-  const signatureFontSize = Math.max(16, Math.round(20 * unit));
-  const signatureBlockH = showSignature ? Math.round(signatureFontSize * 1.4) : 0;
+  const signatureFontSize = Math.max(15, Math.round(19 * unit));
+  const signatureBlockH = showSignature ? Math.round(signatureFontSize * 2.55) : 0;
 
   const refFontSize = Math.max(18, Math.round(21.5 * unit));
   ctx.font = `500 ${refFontSize}px "Cairo", system-ui, sans-serif`;
@@ -830,49 +830,113 @@ function drawDhikrExportFrame(
     }
   }
 
-  // Signature directly beneath the Dhikr / Source block: "حصن المسلم · اسم القارئ"
+  // Signature directly beneath the Dhikr / Source block: "الكتاب: حصن المسلم  ·  القارئ: اسم القارئ"
   if (showSignature) {
     const sigFs = layout.signatureFontSize;
+    const bookLabel = 'الكتاب: ';
     const brandText = 'حصن المسلم';
     const sepText = '  ·  ';
-    const hasReciter = Boolean(reciterName && reciterName.trim().length > 0);
+    const reciterLabel = 'القارئ: ';
+    const cleanReciter = (reciterName || '').trim();
+    const hasReciter = cleanReciter.length > 0;
+
+    const drawRtlSegments = (
+      segs: Array<{ text: string; font: string; color: string; maxW?: number }>,
+      centerY: number
+    ) => {
+      const widths = segs.map((s) => {
+        ctx.font = s.font;
+        const measured = ctx.measureText(s.text).width;
+        return s.maxW ? Math.min(measured, s.maxW) : measured;
+      });
+      const totalW = widths.reduce((sum, w) => sum + w, 0);
+      let cursorRight = width / 2 + totalW / 2;
+      ctx.textAlign = 'right';
+      ctx.direction = 'rtl';
+      segs.forEach((s, idx) => {
+        ctx.font = s.font;
+        ctx.fillStyle = s.color;
+        if (s.maxW) {
+          ctx.fillText(s.text, cursorRight, centerY, s.maxW);
+        } else {
+          ctx.fillText(s.text, cursorRight, centerY);
+        }
+        cursorRight -= widths[idx];
+      });
+    };
+
+    const labelFont = `500 ${sigFs}px "Cairo", system-ui, sans-serif`;
+    const brandFont = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
+    const sepFont = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
+    const reciterFont = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
+    const labelColor = 'rgba(255, 255, 255, 0.72)';
+    const brandColor = `rgba(${palette.goldRgb}, 0.96)`;
+    const sepColor = 'rgba(255, 255, 255, 0.45)';
+    const reciterColor = 'rgba(255, 255, 255, 0.94)';
+
     ctx.save();
     ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     ctx.shadowBlur = 12 * unit;
 
+    const maxSigW = width * 0.88;
+
     if (hasReciter) {
-      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      ctx.font = labelFont;
+      const bookLabelW = ctx.measureText(bookLabel).width;
+      const reciterLabelW = ctx.measureText(reciterLabel).width;
+      ctx.font = brandFont;
       const brandW = ctx.measureText(brandText).width;
-      ctx.font = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
+      ctx.font = sepFont;
       const sepW = ctx.measureText(sepText).width;
-      const reciterW = ctx.measureText(reciterName).width;
-      const maxSigW = width * 0.86;
-      const totalW = Math.min(maxSigW, brandW + sepW + reciterW);
-      const rightX = width / 2 + totalW / 2;
+      ctx.font = reciterFont;
+      const reciterW = ctx.measureText(cleanReciter).width;
 
-      ctx.textAlign = 'right';
-      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
-      ctx.fillStyle = `rgba(${palette.goldRgb}, 0.94)`;
-      ctx.fillText(brandText, rightX, layout.signatureCenterY);
+      const singleLineW = bookLabelW + brandW + sepW + reciterLabelW + reciterW;
 
-      ctx.font = `600 ${sigFs}px "Cairo", system-ui, sans-serif`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.fillText(sepText, rightX - brandW, layout.signatureCenterY);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.fillText(
-        reciterName,
-        rightX - brandW - sepW,
-        layout.signatureCenterY,
-        Math.max(80, maxSigW - brandW - sepW)
-      );
+      if (singleLineW <= maxSigW) {
+        drawRtlSegments(
+          [
+            { text: bookLabel, font: labelFont, color: labelColor },
+            { text: brandText, font: brandFont, color: brandColor },
+            { text: sepText, font: sepFont, color: sepColor },
+            { text: reciterLabel, font: labelFont, color: labelColor },
+            { text: cleanReciter, font: reciterFont, color: reciterColor },
+          ],
+          layout.signatureCenterY
+        );
+      } else {
+        const lineGap = Math.round(sigFs * 1.48);
+        const topLineY = layout.signatureCenterY - Math.round(lineGap * 0.12);
+        const bottomLineY = topLineY + lineGap;
+        drawRtlSegments(
+          [
+            { text: bookLabel, font: labelFont, color: labelColor },
+            { text: brandText, font: brandFont, color: brandColor },
+          ],
+          topLineY
+        );
+        drawRtlSegments(
+          [
+            { text: reciterLabel, font: labelFont, color: labelColor },
+            {
+              text: cleanReciter,
+              font: reciterFont,
+              color: reciterColor,
+              maxW: Math.max(80, maxSigW - reciterLabelW),
+            },
+          ],
+          bottomLineY
+        );
+      }
     } else {
-      ctx.textAlign = 'center';
-      ctx.font = `700 ${sigFs}px "Cairo", system-ui, sans-serif`;
-      ctx.fillStyle = `rgba(${palette.goldRgb}, 0.94)`;
-      ctx.fillText(brandText, width / 2, layout.signatureCenterY);
+      drawRtlSegments(
+        [
+          { text: bookLabel, font: labelFont, color: labelColor },
+          { text: brandText, font: brandFont, color: brandColor },
+        ],
+        layout.signatureCenterY
+      );
     }
     ctx.restore();
   }
@@ -2468,9 +2532,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
           transition={{ duration: 0.2 }}
           className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
           style={{
-            backgroundColor: 'rgba(4, 7, 13, 0.84)',
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
+            backgroundColor: 'rgba(4, 7, 13, 0.92)',
           }}
           role="dialog"
           aria-modal="true"
@@ -2486,7 +2548,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-3xl border p-4 sm:p-6 space-y-4 shadow-2xl"
+            className="relative w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden rounded-3xl border shadow-2xl"
             style={{
               backgroundColor: 'var(--bg-surface-strong)',
               borderColor: 'var(--border-luminous)',
@@ -2503,7 +2565,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
             />
 
             {/* Header */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 shrink-0 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
               <div className="flex items-center gap-2 min-w-0">
                 {modalView === 'saved' ? (
                   <button
@@ -2532,10 +2594,10 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                   </span>
                 )}
                 <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-bold truncate">
+                  <h2 className="text-sm sm:text-base font-bold leading-snug whitespace-normal break-words">
                     {modalView === 'saved' ? 'محفوظاتي بدون إنترنت' : 'تجهيز المقطع والصورة'}
                   </h2>
-                  <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-[11px] leading-snug whitespace-normal break-words" style={{ color: 'var(--text-muted)' }}>
                     {modalView === 'saved'
                       ? `${savedItems.length} محفوظ محلياً`
                       : `${chapterTitle} · ${activeReciterName}`}
@@ -2579,6 +2641,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
               </div>
             </div>
 
+            <div className="overflow-y-auto overscroll-contain flex-1 px-4 sm:px-6 pt-4 pb-10 space-y-4 scroll-bottom-mist">
             {modalView === 'saved' ? (
               /* Shared Offline Saved Library */
               <SavedMediaGalleryView
@@ -2625,7 +2688,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                             className="w-4 h-4 animate-spin shrink-0"
                             style={{ color: 'var(--accent-gold)' }}
                           />
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-xs font-semibold leading-snug whitespace-normal break-words">
                             {batchProgress && batchProgress.total > 1
                               ? `جاري تجهيز فيديو متتابع (${batchProgress.current} من ${batchProgress.total})...`
                               : 'جاري تجهيز وحفظ الفيديو...'}
@@ -2802,7 +2865,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                           <ListChecks className="w-3.5 h-3.5" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold truncate">
+                          <div className="text-xs font-bold leading-snug whitespace-normal break-words">
                             اختيار أكثر من ذكر للتنزيل
                           </div>
                           <div className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
@@ -2877,7 +2940,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                           )}
                         </div>
 
-                        <div className="max-h-[185px] overflow-y-auto overscroll-contain space-y-1.5 pe-0.5">
+                        <div className="max-h-[185px] overflow-y-auto overscroll-contain space-y-1.5 pe-0.5 pb-8 scroll-bottom-mist">
                           {chapter.items.map((dhikr, idx) => {
                             const checked = selectedItemIds.includes(dhikr.id);
                             const isPreviewed = activePreviewItem.id === dhikr.id;
@@ -2979,7 +3042,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                 >
                   {(
                     [
-                      { id: 'background', label: 'الخلفية', icon: Sparkles },
+                      { id: 'background', label: 'الخلفية', icon: Moon },
                       { id: 'size', label: 'المقاس', icon: Maximize2 },
                       { id: 'text', label: 'الخط والصوت', icon: Type },
                     ] as const
@@ -3227,7 +3290,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                             color: showSignature ? 'var(--text-primary)' : 'var(--text-secondary)',
                           }}
                         >
-                          <span className="truncate">حصن المسلم والقارئ</span>
+                          <span className="whitespace-normal break-words text-start leading-snug">اسم الكتاب والقارئ</span>
                           <span
                             className="shrink-0"
                             style={{ color: showSignature ? 'var(--accent-gold)' : 'var(--text-muted)' }}
@@ -3274,7 +3337,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                         </div>
                       </div>
 
-                      <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                      <p className="text-[11px] leading-snug whitespace-normal break-words" style={{ color: 'var(--text-muted)' }}>
                         القارئ الحالي: <strong style={{ color: 'var(--text-primary)' }}>{activeReciterName}</strong>
                       </p>
                     </div>
@@ -3415,6 +3478,7 @@ export const DhikrMediaExportModal: React.FC<DhikrMediaExportModalProps> = ({
                 </div>
               </>
             )}
+            </div>
           </motion.div>
         </motion.div>
       )}

@@ -59,9 +59,7 @@ export const SavedMediaLibraryModal: React.FC<SavedMediaLibraryModalProps> = ({
           transition={{ duration: 0.2 }}
           className="fixed inset-0 z-[72] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
           style={{
-            backgroundColor: 'rgba(4, 7, 13, 0.84)',
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
+            backgroundColor: 'rgba(4, 7, 13, 0.92)',
           }}
           role="dialog"
           aria-modal="true"
@@ -75,14 +73,14 @@ export const SavedMediaLibraryModal: React.FC<SavedMediaLibraryModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl border p-4 sm:p-6 space-y-4 shadow-2xl"
+            className="relative w-full max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden rounded-3xl border shadow-2xl"
             style={{
               backgroundColor: 'var(--bg-surface-strong)',
               borderColor: 'var(--border-luminous)',
               color: 'var(--text-primary)',
             }}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 shrink-0 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   className="w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0"
@@ -95,10 +93,10 @@ export const SavedMediaLibraryModal: React.FC<SavedMediaLibraryModalProps> = ({
                   <FolderCheck className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-bold truncate">
+                  <h2 className="text-sm sm:text-base font-bold leading-snug whitespace-normal break-words">
                     المقاطع والصور المحفوظة
                   </h2>
-                  <p className="text-[11px] truncate tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-[11px] leading-snug whitespace-normal break-words tabular-nums" style={{ color: 'var(--text-muted)' }}>
                     {items.length > 0
                       ? `${items.length} محفوظ · يعمل بدون إنترنت`
                       : 'جاهز للعمل بدون إنترنت'}
@@ -121,7 +119,9 @@ export const SavedMediaLibraryModal: React.FC<SavedMediaLibraryModalProps> = ({
               </button>
             </div>
 
-            <SavedMediaGalleryView items={items} active={isOpen} onRefresh={refresh} />
+            <div className="overflow-y-auto overscroll-contain flex-1 px-4 sm:px-6 pt-4 pb-10 scroll-bottom-mist">
+              <SavedMediaGalleryView items={items} active={isOpen} onRefresh={refresh} />
+            </div>
           </motion.div>
         </motion.div>
       )}

@@ -517,10 +517,9 @@ public class MainActivity extends BridgeActivity {
             obj.put("target", Math.max(0, prefs.getInt("floating_tasbih_target", 33)));
             obj.put("presetId", prefs.getString("floating_tasbih_preset_id", "free"));
             obj.put("dhikr", prefs.getString("floating_tasbih_dhikr", ""));
-            obj.put("shapeStyle", prefs.getString("floating_tasbih_shape", "golden-rosary"));
             return obj.toString();
         } catch (Exception e) {
-            return "{\"visible\":false,\"count\":0,\"target\":33,\"presetId\":\"free\",\"dhikr\":\"\",\"shapeStyle\":\"golden-rosary\"}";
+            return "{\"visible\":false,\"count\":0,\"target\":33,\"presetId\":\"free\",\"dhikr\":\"\"}";
         }
     }
 
@@ -945,31 +944,6 @@ public class MainActivity extends BridgeActivity {
                     } catch (Exception ignored) {
                     }
                 }
-            }
-
-            @JavascriptInterface
-            public void setTasbihShape(String shape) {
-                String safeShape = (shape != null && !shape.trim().isEmpty()) ? shape.trim() : "golden-rosary";
-                synchronized (SYNC_LOCK) {
-                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                    prefs.edit()
-                            .putString("floating_tasbih_shape", safeShape)
-                            .commit();
-                }
-                if (FloatingTasbihService.isCurrentlyActive()) {
-                    Intent refresh = new Intent(MainActivity.this, FloatingTasbihService.class);
-                    refresh.setAction("REFRESH");
-                    try {
-                        startService(refresh);
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-
-            @JavascriptInterface
-            public void setTasbihStateWithShape(int count, int target, String presetId, String dhikr, String shape) {
-                setTasbihShape(shape);
-                setTasbihState(count, target, presetId, dhikr);
             }
 
             @JavascriptInterface

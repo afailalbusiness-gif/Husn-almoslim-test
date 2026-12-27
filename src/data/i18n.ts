@@ -321,7 +321,6 @@ export interface Translations {
   floatingTasbihReset: string;
   floatingTasbihTargetLabel: string;
   floatingTasbihExpandPanel: string;
-  floatingTasbihShapeLabel: string;
   orbMinimizeLabel: string;
   overlayNoticeGuideTitle: string;
   overlayNoticeGuideDesc: string;
@@ -657,6 +656,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'اختر العدد الافتراضي للتسبيح السريع أو اتركه تلقائياً',
     popupSwipeHint: 'اسحب يميناً أو يساراً لتصغير النافذة إلى أيقونة تذكير عائمة',
     popupStyles: {
+      'frosted-mist': 'الزجاج الضبابي الشفاف',
       'dynamic-island': 'الكبسولة الذكية العائمة',
       'glass-card': 'اللوحة الزجاجية المضيئة',
       'side-ribbon': 'الشريط الجانبي المدمج',
@@ -667,6 +667,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'البطاقة السريعة المدمجة',
     },
     popupStyleDescs: {
+      'frosted-mist': 'تصميم زجاجي ضبابي شفاف ومختصر مع شريط تحكم أنيق ومتفاعل',
       'dynamic-island': 'كبسولة داكنة مصقولة بإضاءة محيطية في أعلى الشاشة',
       'glass-card': 'بطاقة زجاجية نقية بإطار متوهج وظل عميق',
       'side-ribbon': 'شريط جانبي أنيق مع زر تسبيح دائري سريع',
@@ -799,7 +800,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'تصفير العداد',
     floatingTasbihTargetLabel: 'الهدف',
     floatingTasbihExpandPanel: 'خيارات المسبحة',
-    floatingTasbihShapeLabel: 'شكل المسبحة العائمة',
     orbMinimizeLabel: 'طيّ',
     overlayNoticeGuideTitle: 'إخفاء إشعار النظام (العرض فوق التطبيقات)',
     overlayNoticeGuideDesc: 'تمت إزالة إشعار المسبحة من التطبيق تلقائياً مع بقائها ظاهرة. لإخفاء إشعار نظام أندرويد نفسه:',
@@ -1128,6 +1128,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'Pick a default quick-tap target or keep Auto',
     popupSwipeHint: 'Swipe left or right to minimize into a floating reminder badge',
     popupStyles: {
+      'frosted-mist': 'Frosted Misty Glass',
       'dynamic-island': 'Smart Floating Capsule',
       'glass-card': 'Luminous Glass Card',
       'side-ribbon': 'Sleek Edge Dock',
@@ -1138,6 +1139,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'Compact Quick Ticker',
     },
     popupStyleDescs: {
+      'frosted-mist': 'Translucent misty frosted-glass panel with sleek interactive controls',
       'dynamic-island': 'Sleek dark pill with soft ambient glow at the top',
       'glass-card': 'Pure frosted card with glowing border and deep shadow',
       'side-ribbon': 'Compact side dock with quick circular tasbih button',
@@ -1270,7 +1272,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'Reset',
     floatingTasbihTargetLabel: 'Target',
     floatingTasbihExpandPanel: 'Tasbih Controls',
-    floatingTasbihShapeLabel: 'Floating Tasbih Shape',
     orbMinimizeLabel: 'Minimize',
     overlayNoticeGuideTitle: 'Hide Android System Overlay Notice',
     overlayNoticeGuideDesc: 'The app tasbih notification is removed while keeping the Floating Tasbih visible. To hide the Android system banner:',
@@ -1599,6 +1600,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'Choisissez un objectif rapide ou laissez sur Automatique',
     popupSwipeHint: 'Glissez à gauche ou à droite pour réduire en badge de rappel',
     popupStyles: {
+      'frosted-mist': 'Verre Givré Brumeux',
       'dynamic-island': 'Capsule Intelligente Flottante',
       'glass-card': 'Panneau en Verre Lumineux',
       'side-ribbon': 'Barre Latérale Intégrée',
@@ -1609,6 +1611,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'Badge Rapide Compact',
     },
     popupStyleDescs: {
+      'frosted-mist': 'Panneau translucide en verre dépoli avec contrôles fluides et réactifs',
       'dynamic-island': 'Capsule sombre avec halo lumineux en haut',
       'glass-card': 'Carte vitrée pure avec bordure lumineuse',
       'side-ribbon': 'Barre latérale compacte avec compteur circulaire',
@@ -1741,7 +1744,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'Réinitialiser',
     floatingTasbihTargetLabel: 'Objectif',
     floatingTasbihExpandPanel: 'Options Tasbih',
-    floatingTasbihShapeLabel: 'Forme du Tasbih Flottant',
     orbMinimizeLabel: 'Réduire',
     overlayNoticeGuideTitle: 'Masquer l’avis système Android',
     overlayNoticeGuideDesc: 'La notification du Tasbih de l’application est supprimée tout en gardant le Tasbih flottant visible. Pour masquer la bannière système :',
@@ -2070,6 +2072,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'Elige una meta rápida predeterminada o déjalo en Automático',
     popupSwipeHint: 'Desliza izquierda o derecha para minimizar en insignia de recuerdo',
     popupStyles: {
+      'frosted-mist': 'Cristal Esmerilado',
       'dynamic-island': 'Cápsula Inteligente Flotante',
       'glass-card': 'Panel de Cristal Luminoso',
       'side-ribbon': 'Barra Lateral Compacta',
@@ -2080,6 +2083,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'Tarjeta Rápida Compacta',
     },
     popupStyleDescs: {
+      'frosted-mist': 'Panel traslúcido de vidrio esmerilado con diseño compacto e interactivo',
       'dynamic-island': 'Cápsula oscura con brillo suave en la parte superior',
       'glass-card': 'Tarjeta translúcida con borde luminoso',
       'side-ribbon': 'Panel lateral compacto con contador circular',
@@ -2212,7 +2216,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'Reiniciar',
     floatingTasbihTargetLabel: 'Meta',
     floatingTasbihExpandPanel: 'Opciones de Tasbih',
-    floatingTasbihShapeLabel: 'Diseño del Tasbih Flotante',
     orbMinimizeLabel: 'Minimizar',
     overlayNoticeGuideTitle: 'Ocultar aviso del sistema Android',
     overlayNoticeGuideDesc: 'La notificación del Tasbih de la app se ha eliminado manteniendo visible el Tasbih flotante. Para ocultar el aviso del sistema:',
@@ -2541,6 +2544,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'Varsayılan hedef seçin veya Otomatik bırakın',
     popupSwipeHint: 'Hatırlatma rozetine küçültmek için sağa veya sola kaydırın',
     popupStyles: {
+      'frosted-mist': 'Buzlu Sisli Cam',
       'dynamic-island': 'Akıllı Yüzen Kapsül',
       'glass-card': 'Işıltılı Cam Kart',
       'side-ribbon': 'Şık Kenar Çubuğu',
@@ -2551,6 +2555,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'Hızlı Kompakt Rozet',
     },
     popupStyleDescs: {
+      'frosted-mist': 'Şeffaf sisli cam dokulu, kompakt ve hızlı etkileşimli pencere',
       'dynamic-island': 'Ekranın üstünde zarif koyu kapsül',
       'glass-card': 'Parlak kenarlıklı saf buzlu cam kart',
       'side-ribbon': 'Hızlı dairesel sayaçlı kompakt yan kart',
@@ -2683,7 +2688,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'Sıfırla',
     floatingTasbihTargetLabel: 'Hedef',
     floatingTasbihExpandPanel: 'Tesbih Ayarları',
-    floatingTasbihShapeLabel: 'Yüzen Tesbih Tasarımı',
     orbMinimizeLabel: 'Küçült',
     overlayNoticeGuideTitle: 'Android Sistem Bildirimini Gizle',
     overlayNoticeGuideDesc: 'Yüzen Tesbih görünür kalırken uygulama bildirimi kaldırıldı. Sistem uyarısını gizlemek için:',
@@ -3012,6 +3016,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'پاپ اپ کے لیے تعداد منتخب کریں یا خودکار رہنے دیں',
     popupSwipeHint: 'یاددہانی کے فلوٹنگ آئیکن میں سمیٹنے کے لیے دائیں یا بائیں سوائپ کریں',
     popupStyles: {
+      'frosted-mist': 'دھندلا شفاف شیشہ',
       'dynamic-island': 'اسمارٹ تیرتا کیپسول',
       'glass-card': 'روشن شیشے کا کارڈ',
       'side-ribbon': 'مختصر سائیڈ پٹی',
@@ -3022,6 +3027,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'مختصر فوری بیج',
     },
     popupStyleDescs: {
+      'frosted-mist': 'شفاف دھندلے شیشے کا مختصر اور خوبصورت تفاعلی پینل',
       'dynamic-island': 'اسکرین کے اوپر خوبصورت کیپسول',
       'glass-card': 'چمکدار کنارے کے ساتھ شیشے کا کارڈ',
       'side-ribbon': 'فوری گول بٹن کے ساتھ سائیڈ پٹی',
@@ -3154,7 +3160,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'ری سیٹ',
     floatingTasbihTargetLabel: 'ہدف',
     floatingTasbihExpandPanel: 'تسبیح کی ترتیبات',
-    floatingTasbihShapeLabel: 'فلوٹنگ تسبیح کی شکل',
     orbMinimizeLabel: 'چھوٹا کریں',
     overlayNoticeGuideTitle: 'اینڈرائیڈ سسٹم نوٹیفکیشن چھپائیں',
     overlayNoticeGuideDesc: 'فلوٹنگ تسبیح کو اسکرین پر برقرار رکھتے ہوئے ایپ کا نوٹیفکیشن ختم کر دیا گیا ہے۔ سسٹم کا نوٹیفکیشن چھپانے کے لیے:',
@@ -3483,6 +3488,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     popupDefaultTargetHint: 'Pilih target cepat atau biarkan Otomatis',
     popupSwipeHint: 'Geser kiri atau kanan untuk mengecilkan ke lencana pengingat',
     popupStyles: {
+      'frosted-mist': 'Kaca Buram Berembun',
       'dynamic-island': 'Kapsul Mengambang Cerdas',
       'glass-card': 'Kartu Kaca Bercahaya',
       'side-ribbon': 'Pita Samping Ringkas',
@@ -3493,6 +3499,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       'compact-ticker': 'Lencana Cepat Ringkas',
     },
     popupStyleDescs: {
+      'frosted-mist': 'Panel kaca buram transparan yang ringkas dengan kontrol responsif',
       'dynamic-island': 'Kapsul gelap elegan dengan cahaya lembut di atas layar',
       'glass-card': 'Kartu kaca buram dengan bingkai bercahaya',
       'side-ribbon': 'Kartu samping ringkas dengan tombol tasbih bulat',
@@ -3625,7 +3632,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     floatingTasbihReset: 'Reset',
     floatingTasbihTargetLabel: 'Target',
     floatingTasbihExpandPanel: 'Pengaturan Tasbih',
-    floatingTasbihShapeLabel: 'Bentuk Tasbih Mengambang',
     orbMinimizeLabel: 'Perkecil',
     overlayNoticeGuideTitle: 'Sembunyikan Notifikasi Sistem Android',
     overlayNoticeGuideDesc: 'Notifikasi tasbih aplikasi sudah dihapus sementara Tasbih Mengambang tetap tampil. Untuk menyembunyikan notifikasi sistem:',

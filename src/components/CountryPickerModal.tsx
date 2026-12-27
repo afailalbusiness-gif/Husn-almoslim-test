@@ -220,7 +220,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label={t.locationModalTitle}
@@ -346,7 +346,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
                   ) : (
                     <Compass className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words leading-snug text-center">
                     {isDetecting ? t.locationAutoDetecting : t.locationAutoDetectBtn}
                   </span>
                 </button>
@@ -364,7 +364,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
                   }}
                 >
                   <Sliders className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words leading-snug text-center">
                     {language === 'ar' ? 'تعديل بالدقائق' : 'Minute Adjust'}
                   </span>
                   {hasActiveAdjustments && (
@@ -539,7 +539,7 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
             </div>
 
             {/* Scrollable Results List (Matched Cities + Countries) */}
-            <div className="overflow-y-auto overscroll-contain flex-1 p-3 space-y-2">
+            <div className="overflow-y-auto overscroll-contain flex-1 px-3 pt-3 pb-10 space-y-2 scroll-bottom-mist">
               {/* If search query matched any cities directly */}
               {searchResults.matchedCities.length > 0 && (
                 <div className="space-y-1.5">
@@ -704,11 +704,11 @@ export const CountryPickerModal: React.FC<CountryPickerModalProps> = ({
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              <div className="min-w-0 text-xs">
+              <div className="min-w-0 text-xs leading-snug whitespace-normal break-words">
                 <span className="opacity-75" style={{ color: 'var(--text-muted)' }}>
                   {language === 'ar' ? 'الموقع النشط: ' : 'Active: '}
                 </span>
-                <strong className="truncate font-bold" style={{ color: 'var(--accent-gold)' }}>
+                <strong className="font-bold whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                   {language === 'ar'
                     ? `${currentLocation.cityNameAr ? `${currentLocation.cityNameAr}، ` : ''}${currentLocation.nameAr || activeCountry.ar}`
                     : `${currentLocation.cityNameEn ? `${currentLocation.cityNameEn}, ` : ''}${currentLocation.nameEn || getLocalizedCountryName(activeCountry, language)}`}

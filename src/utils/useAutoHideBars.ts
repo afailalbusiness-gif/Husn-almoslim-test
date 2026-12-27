@@ -25,7 +25,7 @@ export function useAutoHideBars(forceVisible: boolean, resetKey: string): boolea
     transitionTimerRef.current = window.setTimeout(() => {
       isTransitioningRef.current = false;
       lastYRef.current = typeof window !== 'undefined' ? window.scrollY || window.pageYOffset || 0 : 0;
-    }, 450);
+    }, 120);
 
     return () => {
       if (transitionTimerRef.current !== null) {
@@ -51,7 +51,7 @@ export function useAutoHideBars(forceVisible: boolean, resetKey: string): boolea
       }
       manualTimerRef.current = window.setTimeout(() => {
         isManualScrollRef.current = false;
-      }, 400);
+      }, 450);
     };
 
     const handleTouchMove = () => markManual();
@@ -72,7 +72,7 @@ export function useAutoHideBars(forceVisible: boolean, resetKey: string): boolea
           // ONLY user-driven gestures (touch/wheel) can alter bar visibility
           if (delta > 8 && currentY > 56) {
             setVisible(false);
-          } else if (delta < -6) {
+          } else if (delta < -3 || currentY <= 40) {
             setVisible(true);
           }
         }

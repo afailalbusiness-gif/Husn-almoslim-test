@@ -122,49 +122,17 @@ export function syncNativeTasbihState(state: {
   target: number;
   presetId: string;
   dhikr: string;
-  shapeStyle?: string;
 }): boolean {
   if (typeof window === 'undefined') return false;
   const bridge = (window as any).HisnNative;
-  if (!bridge) return false;
+  if (!bridge?.setTasbihState) return false;
   try {
-    if (bridge.setTasbihStateWithShape && state.shapeStyle) {
-      bridge.setTasbihStateWithShape(
-        Math.max(0, Math.floor(Number(state.count) || 0)),
-        Math.max(0, Math.floor(Number(state.target) || 0)),
-        state.presetId || 'free',
-        state.dhikr || '',
-        state.shapeStyle
-      );
-      return true;
-    }
-    if (bridge.setTasbihState) {
-      bridge.setTasbihState(
-        Math.max(0, Math.floor(Number(state.count) || 0)),
-        Math.max(0, Math.floor(Number(state.target) || 0)),
-        state.presetId || 'free',
-        state.dhikr || ''
-      );
-      if (bridge.setTasbihShape && state.shapeStyle) {
-        bridge.setTasbihShape(state.shapeStyle);
-      }
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Sets only the floating tasbih shape in Android native overlay and preferences.
- */
-export function setNativeTasbihShape(shapeStyle: string): boolean {
-  if (typeof window === 'undefined') return false;
-  const bridge = (window as any).HisnNative;
-  if (!bridge?.setTasbihShape) return false;
-  try {
-    bridge.setTasbihShape(shapeStyle);
+    bridge.setTasbihState(
+      Math.max(0, Math.floor(Number(state.count) || 0)),
+      Math.max(0, Math.floor(Number(state.target) || 0)),
+      state.presetId || 'free',
+      state.dhikr || ''
+    );
     return true;
   } catch {
     return false;
@@ -692,7 +660,7 @@ export async function scheduleNativeReminders(
   sunnahAlerts?: SunnahAlertsConfig,
   coords?: { lat: number; lng: number } | null,
   fastingConfig?: FastingReminderConfig,
-  popupStyle: PopupStyleOption = 'glass-card',
+  popupStyle: PopupStyleOption = 'frosted-mist',
   sunnahTimes?: SunnahTimesConfig,
   defaultPopupTarget = 0
 ): Promise<void> {

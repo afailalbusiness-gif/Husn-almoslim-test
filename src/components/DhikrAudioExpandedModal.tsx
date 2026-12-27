@@ -16,7 +16,6 @@ import {
   RotateCw,
   SkipBack,
   SkipForward,
-  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -160,7 +159,7 @@ export const DhikrAudioExpandedModal: React.FC<DhikrAudioExpandedModalProps> = (
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm overscroll-contain"
+            className="fixed inset-0 z-50 bg-black/72 overscroll-contain"
             aria-hidden="true"
           />
 
@@ -290,7 +289,7 @@ export const DhikrAudioExpandedModal: React.FC<DhikrAudioExpandedModalProps> = (
             </div>
 
             {/* Scrollable Content Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-3.5 space-y-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-3.5 pb-10 space-y-4 scroll-bottom-mist">
               {activeTab === 'controls' ? (
                 <>
                   {/* Track Title, Mode, and Metadata */}
@@ -727,7 +726,7 @@ export const DhikrAudioExpandedModal: React.FC<DhikrAudioExpandedModalProps> = (
                               }}
                             >
                               {r.id === 'ai' ? (
-                                <Sparkles className="w-3.5 h-3.5" />
+                                <Moon className="w-3.5 h-3.5" />
                               ) : (
                                 <Headphones className="w-3.5 h-3.5" />
                               )}

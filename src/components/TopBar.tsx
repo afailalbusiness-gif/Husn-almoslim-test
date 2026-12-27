@@ -236,12 +236,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <>
       <header
-        className={`sticky z-40 transition-all duration-300 ease-out will-change-transform ${
+        className={`sticky z-40 transition-all duration-200 ease-out will-change-transform ${
           isIosGlass
-            ? 'top-2 mx-2.5 sm:mx-6 rounded-[24px] backdrop-blur-3xl border'
+            ? 'top-2 mx-2.5 sm:mx-6 rounded-[24px] border'
             : isHeritage
             ? 'top-0 border-b-2'
-            : 'top-0 backdrop-blur-xl border-b'
+            : 'top-0 border-b'
         } ${
           effectiveBarsVisible
             ? 'translate-y-0 opacity-100'
@@ -252,10 +252,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             ? {
                 paddingTop: 'env(safe-area-inset-top, 0px)',
                 background:
-                  'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.16)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
-                borderColor: 'rgba(255, 255, 255, 0.28)',
+                  'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)',
+                borderColor: 'rgba(255, 255, 255, 0.22)',
                 boxShadow:
-                  '0 12px 30px -12px rgba(0, 0, 0, 0.45), inset 0 1.5px 0.5px rgba(255, 255, 255, 0.42)',
+                  '0 12px 30px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.26)',
               }
             : isHeritage
             ? {
@@ -535,7 +535,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </header>
 
-      {/* Persistent Fixed Bottom Navigation Bar */}
+      {/* Auto-Hiding Bottom Navigation Bar */}
       <BottomNav
         items={navItems}
         activeScreen={activeScreen}
@@ -549,7 +549,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4 overscroll-contain"
+            className="fixed inset-0 flex items-center justify-center bg-black/72 z-50 p-4 overscroll-contain"
             onClick={() => setIsLangCountryModalOpen(false)}
             role="dialog"
             aria-modal="true"
@@ -676,7 +676,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
 
               {/* Scrollable Tab Content */}
-              <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-8 space-y-3">
+              <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-10 space-y-3 scroll-bottom-mist">
                 {modalTab === 'language' ? (
                   <div className="space-y-2">
                     {SUPPORTED_LANGUAGES.map((lang) => {
@@ -828,7 +828,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4 overscroll-contain"
+            className="fixed inset-0 flex items-center justify-center bg-black/72 z-50 p-4 overscroll-contain"
             onClick={() => setIsStatsChallengeMenuOpen(false)}
             role="dialog"
             aria-modal="true"
@@ -880,7 +880,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
 
               {/* Scrollable Body */}
-              <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-8 space-y-2.5">
+              <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-10 space-y-2.5 scroll-bottom-mist">
                 <button
                   type="button"
                   onClick={() => {

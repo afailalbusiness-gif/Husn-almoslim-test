@@ -934,7 +934,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
           {/* Autocomplete Suggestions Dropdown anchored directly above virtual keyboard */}
           {searchQuery.trim().length >= 2 && autocompleteSuggestions.length > 0 && (
             <div
-              className="mt-2 glass-strong rounded-2xl p-2 shadow-2xl border max-h-[35dvh] overflow-y-auto overscroll-contain space-y-1"
+              className="mt-2 glass-strong rounded-2xl px-2 pt-2 pb-6 shadow-2xl border max-h-[35dvh] overflow-y-auto overscroll-contain space-y-1 scroll-bottom-mist"
               style={{ borderColor: 'var(--border-luminous)' }}
             >
               <div className="px-3 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
@@ -1007,13 +1007,13 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
       </div>
 
       {/* Compact Single-Row Chapter Count & Play All */}
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
           <span className="tabular-nums font-semibold" style={{ color: 'var(--text-secondary)' }}>
             {filteredChapters.length} {t.chaptersCountLabel}
           </span>
           {!isCompleteDataset && (
-            <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-[11px] whitespace-normal" style={{ color: 'var(--text-muted)' }}>
               · {t.dataSyncOffline}
             </span>
           )}
@@ -1124,10 +1124,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
           </div>
         ) : layoutMode === 'list' ? (
           /* Mode 3: Sleek Vertical List */
-          <div
-            className="flex flex-col gap-2.5"
-            style={{ contentVisibility: 'auto' }}
-          >
+          <div className="flex flex-col gap-2.5">
             {filteredChapters.map((chapter) => {
               const isFav = favoriteChapterIds.includes(chapter.id);
               const stat = getChapterCompletion(chapter);
@@ -1165,12 +1162,11 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
                 ? 'grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4'
                 : 'grid gap-1.5 sm:gap-3 lg:gap-4'
             }
-            style={{
-              contentVisibility: 'auto',
-              ...(layoutMode !== 'grid-2'
+            style={
+              layoutMode !== 'grid-2'
                 ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }
-                : {}),
-            }}
+                : undefined
+            }
           >
             {filteredChapters.map((chapter) => {
               const isFav = favoriteChapterIds.includes(chapter.id);
@@ -1220,7 +1216,7 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
             aria-live="polite"
           >
             <div
-              className="px-4 py-2 rounded-full border backdrop-blur-xl shadow-2xl flex items-center gap-2 text-xs font-bold whitespace-nowrap"
+              className="px-4 py-2 rounded-full border shadow-2xl flex items-center gap-2 text-xs font-bold whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--bg-surface-strong)',
                 borderColor: 'var(--border-luminous)',

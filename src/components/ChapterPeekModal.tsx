@@ -467,9 +467,7 @@ export const ChapterPeekModal: React.FC<ChapterPeekModalProps> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           className="fixed inset-0 z-50 flex flex-col w-full h-[100dvh] overflow-hidden select-none"
           style={{
-            backgroundColor: 'rgba(6, 10, 18, 0.78)',
-            backdropFilter: 'blur(28px) saturate(145%)',
-            WebkitBackdropFilter: 'blur(28px) saturate(145%)',
+            backgroundColor: 'rgba(6, 10, 18, 0.94)',
             backgroundImage:
               'radial-gradient(ellipse 80% 42% at 50% 0%, rgba(var(--accent-gold-rgb), 0.14), transparent 72%), radial-gradient(ellipse 75% 40% at 50% 100%, rgba(var(--accent-rgb), 0.12), transparent 72%)',
           }}
@@ -602,7 +600,7 @@ export const ChapterPeekModal: React.FC<ChapterPeekModalProps> = ({
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             ref={scrollBodyRef}
-            className="flex-1 min-h-0 w-full max-w-3xl mx-auto overflow-y-auto overscroll-contain px-6 sm:px-10 py-6 flex flex-col will-change-transform"
+            className="flex-1 min-h-0 w-full max-w-3xl mx-auto overflow-y-auto overscroll-contain px-6 sm:px-10 pt-6 pb-10 flex flex-col will-change-transform scroll-bottom-mist"
             style={{
               touchAction: 'pan-y',
               transform: isDraggingX

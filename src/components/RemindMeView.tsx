@@ -31,7 +31,6 @@ import {
   Settings,
   ShieldCheck,
   Shuffle,
-  Sparkles,
   Square,
   Sun,
   SunMedium,
@@ -49,7 +48,6 @@ import type {
   AbsoluteDhikrCategory,
   DailyTasbihLog,
   FastingReminderConfig,
-  FloatingTasbihShapeOption,
   LanguageCode,
   PopupAnimationOption,
   PopupColorThemeOption,
@@ -65,7 +63,6 @@ import type {
 import type { Translations } from '../data/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
-import { FLOATING_TASBIH_SHAPES, FloatingTasbihShapePreview } from './FloatingTasbihOrb';
 import {
   openNativeAppSettings,
   openNativeOverlayNoticeSettings,
@@ -141,8 +138,6 @@ interface RemindMeViewProps {
   onUpdateSunnahTimes: (next: SunnahTimesConfig) => void;
   floatingTasbihEnabled: boolean;
   onToggleFloatingTasbih: () => void;
-  floatingTasbihShape?: FloatingTasbihShapeOption;
-  onChangeFloatingTasbihShape?: (shape: FloatingTasbihShapeOption) => void;
   fastingConfig: FastingReminderConfig;
   onUpdateFastingConfig: (partial: Partial<FastingReminderConfig>) => void;
   onTestFastingAlert: () => void;
@@ -173,6 +168,7 @@ const CATEGORY_LIST: AbsoluteDhikrCategory[] = [
 ];
 
 const POPUP_STYLES: PopupStyleOption[] = [
+  'frosted-mist',
   'glass-card',
   'dynamic-island',
   'side-ribbon',
@@ -226,7 +222,7 @@ const PopupIconMiniGlyph: React.FC<{ iconId: PopupIconStyleOption; active: boole
 }) => {
   const color = active ? 'var(--accent)' : 'var(--text-secondary)';
   const gold = 'var(--accent-gold)';
-  if (iconId === 'bell') return <BellRing className="w-3.5 h-3.5" style={{ color }} />;
+  if (iconId === 'bell') return <Moon className="w-3.5 h-3.5" style={{ color }} />;
   if (iconId === 'gem') return <Gem className="w-3.5 h-3.5" style={{ color }} />;
   if (iconId === 'crescent') return <Moon className="w-3.5 h-3.5" style={{ color }} />;
   if (iconId === 'beads') {
@@ -261,13 +257,33 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   const stroke = active ? 'var(--accent)' : 'var(--text-secondary)';
   const gold = 'var(--accent-gold)';
 
+  if (styleId === 'frosted-mist') {
+    return (
+      <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="miniMistGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+            <stop offset="100%" stopColor="rgba(var(--accent-rgb), 0.14)" />
+          </linearGradient>
+        </defs>
+        <rect x="4" y="3" width="36" height="26" rx="8" fill="url(#miniMistGrad)" stroke={stroke} strokeOpacity="0.65" strokeWidth="1.2" />
+        <line x1="17" y1="6.5" x2="27" y2="6.5" stroke={stroke} strokeOpacity="0.45" strokeWidth="1.2" strokeLinecap="round" />
+        <rect x="8" y="10" width="28" height="8.5" rx="3.2" fill="rgba(255,255,255,0.08)" stroke={stroke} strokeOpacity="0.28" strokeWidth="0.8" />
+        <line x1="12" y1="14.2" x2="32" y2="14.2" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="8" y="21.5" width="9" height="4.2" rx="2" fill="rgba(255,255,255,0.12)" stroke={stroke} strokeOpacity="0.3" strokeWidth="0.7" />
+        <rect x="19" y="21.5" width="17" height="4.2" rx="2.1" fill={gold} />
+      </svg>
+    );
+  }
+
   if (styleId === 'dynamic-island') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="8" y="6" width="28" height="9" rx="4.5" fill="var(--bg-surface-strong)" stroke={stroke} strokeWidth="1.2" />
-        <circle cx="13" cy="10.5" r="2" fill="var(--accent)" />
-        <line x1="18" y1="10.5" x2="31" y2="10.5" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <rect x="4" y="3" width="36" height="26" rx="8" fill="var(--bg-surface-strong)" stroke={stroke} strokeOpacity="0.55" strokeWidth="1.2" />
+        <rect x="8" y="7" width="28" height="6" rx="3" fill="var(--bg-canvas)" stroke={stroke} strokeWidth="1" />
+        <circle cx="12" cy="10" r="1.4" fill="var(--accent)" />
+        <line x1="15" y1="18" x2="29" y2="18" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="23" y="22" width="12" height="4" rx="2" fill="var(--accent)" />
       </svg>
     );
   }
@@ -275,10 +291,10 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'glass-card') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="6" y="5" width="32" height="15" rx="4" fill="rgba(var(--accent-rgb), 0.16)" stroke={stroke} strokeWidth="1.2" />
-        <line x1="11" y1="10.5" x2="33" y2="10.5" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-        <line x1="15" y1="15" x2="29" y2="15" stroke={gold} strokeWidth="1.4" strokeLinecap="round" />
+        <rect x="4" y="3" width="36" height="26" rx="7" fill="rgba(var(--accent-rgb), 0.1)" stroke={stroke} strokeWidth="1.2" />
+        <rect x="8" y="10" width="28" height="10" rx="3.5" fill="var(--bg-canvas)" stroke={stroke} strokeOpacity="0.3" strokeWidth="0.9" />
+        <line x1="12" y1="15" x2="32" y2="15" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="16" y="22.5" width="20" height="4" rx="2" fill={gold} />
       </svg>
     );
   }
@@ -286,11 +302,12 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'side-ribbon') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="4" y="8" width="25" height="14" rx="3.5" fill="rgba(var(--accent-rgb), 0.18)" stroke={stroke} strokeWidth="1.2" />
-        <circle cx="23.5" cy="15" r="3.6" fill="var(--accent)" />
-        <line x1="7.5" y1="13" x2="17" y2="13" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
-        <line x1="7.5" y1="17" x2="15" y2="17" stroke={stroke} strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
+        <rect x="4" y="5" width="36" height="22" rx="5" fill="rgba(var(--accent-rgb), 0.1)" stroke={stroke} strokeWidth="1.1" />
+        <rect x="4" y="5" width="3.5" height="22" rx="1.75" fill="var(--accent)" />
+        <line x1="11" y1="12.5" x2="25" y2="12.5" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="11" y1="17.5" x2="22" y2="17.5" stroke={stroke} strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="32.5" cy="16" r="5" fill="none" stroke="var(--accent)" strokeWidth="1.6" />
+        <circle cx="32.5" cy="16" r="2.2" fill={gold} />
       </svg>
     );
   }
@@ -298,10 +315,10 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'arch-mihrab') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <path d="M9 26V13.5C9 8.8 14.5 5.5 22 5.5C29.5 5.5 35 8.8 35 13.5V26Z" fill="rgba(var(--accent-rgb), 0.16)" stroke={gold} strokeWidth="1.2" />
-        <line x1="15" y1="15" x2="29" y2="15" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-        <line x1="17" y1="19.5" x2="27" y2="19.5" stroke={gold} strokeWidth="1.3" strokeLinecap="round" />
+        <path d="M7 28V14.5C7 8 13.7 4 22 4C30.3 4 37 8 37 14.5V28Z" fill="rgba(var(--accent-gold-rgb), 0.14)" stroke={gold} strokeWidth="1.3" />
+        <path d="M10.5 25.5V15C10.5 10.2 15.6 7 22 7C28.4 7 33.5 10.2 33.5 15V25.5Z" fill="none" stroke={gold} strokeOpacity="0.45" strokeWidth="0.9" />
+        <line x1="15" y1="15.5" x2="29" y2="15.5" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="15" y="20" width="14" height="3.8" rx="1.9" fill={gold} />
       </svg>
     );
   }
@@ -309,11 +326,12 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'royal-banner') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="5" y="6" width="34" height="19" rx="3" fill="rgba(var(--accent-gold-rgb), 0.14)" stroke={gold} strokeWidth="1.2" />
-        <rect x="5" y="6" width="34" height="4" rx="1.5" fill={gold} fillOpacity="0.45" />
-        <line x1="11" y1="15" x2="33" y2="15" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-        <rect x="15" y="19" width="14" height="3.5" rx="1.75" fill={gold} />
+        <rect x="4" y="4" width="36" height="24" rx="5" fill="rgba(var(--accent-gold-rgb), 0.12)" stroke={gold} strokeWidth="1.3" />
+        <rect x="4" y="10" width="2.4" height="12" rx="1.2" fill={gold} />
+        <rect x="37.6" y="10" width="2.4" height="12" rx="1.2" fill={gold} />
+        <line x1="10" y1="10" x2="34" y2="10" stroke={gold} strokeOpacity="0.35" strokeWidth="0.9" />
+        <line x1="12" y1="16" x2="32" y2="16" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="23" y="20.5" width="11" height="4" rx="1.8" fill="none" stroke={gold} strokeWidth="1" />
       </svg>
     );
   }
@@ -321,10 +339,10 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'crystal-prism') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <polygon points="10,6 34,6 38,16 34,26 10,26 6,16" fill="rgba(var(--accent-rgb), 0.16)" stroke={stroke} strokeWidth="1.2" />
-        <line x1="13" y1="14" x2="31" y2="14" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-        <line x1="16" y1="19" x2="28" y2="19" stroke={gold} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="5" y="3" width="34" height="26" rx="6" fill="rgba(var(--accent-rgb), 0.14)" stroke={stroke} strokeWidth="1.3" />
+        <line x1="13" y1="10" x2="31" y2="10" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="22" cy="20" r="5" fill="rgba(var(--accent-rgb), 0.18)" stroke="var(--accent)" strokeWidth="1.4" />
+        <circle cx="22" cy="20" r="2" fill={gold} />
       </svg>
     );
   }
@@ -332,11 +350,11 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   if (styleId === 'compact-ticker') {
     return (
       <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-        <rect x="5" y="10" width="34" height="12" rx="6" fill="rgba(var(--accent-rgb), 0.18)" stroke={stroke} strokeWidth="1.2" />
-        <circle cx="10.5" cy="16" r="2.6" fill={gold} />
-        <line x1="16" y1="16" x2="28" y2="16" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-        <circle cx="33.5" cy="16" r="2.8" fill={stroke} />
+        <rect x="4" y="7" width="36" height="18" rx="5.5" fill="var(--bg-surface-strong)" stroke={stroke} strokeWidth="1.2" />
+        <circle cx="10.5" cy="14" r="3" fill="rgba(var(--accent-rgb), 0.2)" stroke={stroke} strokeWidth="1" />
+        <line x1="16" y1="12.5" x2="30" y2="12.5" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="16" y1="16.5" x2="25" y2="16.5" stroke={gold} strokeWidth="1.1" strokeLinecap="round" />
+        <rect x="27" y="19" width="9.5" height="3.5" rx="1.4" fill="var(--accent)" />
       </svg>
     );
   }
@@ -344,9 +362,9 @@ const PopupStyleMiniIcon: React.FC<{ styleId: PopupStyleOption; active: boolean 
   return (
     <svg viewBox="0 0 44 32" className="w-11 h-8 shrink-0" aria-hidden="true">
       <rect x="2" y="2" width="40" height="28" rx="6" fill="rgba(var(--accent-rgb), 0.06)" stroke={stroke} strokeOpacity="0.28" />
-      <circle cx="32" cy="20" r="6.5" fill="rgba(var(--accent-rgb), 0.22)" stroke={stroke} strokeWidth="1.3" />
-      <circle cx="32" cy="20" r="4.5" fill="none" stroke={gold} strokeWidth="1" strokeDasharray="18 6" />
-      <polygon points="32,17 34.8,20 32,23 29.2,20" fill={stroke} />
+      <circle cx="31" cy="19" r="7" fill="var(--bg-surface-strong)" stroke={stroke} strokeWidth="1.3" />
+      <circle cx="31" cy="19" r="4.5" fill="none" stroke={gold} strokeWidth="1" strokeDasharray="16 6" />
+      <circle cx="31" cy="19" r="1.8" fill={gold} />
     </svg>
   );
 };
@@ -357,7 +375,7 @@ const AnimationMiniIcon: React.FC<{ animId: PopupAnimationOption; active: boolea
 }) => {
   const color = active ? 'var(--accent-gold)' : 'var(--text-secondary)';
   if (animId === 'slide-top') return <ArrowDownToLine className="w-4 h-4 shrink-0" style={{ color }} />;
-  if (animId === 'glow-fade') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
+  if (animId === 'glow-fade') return <Moon className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'elastic-bounce') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'bottom-rise') return <ArrowUpFromLine className="w-4 h-4 shrink-0" style={{ color }} />;
   if (animId === 'side-glide') return <MoveHorizontal className="w-4 h-4 shrink-0" style={{ color }} />;
@@ -711,8 +729,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   onUpdateSunnahTimes,
   floatingTasbihEnabled,
   onToggleFloatingTasbih,
-  floatingTasbihShape = 'golden-rosary',
-  onChangeFloatingTasbihShape,
   fastingConfig,
   onUpdateFastingConfig,
   onTestFastingAlert,
@@ -725,7 +741,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [targetCountChoice, setTargetCountChoice] = useState<number>(0);
   const [customReminderTargetInput, setCustomReminderTargetInput] = useState('');
   const [customPopupTargetInput, setCustomPopupTargetInput] = useState('');
-  const [isSettingsShapeOpen, setIsSettingsShapeOpen] = useState(false);
 
   const [isPopupStudioOpen, setIsPopupStudioOpen] = useState(false);
   const [isAlertSoundOpen, setIsAlertSoundOpen] = useState(false);
@@ -741,6 +756,19 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const [rawatibSlotKey, setRawatibSlotKey] = useState<keyof RawatibCustomTimes>('fajr');
   const [isTasbihLogOpen, setIsTasbihLogOpen] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(loadVibrationEnabled);
+
+  useEffect(() => {
+    const onVibChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') {
+        setVibrationEnabled(detail);
+      } else {
+        setVibrationEnabled(loadVibrationEnabled());
+      }
+    };
+    window.addEventListener('hisn-vibration-changed', onVibChanged);
+    return () => window.removeEventListener('hisn-vibration-changed', onVibChanged);
+  }, []);
   const [soundConfig, setSoundConfig] = useState<AlertSoundConfig>(loadAlertSoundConfig);
   const [lastThirdSoundConfig, setLastThirdSoundConfig] = useState<LastThirdSoundConfig>(
     loadLastThirdSoundConfig
@@ -880,7 +908,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
   const renderBuiltInSoundIcon = (id: Exclude<AlertSoundId, 'custom'>, active: boolean) => {
     const color = active ? 'var(--accent)' : 'var(--text-secondary)';
     if (id === 'waterdrop') return <Droplets className="w-4 h-4 shrink-0" style={{ color }} />;
-    if (id === 'double-dew') return <Sparkles className="w-4 h-4 shrink-0" style={{ color }} />;
+    if (id === 'double-dew') return <Moon className="w-4 h-4 shrink-0" style={{ color }} />;
     if (id === 'wood-tap') return <Disc className="w-4 h-4 shrink-0" style={{ color }} />;
     if (id === 'bamboo-knock') return <Waves className="w-4 h-4 shrink-0" style={{ color }} />;
     if (id === 'soft-pulse') return <Activity className="w-4 h-4 shrink-0" style={{ color }} />;
@@ -896,14 +924,16 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
     setVibrationEnabled(next);
     try {
       localStorage.setItem(VIBRATION_STORAGE_KEY, String(next));
+      window.dispatchEvent(new CustomEvent('hisn-vibration-changed', { detail: next }));
     } catch {
       // Ignore storage errors
     }
     if (isAndroidNative) {
       (window as any).HisnNative?.setVibrationEnabled?.(next);
-    } else if (next && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    }
+    if (next && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
-        navigator.vibrate(40);
+        navigator.vibrate(45);
       } catch {
         // Ignore blocked vibration on desktop
       }
@@ -1367,24 +1397,24 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               setIsPopupStudioOpen((prev) => !prev);
             }
           }}
-          className="w-full p-5 sm:px-7 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none hover-surface"
+          className="w-full p-5 sm:px-6 sm:py-5 flex items-center justify-between gap-3.5 cursor-pointer select-none hover-surface"
         >
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
             <span
               className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               style={{
-                backgroundColor: 'rgba(var(--accent-rgb), 0.12)',
-                borderColor: 'var(--border-luminous)',
+                backgroundColor: 'color-mix(in srgb, var(--bg-surface) 86%, var(--accent) 14%)',
+                borderColor: 'color-mix(in srgb, var(--bg-surface) 62%, var(--accent) 38%)',
                 color: 'var(--accent)',
               }}
             >
               <Palette className="w-4 h-4" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <h2 className="text-sm sm:text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                 {t.popupStudioTitle}
               </h2>
-              <p className="text-[11px] sm:text-xs font-medium mt-0.5 whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
+              <p className="text-[11px] sm:text-xs font-medium opacity-80 whitespace-normal break-words leading-snug" style={{ color: 'var(--text-secondary)' }}>
                 {t.popupStyles[popupStyle]} · {t.popupColorThemes[popupColorTheme]} · {t.popupAnimations[popupAnimation]}
               </p>
             </div>
@@ -1397,10 +1427,10 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 e.stopPropagation();
                 handlePreviewStyledPopup();
               }}
-              className="touch-pan-y select-none min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+              className="touch-pan-y select-none min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               style={{
-                backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
-                borderColor: 'rgba(var(--accent-gold-rgb), 0.36)',
+                backgroundColor: 'color-mix(in srgb, var(--bg-surface) 86%, var(--accent-gold) 14%)',
+                borderColor: 'color-mix(in srgb, var(--bg-surface) 56%, var(--accent-gold) 44%)',
                 color: 'var(--accent-gold)',
               }}
             >
@@ -1425,14 +1455,14 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="overflow-hidden"
             >
-              <div className="px-5 pb-6 sm:px-7 sm:pb-7 pt-2 border-t space-y-6" style={{ borderColor: 'var(--border-subtle)' }}>
-                <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+              <div className="px-5 pb-6 sm:px-6 sm:pb-7 pt-4 border-t space-y-6" style={{ borderColor: 'var(--border-subtle)' }}>
+                <p className="text-xs sm:text-sm leading-relaxed opacity-85" style={{ color: 'var(--text-secondary)' }}>
                   {t.popupStudioSubtitle}
                 </p>
 
-                {/* 1. Four Ultra-Modern Pop-up Templates */}
+                {/* 1. Popup Templates */}
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                  <label className="block text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                     {t.popupStyleLabel}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1443,10 +1473,14 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           key={styleId}
                           type="button"
                           onClick={() => onUpdatePopupSettings(styleId, popupAnimation)}
-                          className="touch-pan-y select-none relative overflow-hidden w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none relative w-full min-h-[72px] flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-colors"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 84%, var(--accent) 16%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 38%, var(--accent) 62%)'
+                              : 'var(--border-subtle)',
                             color: 'var(--text-primary)',
                           }}
                         >
@@ -1460,7 +1494,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 {t.popupStyles[styleId]}
                               </div>
                               <p
-                                className="text-[11px] leading-snug opacity-80 text-start"
+                                className="text-[11px] leading-snug opacity-75 text-start"
                                 style={{ color: 'var(--text-secondary)' }}
                               >
                                 {t.popupStyleDescs[styleId]}
@@ -1468,7 +1502,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             </div>
                           </div>
                           <span
-                            className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                            className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors"
                             style={{
                               backgroundColor: active ? 'var(--accent)' : 'transparent',
                               borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -1476,7 +1510,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             }}
                             aria-hidden="true"
                           >
-                            {active && <Check className="w-3.5 h-3.5" />}
+                            {active && <Check className="w-3 h-3" />}
                           </span>
                         </button>
                       );
@@ -1484,9 +1518,9 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
                 </div>
 
-                {/* 2. Creative Pop-up Color Palette */}
-                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                {/* 2. Popup Color Palette */}
+                <div className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <label className="block text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                     {t.popupColorThemeLabel}
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
@@ -1497,15 +1531,19 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           key={pal.id}
                           type="button"
                           onClick={() => onUpdatePopupExtras?.({ popupColorTheme: pal.id })}
-                          className="touch-pan-y select-none flex items-center gap-2.5 p-2.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none min-h-[48px] flex items-center gap-2.5 px-3 py-2 rounded-xl border text-start cursor-pointer transition-colors active:scale-[0.99]"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 84%, var(--accent) 16%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'rgba(var(--accent-rgb), 0.58)'
+                              : 'var(--border-subtle)',
                             color: active ? 'var(--accent)' : 'var(--text-primary)',
                           }}
                         >
                           <span
-                            className="w-7 h-7 rounded-xl border shrink-0 flex items-center justify-center relative overflow-hidden"
+                            className="w-6 h-6 rounded-full border shrink-0 flex items-center justify-center relative overflow-hidden"
                             style={{
                               background: pal.surface,
                               borderColor: pal.accent,
@@ -1513,13 +1551,13 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             aria-hidden="true"
                           >
                             <span
-                              className="w-3 h-3 rounded-full"
+                              className="w-2.5 h-2.5 rounded-full"
                               style={{
                                 background: `linear-gradient(135deg, ${pal.accent}, ${pal.gold})`,
                               }}
                             />
                           </span>
-                          <span className="text-[11px] font-bold leading-snug line-clamp-2 flex-1">
+                          <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words flex-1">
                             {t.popupColorThemes[pal.id] || pal.id}
                           </span>
                         </button>
@@ -1528,9 +1566,9 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Creative Pop-up Icon Shape */}
-                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                {/* 3. Popup Icon Shape */}
+                <div className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <label className="block text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                     {t.popupIconStyleLabel}
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1541,24 +1579,29 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           key={iconId}
                           type="button"
                           onClick={() => onUpdatePopupExtras?.({ popupIconStyle: iconId })}
-                          className="touch-pan-y select-none min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none min-h-[48px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-start cursor-pointer transition-colors"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'var(--bg-surface)',
-                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 84%, var(--accent) 16%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 38%, var(--accent) 62%)'
+                              : 'var(--border-subtle)',
                             color: active ? 'var(--accent)' : 'var(--text-primary)',
                           }}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
                             <span
-                              className="w-7 h-7 rounded-xl border flex items-center justify-center shrink-0"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                               style={{
-                                backgroundColor: active ? 'rgba(var(--accent-rgb), 0.18)' : 'var(--bg-canvas)',
-                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                                backgroundColor: active
+                                  ? 'color-mix(in srgb, var(--bg-surface-card) 74%, var(--accent) 26%)'
+                                  : 'var(--bg-canvas-2)',
                               }}
                             >
                               <PopupIconMiniGlyph iconId={iconId} active={active} />
                             </span>
-                            <span className="text-[11px] font-bold leading-snug truncate">
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words">
                               {t.popupIconStyles[iconId] || iconId}
                             </span>
                           </div>
@@ -1570,9 +1613,9 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 </div>
 
                 {/* 4. Entrance & Exit Animations */}
-                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                    <label className="text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                       {t.popupAnimationStyleLabel}
                     </label>
                     <button
@@ -1584,10 +1627,10 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           onUpdatePopupSettings(popupStyle, popupAnimation);
                         }
                       }}
-                      className="touch-pan-y select-none min-h-[30px] px-2.5 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 shrink-0"
+                      className="touch-pan-y select-none min-h-[32px] px-3 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
                       style={{
-                        backgroundColor: 'rgba(var(--accent-gold-rgb), 0.12)',
-                        borderColor: 'rgba(var(--accent-gold-rgb), 0.32)',
+                        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 88%, var(--accent-gold) 12%)',
+                        borderColor: 'color-mix(in srgb, var(--bg-surface) 58%, var(--accent-gold) 42%)',
                         color: 'var(--accent-gold)',
                       }}
                     >
@@ -1609,19 +1652,24 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                               onUpdatePopupSettings(popupStyle, animId);
                             }
                           }}
-                          className="touch-pan-y select-none relative overflow-hidden w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none relative w-full min-h-[68px] flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-start cursor-pointer transition-colors"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.15)' : 'var(--bg-surface)',
-                            borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 84%, var(--accent-gold) 16%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 38%, var(--accent-gold) 62%)'
+                              : 'var(--border-subtle)',
                             color: 'var(--text-primary)',
                           }}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <span
-                              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 transition-colors"
+                              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors"
                               style={{
-                                backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'rgba(var(--accent-rgb), 0.06)',
-                                borderColor: active ? 'rgba(var(--accent-gold-rgb), 0.48)' : 'var(--border-subtle)',
+                                backgroundColor: active
+                                  ? 'color-mix(in srgb, var(--bg-surface-card) 74%, var(--accent-gold) 26%)'
+                                  : 'var(--bg-canvas-2)',
                               }}
                             >
                               <AnimationMiniIcon animId={animId} active={active} />
@@ -1634,7 +1682,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 {t.popupAnimations[animId]}
                               </div>
                               <p
-                                className="text-[11px] leading-snug opacity-80 text-start"
+                                className="text-[11px] leading-snug opacity-75 text-start"
                                 style={{ color: 'var(--text-secondary)' }}
                               >
                                 {t.popupAnimationDescs[animId]}
@@ -1642,7 +1690,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             </div>
                           </div>
                           <span
-                            className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+                            className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors"
                             style={{
                               backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
                               borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
@@ -1650,7 +1698,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             }}
                             aria-hidden="true"
                           >
-                            {active && <Check className="w-3.5 h-3.5" />}
+                            {active && <Check className="w-3 h-3" />}
                           </span>
                         </button>
                       );
@@ -1658,13 +1706,13 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
                 </div>
 
-                {/* 5. Suggested Popup Tasbih Count Presets (5, 10, 15, 20, 30, 33, 50, 100...) */}
-                <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                {/* 5. Default Popup Tasbih Count Presets */}
+                <div className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="space-y-0.5">
-                    <label className="block text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                    <label className="block text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                       {t.popupDefaultTargetLabel}
                     </label>
-                    <p className="text-[11px] opacity-80 text-start" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="text-[11px] opacity-75 text-start leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                       {t.popupDefaultTargetHint}
                     </p>
                   </div>
@@ -1679,10 +1727,14 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                             setCustomPopupTargetInput('');
                             onUpdatePopupExtras?.({ popupDefaultTarget: cnt });
                           }}
-                          className="touch-pan-y select-none min-h-[40px] py-1.5 px-1 rounded-xl border text-xs font-bold cursor-pointer tabular-nums transition-all active:scale-95"
+                          className="touch-pan-y select-none min-h-[40px] py-1.5 px-1 rounded-xl border text-xs font-bold cursor-pointer tabular-nums transition-colors"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-gold-rgb), 0.18)' : 'var(--bg-surface)',
-                            borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 82%, var(--accent-gold) 18%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 38%, var(--accent-gold) 62%)'
+                              : 'var(--border-subtle)',
                             color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
                           }}
                           dir={cnt === 0 ? undefined : 'ltr'}
@@ -1710,7 +1762,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor:
                           popupDefaultTarget > 0 && !POPUP_TARGET_SUGGESTIONS.includes(popupDefaultTarget)
-                            ? 'var(--accent-gold)'
+                            ? 'rgba(var(--accent-gold-rgb), 0.58)'
                             : 'var(--border-subtle)',
                         color: 'var(--text-primary)',
                       }}
@@ -1719,22 +1771,16 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 </div>
 
                 {/* 6. Vertical Screen Position Control (Top / Center / Bottom) */}
-                <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="text-xs font-semibold text-start" style={{ color: 'var(--accent)' }}>
+                    <label className="text-xs font-bold tracking-wide text-start" style={{ color: 'var(--accent)' }}>
                       {t.popupPositionLabel}
                     </label>
-                    <span className="text-[11px] opacity-75" style={{ color: 'var(--text-muted)' }}>
+                    <span className="text-[11px] opacity-70" style={{ color: 'var(--text-secondary)' }}>
                       {t.popupDragHint}
                     </span>
                   </div>
-                  <div
-                    className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
+                  <div className="grid grid-cols-3 gap-2">
                     {(['top', 'center', 'bottom'] as PopupPositionOption[]).map((posId) => {
                       const active = popupPosition === posId;
                       return (
@@ -1743,15 +1789,19 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           type="button"
                           onClick={() => onChangePopupPosition?.(posId, true)}
                           aria-pressed={active}
-                          className="touch-pan-y select-none min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+                          className="touch-pan-y select-none min-h-[54px] py-2.5 px-2 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
                           style={{
-                            backgroundColor: active ? 'rgba(var(--accent-rgb), 0.16)' : 'transparent',
-                            border: active ? '1px solid var(--accent)' : '1px solid transparent',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 84%, var(--accent) 16%)'
+                              : 'var(--bg-surface-card)',
+                            borderColor: active
+                              ? 'color-mix(in srgb, var(--bg-surface-card) 38%, var(--accent) 62%)'
+                              : 'var(--border-subtle)',
                             color: active ? 'var(--accent)' : 'var(--text-secondary)',
                           }}
                         >
                           <span
-                            className={`w-8 h-6 rounded-md border flex flex-col px-1 py-1 ${
+                            className={`w-8 h-5 rounded-md border flex flex-col px-1 py-0.5 ${
                               posId === 'top'
                                 ? 'justify-start'
                                 : posId === 'center'
@@ -1759,13 +1809,14 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 : 'justify-end'
                             }`}
                             style={{
-                              borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                              backgroundColor: 'var(--bg-surface)',
+                              borderColor: active
+                                ? 'rgba(var(--accent-rgb), 0.55)'
+                                : 'var(--border-subtle)',
                             }}
                             aria-hidden="true"
                           >
                             <span
-                              className="w-full h-1.5 rounded-full"
+                              className="w-full h-1 rounded-full"
                               style={{
                                 backgroundColor: active ? 'var(--accent)' : 'var(--text-muted)',
                               }}
@@ -1901,108 +1952,6 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
           />
         </button>
       </section>
-
-      {floatingTasbihEnabled && (
-        <section
-          className="glass-card rounded-2xl p-4 sm:px-5 space-y-3 border"
-          style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.35)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setIsSettingsShapeOpen(!isSettingsShapeOpen)}
-            className="w-full flex items-center justify-between text-xs font-bold cursor-pointer py-1"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            <div className="flex items-center gap-2.5">
-              <span
-                className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
-                style={{
-                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
-                  borderColor: 'rgba(var(--accent-gold-rgb), 0.45)',
-                  color: 'var(--accent-gold)',
-                }}
-              >
-                <FloatingTasbihShapePreview shapeId={floatingTasbihShape} className="w-5 h-5" />
-              </span>
-              <div className="text-start">
-                <h3 className="text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                  {t.floatingTasbihShapeLabel}
-                </h3>
-                <p className="text-[11px] font-semibold" style={{ color: 'var(--accent-gold)' }}>
-                  {FLOATING_TASBIH_SHAPES.find((s) => s.id === floatingTasbihShape)?.title[language] ??
-                    FLOATING_TASBIH_SHAPES.find((s) => s.id === floatingTasbihShape)?.title.ar}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5" style={{ color: 'var(--accent-gold)' }}>
-              <span className="text-xs font-semibold">
-                {isSettingsShapeOpen ? (language === 'ar' ? 'إخفاء' : 'Hide') : (language === 'ar' ? 'تخصيص الشكل' : 'Customize')}
-              </span>
-              {isSettingsShapeOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </div>
-          </button>
-
-          <AnimatePresence>
-            {isSettingsShapeOpen && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden pt-2"
-              >
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {FLOATING_TASBIH_SHAPES.map((shape) => {
-                    const isSelected = floatingTasbihShape === shape.id;
-                    return (
-                      <button
-                        key={shape.id}
-                        type="button"
-                        onClick={() => onChangeFloatingTasbihShape?.(shape.id)}
-                        className={`touch-pan-y select-none p-3 rounded-2xl border text-start flex items-center gap-3 cursor-pointer transition-all ${
-                          isSelected ? 'scale-[1.02] shadow-md ring-1 ring-[var(--accent-gold)]' : 'hover:scale-[1.01]'
-                        }`}
-                        style={{
-                          backgroundColor: isSelected
-                            ? 'rgba(var(--accent-gold-rgb), 0.14)'
-                            : 'var(--bg-surface)',
-                          borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                          boxShadow: isSelected
-                            ? '0 6px 18px -4px rgba(var(--accent-gold-rgb), 0.35)'
-                            : undefined,
-                        }}
-                      >
-                        <div
-                          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
-                          style={{
-                            backgroundColor: isSelected
-                              ? 'rgba(var(--accent-gold-rgb), 0.22)'
-                              : 'var(--bg-canvas)',
-                            borderColor: isSelected
-                              ? 'var(--accent-gold)'
-                              : 'var(--border-subtle)',
-                            color: isSelected ? 'var(--accent-gold)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          <FloatingTasbihShapePreview shapeId={shape.id} className="w-6 h-6" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className="text-xs font-bold truncate leading-tight"
-                            style={{ color: isSelected ? 'var(--accent-gold)' : 'var(--text-primary)' }}
-                          >
-                            {shape.title[language] ?? shape.title.ar}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </section>
-      )}
 
       {(isAndroidNative || floatingTasbihEnabled) && (
         <section
@@ -2362,7 +2311,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           {t.alertSoundCustomLabel}
                         </div>
                         <p
-                          className="text-[11px] sm:text-xs leading-relaxed truncate text-start"
+                          className="text-[11px] sm:text-xs leading-relaxed whitespace-normal break-words text-start"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           {soundConfig.customFileName}
@@ -3009,7 +2958,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsFastingSoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه الصيام والسنن"
@@ -3073,7 +3022,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: Sound Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'special' as const, title: 'تَذْكِيرٌ بِمَوْعِدِ الْغَدِ' },
@@ -3173,8 +3122,8 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                     </div>
 
                     {/* Compact Toolbar: Time Button + Mute Button + Upload Audio Button */}
-                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2.5 flex-wrap">
+                      <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
                         {fastingConfig.soundId === 'special-silent' && (
                           <span className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-secondary)' }}>
                             بدون صوت (صامت)
@@ -3209,7 +3158,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {fastingConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -3218,7 +3167,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           fastingConfig.soundId !== 'special-custom' &&
                           fastingConfig.soundId !== 'special-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent)' }}
                               dir="ltr"
                             >
@@ -3444,7 +3393,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsLastThirdSoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه الثلث الأخير من الليل"
@@ -3508,7 +3457,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: 4 Last Third Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'last-third-1' as const, title: 'سُكُونُ الْأَسْحَارِ' },
@@ -3655,7 +3604,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {lastThirdSoundConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -3664,7 +3613,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           lastThirdSoundConfig.soundId !== 'last-third-custom' &&
                           lastThirdSoundConfig.soundId !== 'last-third-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent)' }}
                               dir="ltr"
                             >
@@ -3846,7 +3795,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsFridaySoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه ساعة الاستجابة يوم الجمعة"
@@ -3910,7 +3859,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: 4 Friday Hour Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'friday-hour-1' as const, title: 'أَبْوَابٌ مَفْتُوحَةٌ' },
@@ -4057,7 +4006,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {fridaySoundConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -4066,7 +4015,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           fridaySoundConfig.soundId !== 'friday-hour-custom' &&
                           fridaySoundConfig.soundId !== 'friday-hour-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent-gold)' }}
                               dir="ltr"
                             >
@@ -4248,7 +4197,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsWitrSoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه صلاة الوتر"
@@ -4312,7 +4261,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: 2 Witr Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'witr-1' as const, title: 'مِسْكُ الْخِتَامِ' },
@@ -4457,7 +4406,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {witrSoundConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -4466,7 +4415,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           witrSoundConfig.soundId !== 'witr-custom' &&
                           witrSoundConfig.soundId !== 'witr-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent-gold)' }}
                               dir="ltr"
                             >
@@ -4648,7 +4597,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsDuhaSoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه صلاة الضحى"
@@ -4712,7 +4661,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: 2 Duha Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'duha-1' as const, title: 'إِشْرَاقَةُ الصَّبَاحِ' },
@@ -4857,7 +4806,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {duhaSoundConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -4866,7 +4815,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           duhaSoundConfig.soundId !== 'duha-custom' &&
                           duhaSoundConfig.soundId !== 'duha-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent-gold)' }}
                               dir="ltr"
                             >
@@ -5048,7 +4997,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   setIsRawatibSoundOpen(false);
                   setActiveTimePanel(null);
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label="إعدادات صوت تنبيه السنن الرواتب"
@@ -5112,7 +5061,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Modal Body: 4 Rawatib Tracks + Compact Time, Mute & Upload Icon Buttons */}
-                  <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+                  <div className="px-5 pt-5 pb-9 space-y-4 max-h-[75dvh] overflow-y-auto overscroll-contain scroll-bottom-mist">
                     <div className="space-y-2.5">
                       {[
                         { id: 'rawatib-1' as const, title: 'لَحْظَةُ سَكِينَةٍ' },
@@ -5259,7 +5208,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                                 <Play className="w-3 h-3 fill-current" />
                               )}
                             </button>
-                            <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--accent-gold)' }}>
+                            <span className="text-[11px] font-semibold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
                               {rawatibSoundConfig.customFileName || 'ملف صوتي مخصص'}
                             </span>
                           </div>
@@ -5268,7 +5217,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                           rawatibSoundConfig.soundId !== 'rawatib-custom' &&
                           rawatibSoundConfig.soundId !== 'rawatib-silent' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold truncate"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
                               style={{ color: 'var(--accent)' }}
                             >
                               <Clock className="w-3 h-3 shrink-0" />
@@ -5459,7 +5408,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsAdding(false)}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label={t.addReminderButton}
@@ -5520,7 +5469,7 @@ export const RemindMeView: React.FC<RemindMeViewProps> = ({
                   </div>
 
                   {/* Scrollable Form Body */}
-                  <div className="overflow-y-auto overscroll-contain flex-1 px-4 sm:px-6 pt-4 pb-8 space-y-5">
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-4 sm:px-6 pt-4 pb-10 space-y-5 scroll-bottom-mist">
                     {/* 1. Curated Absolute Dhikr Categories */}
                     <div className="space-y-2">
                       <label className="block text-xs font-semibold leading-relaxed" style={{ color: 'var(--accent)' }}>

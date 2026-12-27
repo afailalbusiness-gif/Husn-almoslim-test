@@ -74,7 +74,7 @@ export function useDraggableEdgeOrb({
   defaultBottomOffset,
   width,
   height,
-  dragThresholdPx = 7,
+  dragThresholdPx = 12,
 }: UseDraggableEdgeOrbOptions) {
   const [pos, setPos] = useState<{ x: number; y: number; edge: OrbEdge }>(() =>
     loadSavedOrbPosition(storageKey, defaultEdge, defaultBottomOffset, width, height)
@@ -107,15 +107,34 @@ export function useDraggableEdgeOrb({
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('[data-no-drag="true"]')) return;
 
+      const activePointerId = e.pointerId;
+      const captureTarget = e.currentTarget as HTMLElement | null;
       const startX = e.clientX;
       const startY = e.clientY;
       const originX = posRef.current.x;
       const originY = posRef.current.y;
       let hasMoved = false;
+      let captured = false;
       let latestX = originX;
       let latestY = originY;
 
+      const cleanup = () => {
+        if (captured) {
+          try {
+            captureTarget?.releasePointerCapture?.(activePointerId);
+          } catch {
+            // Ignore release errors
+          }
+          captured = false;
+        }
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', cancelDrag);
+        window.removeEventListener('blur', cancelDrag);
+      };
+
       const onPointerMove = (moveEvt: PointerEvent) => {
+        if (moveEvt.pointerId !== activePointerId) return;
         const dx = moveEvt.clientX - startX;
         const dy = moveEvt.clientY - startY;
 
@@ -123,18 +142,24 @@ export function useDraggableEdgeOrb({
           if (Math.hypot(dx, dy) < dragThresholdPx) return;
           hasMoved = true;
           setIsDragging(true);
+          try {
+            captureTarget?.setPointerCapture?.(activePointerId);
+            captured = true;
+          } catch {
+            // Fallback to window listeners
+          }
         }
 
+        if (moveEvt.cancelable) moveEvt.preventDefault();
         const { w, h } = getViewport();
         latestX = clamp(originX + dx, 6, w - width - 6);
         latestY = clamp(originY + dy, TOP_SAFE, h - height - BOTTOM_SAFE);
         setPos((prev) => ({ ...prev, x: latestX, y: latestY }));
       };
 
-      const finishDrag = () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', finishDrag);
-        window.removeEventListener('pointercancel', finishDrag);
+      const finishDrag = (endEvt: PointerEvent) => {
+        if (endEvt.pointerId !== activePointerId) return;
+        cleanup();
 
         if (hasMoved) {
           const { w, h } = getViewport();
@@ -144,7 +169,7 @@ export function useDraggableEdgeOrb({
 
           setPos({ edge: nearestEdge, x: snappedX, y: snappedY });
           setIsDragging(false);
-          justDraggedUntilRef.current = performance.now() + 260;
+          justDraggedUntilRef.current = performance.now() + 110;
 
           try {
             const payload: PersistedOrbPos = { edge: nearestEdge, y: snappedY };
@@ -155,9 +180,24 @@ export function useDraggableEdgeOrb({
         }
       };
 
-      window.addEventListener('pointermove', onPointerMove);
+      const cancelDrag = () => {
+        cleanup();
+        if (hasMoved) {
+          setIsDragging(false);
+          const { w, h } = getViewport();
+          const nearestEdge: OrbEdge = latestX + width / 2 < w / 2 ? 'left' : 'right';
+          setPos({
+            edge: nearestEdge,
+            x: computeSnappedX(nearestEdge, width, w),
+            y: clamp(latestY, TOP_SAFE, h - height - BOTTOM_SAFE),
+          });
+        }
+      };
+
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
       window.addEventListener('pointerup', finishDrag);
-      window.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('pointercancel', cancelDrag);
+      window.addEventListener('blur', cancelDrag);
     },
     [dragThresholdPx, height, storageKey, width]
   );

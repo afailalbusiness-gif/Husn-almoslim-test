@@ -5,7 +5,22 @@ import type { DailyTasbihLog } from '../types/hisn';
 import { getLocalDateKey } from '../utils/sunnahStorage';
 
 export const CHALLENGE_PROFILE_CACHE_KEY = 'hisn_challenge_profile_cache_v1';
-export const CHALLENGE_SYNC_BATCH_THRESHOLD = 30;
+export const CHALLENGE_LEADERBOARD_CACHE_PREFIX = 'hisn_challenge_lb_cache_v1_';
+
+/** Batch automatic background writes every 100 tasbihat to maximize free-tier user capacity */
+export const CHALLENGE_SYNC_BATCH_THRESHOLD = 100;
+/** Minimum pending delta required to trigger a hide/unmount flush */
+export const CHALLENGE_MIN_FLUSH_DELTA = 15;
+/** Minimum gap between automatic background writes (ms) */
+export const CHALLENGE_SYNC_COOLDOWN_MS = 60_000;
+/** Reuse cached leaderboard results for 3 minutes before re-reading Firestore */
+export const LEADERBOARD_CACHE_TTL_MS = 180_000;
+/** Reuse cached own-profile metadata for 12 hours to avoid redundant getDoc reads on every visit */
+export const PROFILE_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+/** Cooldown between manual leaderboard refresh taps */
+export const LEADERBOARD_REFRESH_COOLDOWN_MS = 20_000;
+
+export type LeaderboardTimeFilter = 'daily' | 'weekly' | 'monthly';
 
 export interface ChallengeProfileCache {
   uid: string;
@@ -13,6 +28,25 @@ export interface ChallengeProfileCache {
   avatarColor: string;
   lastSyncedTotal: number;
   lastSyncedDate: string;
+  lastSyncedAt?: number;
+  loadedAt?: number;
+}
+
+export interface CachedLeaderboardEntry {
+  uid: string;
+  displayName: string;
+  avatarColor: string;
+  dailyScore: number;
+  weeklyScore: number;
+  monthlyScore: number;
+  totalScore: number;
+  streak: number;
+  lastActiveDate: string;
+}
+
+interface LeaderboardCachePayload {
+  fetchedAt: number;
+  rows: CachedLeaderboardEntry[];
 }
 
 export interface ChallengeUserStats {
@@ -103,6 +137,8 @@ export function loadChallengeProfileCache(expectedUid?: string): ChallengeProfil
       avatarColor: String(parsed.avatarColor || 'from-emerald-500 to-teal-700'),
       lastSyncedTotal: Number(parsed.lastSyncedTotal) || 0,
       lastSyncedDate: String(parsed.lastSyncedDate || ''),
+      lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : undefined,
+      loadedAt: typeof parsed.loadedAt === 'number' ? parsed.loadedAt : undefined,
     };
   } catch {
     return null;
@@ -127,12 +163,85 @@ export function clearChallengeProfileCache(): void {
   }
 }
 
+export function loadLeaderboardCache(
+  filter: LeaderboardTimeFilter,
+  allowStale = false
+): { rows: CachedLeaderboardEntry[]; fetchedAt: number; isFresh: boolean } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${CHALLENGE_LEADERBOARD_CACHE_PREFIX}${filter}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LeaderboardCachePayload>;
+    if (!parsed || typeof parsed.fetchedAt !== 'number' || !Array.isArray(parsed.rows)) {
+      return null;
+    }
+    const isFresh = Date.now() - parsed.fetchedAt < LEADERBOARD_CACHE_TTL_MS;
+    if (!isFresh && !allowStale) {
+      return null;
+    }
+    return {
+      rows: parsed.rows as CachedLeaderboardEntry[],
+      fetchedAt: parsed.fetchedAt,
+      isFresh,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLeaderboardCache(
+  filter: LeaderboardTimeFilter,
+  rows: CachedLeaderboardEntry[]
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload: LeaderboardCachePayload = {
+      fetchedAt: Date.now(),
+      rows: rows.slice(0, 25),
+    };
+    localStorage.setItem(`${CHALLENGE_LEADERBOARD_CACHE_PREFIX}${filter}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function patchLeaderboardCacheUser(entry: CachedLeaderboardEntry): void {
+  if (typeof window === 'undefined') return;
+  const filters: LeaderboardTimeFilter[] = ['daily', 'weekly', 'monthly'];
+  for (const filter of filters) {
+    const cached = loadLeaderboardCache(filter, true);
+    if (!cached) continue;
+    const scoreField =
+      filter === 'daily'
+        ? 'dailyScore'
+        : filter === 'weekly'
+          ? 'weeklyScore'
+          : 'monthlyScore';
+    const nextRows = [...cached.rows];
+    const idx = nextRows.findIndex((r) => r.uid === entry.uid);
+    if (idx >= 0) {
+      nextRows[idx] = { ...nextRows[idx], ...entry };
+    } else if (nextRows.length < 25 || entry[scoreField] >= (nextRows[nextRows.length - 1]?.[scoreField] ?? 0)) {
+      nextRows.push(entry);
+    }
+    nextRows.sort((a, b) => (b[scoreField] || 0) - (a[scoreField] || 0));
+    try {
+      const payload: LeaderboardCachePayload = {
+        fetchedAt: cached.fetchedAt,
+        rows: nextRows.slice(0, 25),
+      };
+      localStorage.setItem(`${CHALLENGE_LEADERBOARD_CACHE_PREFIX}${filter}`, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
 let backgroundSyncInFlight = false;
 
 /**
- * Keeps the user's shared Firestore Challenge leaderboard record synchronized even when
- * ChallengeView is not currently mounted (e.g. after tapping FloatingTasbihService or
- * FloatingCapsuleService outside/over other apps, or inside Adhkar chapters).
+ * Keeps the user's shared Firestore Challenge leaderboard record synchronized with strict
+ * batching (100 tasbihat) and cooldown (60s) to stretch the free-tier quota across maximum users.
  */
 export async function syncChallengeScoresInBackground(
   user: User | null,
@@ -164,10 +273,13 @@ export async function syncChallengeScoresInBackground(
       const remote = snap.data();
       cache = {
         uid,
-        displayName: String(remote.displayName || user.displayName || options.defaultDisplayName || 'مشارك').slice(0, 60),
+        displayName: String(
+          remote.displayName || user.displayName || options.defaultDisplayName || 'مشارك'
+        ).slice(0, 60),
         avatarColor: String(remote.avatarColor || 'from-emerald-500 to-teal-700'),
         lastSyncedTotal: Number(remote.totalScore) || 0,
         lastSyncedDate: String(remote.lastActiveDate || ''),
+        loadedAt: Date.now(),
       };
       saveChallengeProfileCache(cache);
     }
@@ -182,9 +294,13 @@ export async function syncChallengeScoresInBackground(
       }
     })();
 
+    const msSinceLastSync = cache.lastSyncedAt ? Date.now() - cache.lastSyncedAt : Infinity;
+    const isCooldownOver = msSinceLastSync >= CHALLENGE_SYNC_COOLDOWN_MS;
+
     const shouldSync = options.force
-      ? pendingDelta > 0 || hasPendingNativeFlag
-      : pendingDelta >= CHALLENGE_SYNC_BATCH_THRESHOLD || (hasPendingNativeFlag && pendingDelta > 0);
+      ? pendingDelta >= CHALLENGE_MIN_FLUSH_DELTA || (hasPendingNativeFlag && pendingDelta > 0)
+      : (pendingDelta >= CHALLENGE_SYNC_BATCH_THRESHOLD && isCooldownOver) ||
+        (hasPendingNativeFlag && pendingDelta >= CHALLENGE_MIN_FLUSH_DELTA && isCooldownOver);
 
     if (!shouldSync) return;
 
@@ -195,6 +311,7 @@ export async function syncChallengeScoresInBackground(
       'مشارك'
     ).slice(0, 60);
     const nextTotal = Math.max(cache.lastSyncedTotal, stats.totalScore);
+    const now = Date.now();
 
     try {
       await updateDoc(doc(db, 'challengeParticipants', uid), {
@@ -217,6 +334,20 @@ export async function syncChallengeScoresInBackground(
       displayName: cleanName,
       lastSyncedTotal: nextTotal,
       lastSyncedDate: stats.lastActiveDate,
+      lastSyncedAt: now,
+      loadedAt: cache.loadedAt ?? now,
+    });
+
+    patchLeaderboardCacheUser({
+      uid,
+      displayName: cleanName,
+      avatarColor: cache.avatarColor,
+      dailyScore: stats.dailyScore,
+      weeklyScore: stats.weeklyScore,
+      monthlyScore: stats.monthlyScore,
+      totalScore: nextTotal,
+      streak: stats.streak,
+      lastActiveDate: stats.lastActiveDate,
     });
 
     try {

@@ -135,6 +135,7 @@ export interface DailyProgressMap {
 }
 
 export type PopupStyleOption =
+  | 'frosted-mist'
   | 'dynamic-island'
   | 'glass-card'
   | 'side-ribbon'
@@ -222,14 +223,6 @@ export interface LocationSelection {
   adjustments?: PrayerTimeAdjustments;
 }
 
-export type FloatingTasbihShapeOption =
-  | 'classic-ring'
-  | 'golden-rosary'
-  | 'modern-capsule'
-  | 'digital-tally'
-  | 'arabesque-octagram'
-  | 'lotus-mihrab';
-
 export interface AppSettings {
   theme: ThemeId;
   customAccent: string | null;
@@ -243,7 +236,6 @@ export interface AppSettings {
   popupIconStyle?: PopupIconStyleOption;
   popupDefaultTarget?: number; // 0 = auto random
   popupPosition?: PopupPositionOption;
-  floatingTasbihShape?: FloatingTasbihShapeOption;
   chapterLayout?: ChapterLayoutMode;
   uiStyle?: UiStyleMode;
 }

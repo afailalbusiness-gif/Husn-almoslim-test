@@ -300,7 +300,7 @@ export const SavedMediaGalleryView: React.FC<SavedMediaGalleryViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setLightboxEntryId(entry.id)}
-                        className="absolute bottom-2 start-2 w-8 h-8 rounded-full bg-black/60 text-white border border-white/20 flex items-center justify-center cursor-pointer backdrop-blur-sm"
+                        className="absolute bottom-2 start-2 w-8 h-8 rounded-full bg-black/80 text-white border border-white/20 flex items-center justify-center cursor-pointer"
                         aria-label="تكبير الصورة"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
@@ -317,9 +317,9 @@ export const SavedMediaGalleryView: React.FC<SavedMediaGalleryViewProps> = ({
                   ) : null}
 
                   <span
-                    className="absolute top-2 end-2 px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 backdrop-blur-md border border-white/15"
+                    className="absolute top-2 end-2 px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 border border-white/15"
                     style={{
-                      backgroundColor: 'rgba(8, 12, 20, 0.72)',
+                      backgroundColor: 'rgba(8, 12, 20, 0.88)',
                       color: entry.kind === 'video' ? 'var(--accent)' : 'var(--accent-gold)',
                     }}
                   >
@@ -334,11 +334,11 @@ export const SavedMediaGalleryView: React.FC<SavedMediaGalleryViewProps> = ({
 
                 <div className="p-3 space-y-2.5 flex-1 flex flex-col">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <p className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--text-primary)' }}>
                       {entry.title}
                     </p>
                     <p
-                      className="text-[10.5px] truncate tabular-nums mt-0.5"
+                      className="text-[10.5px] leading-snug whitespace-normal break-words tabular-nums mt-0.5"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {entry.reciterName} · {entry.formatLabel} · {formatFileSize(entry.sizeBytes)}

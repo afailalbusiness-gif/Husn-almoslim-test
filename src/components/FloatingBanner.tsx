@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  BellRing,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Gem,
+  Hash,
   Minimize2,
   Moon,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, type TargetAndTransition, type Transition } from 'motion/react';
 import type {
   LanguageCode,
   PopupAnimationOption,
@@ -23,6 +23,7 @@ import { isRtlLanguage } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
 import { useDraggableVerticalPopup } from '../utils/draggablePopup';
+import { TasbihRippleButton } from './TasbihRippleButton';
 
 export interface ActiveBannerAlert {
   id: string;
@@ -52,64 +53,66 @@ interface FloatingBannerProps {
   onTapTasbih: () => void;
 }
 
-const POPUP_QUICK_TARGETS = [5, 10, 15, 20, 30, 33, 50, 100] as const;
+const POPUP_QUICK_TARGETS = [3, 5, 10, 15, 20, 30, 33, 50, 100, 1000] as const;
+
+const FAST_EXIT_TRANSITION: Transition = { duration: 0.14, ease: [0.4, 0, 1, 1] };
 
 const ANIMATION_VARIANTS: Record<
   PopupAnimationOption,
   {
-    initial: Record<string, number>;
-    animate: Record<string, number | number[]>;
-    exit: Record<string, number>;
-    transition: Record<string, unknown>;
+    initial: TargetAndTransition;
+    animate: TargetAndTransition;
+    exit: TargetAndTransition;
+    transition: Transition;
   }
 > = {
   'slide-top': {
-    initial: { opacity: 0, y: -36, scale: 0.96 },
+    initial: { opacity: 0, y: -32, scale: 0.96 },
     animate: { opacity: 1, y: 0, scale: 1 },
-    exit: { opacity: 0, y: -30, scale: 0.96 },
-    transition: { duration: 0.26, ease: [0.16, 1, 0.3, 1] },
-  },
-  'glow-fade': {
-    initial: { opacity: 0, scale: 0.93 },
-    animate: { opacity: 1, scale: [0.93, 1.02, 1] },
-    exit: { opacity: 0, scale: 0.94 },
-    transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] },
-  },
-  'elastic-bounce': {
-    initial: { opacity: 0, y: -42, scale: 0.84 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    exit: { opacity: 0, y: -28, scale: 0.86 },
-    transition: { type: 'spring', stiffness: 370, damping: 20, mass: 0.9 },
-  },
-  'center-expand': {
-    initial: { opacity: 0, scale: 0.74 },
-    animate: { opacity: 1, scale: 1 },
-    exit: { opacity: 0, scale: 0.78 },
+    exit: { opacity: 0, y: -22, scale: 0.96, transition: FAST_EXIT_TRANSITION },
     transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
   },
-  'bottom-rise': {
-    initial: { opacity: 0, y: 42, scale: 0.95 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    exit: { opacity: 0, y: 36, scale: 0.95 },
+  'glow-fade': {
+    initial: { opacity: 0, scale: 0.94 },
+    animate: { opacity: 1, scale: [0.94, 1.02, 1] },
+    exit: { opacity: 0, scale: 0.95, transition: FAST_EXIT_TRANSITION },
     transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] },
+  },
+  'elastic-bounce': {
+    initial: { opacity: 0, y: -38, scale: 0.86 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    exit: { opacity: 0, y: -22, scale: 0.9, transition: FAST_EXIT_TRANSITION },
+    transition: { type: 'spring', stiffness: 360, damping: 22, mass: 0.9 },
+  },
+  'center-expand': {
+    initial: { opacity: 0, scale: 0.8 },
+    animate: { opacity: 1, scale: 1 },
+    exit: { opacity: 0, scale: 0.88, transition: FAST_EXIT_TRANSITION },
+    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+  },
+  'bottom-rise': {
+    initial: { opacity: 0, y: 38, scale: 0.96 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    exit: { opacity: 0, y: 24, scale: 0.96, transition: FAST_EXIT_TRANSITION },
+    transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] },
   },
   'side-glide': {
-    initial: { opacity: 0, x: 56, scale: 0.96 },
+    initial: { opacity: 0, x: 48, scale: 0.96 },
     animate: { opacity: 1, x: 0, scale: 1 },
-    exit: { opacity: 0, x: -56, scale: 0.96 },
-    transition: { duration: 0.26, ease: [0.16, 1, 0.3, 1] },
+    exit: { opacity: 0, x: -36, scale: 0.96, transition: FAST_EXIT_TRANSITION },
+    transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
   },
   'flip-unfold': {
-    initial: { opacity: 0, rotateX: -28, scale: 0.9 },
+    initial: { opacity: 0, rotateX: -24, scale: 0.92 },
     animate: { opacity: 1, rotateX: 0, scale: 1 },
-    exit: { opacity: 0, rotateX: 24, scale: 0.9 },
-    transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] },
+    exit: { opacity: 0, rotateX: 16, scale: 0.94, transition: FAST_EXIT_TRANSITION },
+    transition: { duration: 0.26, ease: [0.16, 1, 0.3, 1] },
   },
   'ripple-bloom': {
-    initial: { opacity: 0, scale: 0.82 },
-    animate: { opacity: 1, scale: [0.82, 1.04, 1] },
-    exit: { opacity: 0, scale: 0.85 },
-    transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+    initial: { opacity: 0, scale: 0.85 },
+    animate: { opacity: 1, scale: [0.85, 1.03, 1] },
+    exit: { opacity: 0, scale: 0.9, transition: FAST_EXIT_TRANSITION },
+    transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
   },
 };
 
@@ -123,8 +126,8 @@ function getPopupThemeVariables(
       '--accent-gold': '#F59E0B',
       '--accent-gold-rgb': '245, 158, 11',
       '--accent-contrast': '#031711',
-      '--bg-surface': 'rgba(13, 42, 34, 0.9)',
-      '--bg-surface-strong': 'rgba(8, 28, 23, 0.96)',
+      '--bg-surface': 'rgba(13, 42, 34, 0.92)',
+      '--bg-surface-strong': 'rgba(8, 28, 23, 0.97)',
       '--text-primary': '#ECFDF5',
       '--text-secondary': '#A7F3D0',
       '--text-muted': '#6EE7B7',
@@ -139,8 +142,8 @@ function getPopupThemeVariables(
       '--accent-gold': '#FBBF24',
       '--accent-gold-rgb': '251, 191, 36',
       '--accent-contrast': '#061524',
-      '--bg-surface': 'rgba(17, 29, 58, 0.9)',
-      '--bg-surface-strong': 'rgba(11, 19, 41, 0.96)',
+      '--bg-surface': 'rgba(17, 29, 58, 0.92)',
+      '--bg-surface-strong': 'rgba(11, 19, 41, 0.97)',
       '--text-primary': '#F0F9FF',
       '--text-secondary': '#BAE6FD',
       '--text-muted': '#7DD3FC',
@@ -155,8 +158,8 @@ function getPopupThemeVariables(
       '--accent-gold': '#FDE68A',
       '--accent-gold-rgb': '253, 230, 138',
       '--accent-contrast': '#241404',
-      '--bg-surface': 'rgba(46, 30, 16, 0.92)',
-      '--bg-surface-strong': 'rgba(30, 19, 9, 0.96)',
+      '--bg-surface': 'rgba(46, 30, 16, 0.94)',
+      '--bg-surface-strong': 'rgba(30, 19, 9, 0.97)',
       '--text-primary': '#FFFBEB',
       '--text-secondary': '#FDE68A',
       '--text-muted': '#FCD34D',
@@ -171,8 +174,8 @@ function getPopupThemeVariables(
       '--accent-gold': '#FCD34D',
       '--accent-gold-rgb': '252, 211, 77',
       '--accent-contrast': '#280B1C',
-      '--bg-surface': 'rgba(48, 21, 36, 0.92)',
-      '--bg-surface-strong': 'rgba(32, 12, 23, 0.96)',
+      '--bg-surface': 'rgba(48, 21, 36, 0.94)',
+      '--bg-surface-strong': 'rgba(32, 12, 23, 0.97)',
       '--text-primary': '#FDF2F8',
       '--text-secondary': '#FBCFE8',
       '--text-muted': '#F9A8D4',
@@ -187,8 +190,8 @@ function getPopupThemeVariables(
       '--accent-gold': '#F59E0B',
       '--accent-gold-rgb': '245, 158, 11',
       '--accent-contrast': '#1B0E38',
-      '--bg-surface': 'rgba(35, 24, 62, 0.92)',
-      '--bg-surface-strong': 'rgba(22, 15, 42, 0.96)',
+      '--bg-surface': 'rgba(35, 24, 62, 0.94)',
+      '--bg-surface-strong': 'rgba(22, 15, 42, 0.97)',
       '--text-primary': '#F5F3FF',
       '--text-secondary': '#DDD6FE',
       '--text-muted': '#C4B5FD',
@@ -198,18 +201,18 @@ function getPopupThemeVariables(
   }
   if (themeId === 'ivory-gold') {
     return {
-      '--accent': '#B45309',
-      '--accent-rgb': '180, 83, 9',
-      '--accent-gold': '#047857',
-      '--accent-gold-rgb': '4, 120, 87',
-      '--accent-contrast': '#FFFBEB',
-      '--bg-surface': 'rgba(253, 248, 237, 0.96)',
-      '--bg-surface-strong': 'rgba(255, 252, 245, 0.98)',
-      '--text-primary': '#291D0E',
-      '--text-secondary': '#6B4E2E',
-      '--text-muted': '#8C6D46',
-      '--border-luminous': 'rgba(180, 83, 9, 0.44)',
-      '--border-subtle': 'rgba(180, 83, 9, 0.2)',
+      '--accent': '#D97706',
+      '--accent-rgb': '217, 119, 6',
+      '--accent-gold': '#F59E0B',
+      '--accent-gold-rgb': '245, 158, 11',
+      '--accent-contrast': '#1C1307',
+      '--bg-surface': 'rgba(28, 24, 18, 0.96)',
+      '--bg-surface-strong': 'rgba(20, 17, 12, 0.98)',
+      '--text-primary': '#FFFBEB',
+      '--text-secondary': '#FDE68A',
+      '--text-muted': '#D97706',
+      '--border-luminous': 'rgba(217, 119, 6, 0.44)',
+      '--border-subtle': 'rgba(217, 119, 6, 0.2)',
     } as React.CSSProperties;
   }
   return undefined;
@@ -271,7 +274,7 @@ const PopupIconGlyph: React.FC<{
       </svg>
     );
   }
-  return <BellRing className={className} />;
+  return <Moon className={className} />;
 };
 
 function getShapeGeometry(iconStyle: PopupIconStyleOption): {
@@ -301,9 +304,9 @@ function getShapeGeometry(iconStyle: PopupIconStyleOption): {
               fillOpacity="0.35"
             />
             <path
-              d="M 67 20 L 69 24 L 73 26 L 69 28 L 67 32 L 65 28 L 61 26 L 65 24 Z"
+              d="M 67 21 L 68.2 24.2 L 71.5 24.6 L 69.1 26.8 L 69.7 30 L 67 28.4 L 64.3 30 L 64.9 26.8 L 62.5 24.6 L 65.8 24.2 Z"
               fill="var(--accent-gold)"
-              fillOpacity="0.7"
+              fillOpacity="0.75"
             />
           </>
         ),
@@ -352,13 +355,26 @@ function getShapeGeometry(iconStyle: PopupIconStyleOption): {
       };
     case 'bell':
     default:
+      // Sleek luminous circular Islamic seal with soft crescent moon
       return {
         outerPath:
-          'M 50 10 C 66 10 75 24 76 46 C 77 61 84 71 89 77 L 11 77 C 16 71 23 61 24 46 C 25 24 34 10 50 10 Z',
+          'M 50 8 A 42 42 0 1 1 49.99 8 Z',
         innerDetail: (
           <>
-            <circle cx="50" cy="11" r="3.4" fill="var(--accent-gold)" fillOpacity="0.75" />
-            <path d="M 41 79 A 9 8 0 0 0 59 79" stroke="var(--accent-gold)" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+            <circle
+              cx="50"
+              cy="50"
+              r="34"
+              stroke="var(--accent-gold)"
+              strokeOpacity="0.34"
+              strokeWidth="1.2"
+              fill="none"
+            />
+            <path
+              d="M 54 19 A 10.5 10.5 0 1 0 60 35 A 8 8 0 1 1 54 19 Z"
+              fill="var(--accent-gold)"
+              fillOpacity="0.72"
+            />
           </>
         ),
       };
@@ -380,15 +396,15 @@ const PopupShapedBadge: React.FC<{
   const fillY = 92 - (82 * Math.max(0, Math.min(100, pct))) / 100;
 
   return (
-    <div className="relative w-[72px] h-[72px] flex items-center justify-center pointer-events-none select-none">
-      <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
+    <div className="relative w-[70px] h-[70px] flex items-center justify-center pointer-events-none select-none bg-transparent">
+      <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible">
         <defs>
           <clipPath id={clipId}>
             <path d={geom.outerPath} />
           </clipPath>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity={isBubble ? 0.38 : 0.28} />
-            <stop offset="100%" stopColor="var(--bg-surface-strong)" stopOpacity="0.96" />
+            <stop offset="0%" stopColor="color-mix(in srgb, var(--bg-surface-strong) 88%, rgba(255, 255, 255, 0.12))" />
+            <stop offset="100%" stopColor="var(--bg-canvas)" />
           </linearGradient>
         </defs>
 
@@ -402,21 +418,21 @@ const PopupShapedBadge: React.FC<{
             width="100"
             height={100 - fillY}
             fill={completed ? 'var(--accent-gold)' : 'var(--accent)'}
-            fillOpacity={completed ? 0.26 : 0.22}
+            fillOpacity={completed ? 0.35 : 0.25}
           />
           <rect
-            x="16"
-            y="82"
-            width="68"
+            x="18"
+            y="81"
+            width="64"
             height="4"
             rx="2"
             fill="var(--accent)"
             fillOpacity="0.22"
           />
           <rect
-            x="16"
-            y="82"
-            width={(68 * Math.max(0, Math.min(100, pct))) / 100}
+            x="18"
+            y="81"
+            width={(64 * Math.max(0, Math.min(100, pct))) / 100}
             height="4"
             rx="2"
             fill={completed ? 'var(--accent-gold)' : 'var(--accent)'}
@@ -429,12 +445,17 @@ const PopupShapedBadge: React.FC<{
           d={geom.outerPath}
           fill="none"
           stroke={completed ? 'var(--accent-gold)' : 'var(--accent)'}
-          strokeWidth="3.2"
+          strokeWidth="2.6"
           strokeLinejoin="round"
+          style={{
+            filter: completed
+              ? 'drop-shadow(0 0 6px rgba(var(--accent-gold-rgb), 0.6))'
+              : 'drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.45))',
+          }}
         />
       </svg>
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center pt-1">
+      <div className="absolute inset-0 flex flex-col items-center justify-center pt-1.5">
         {completed ? (
           <CheckCircle2 className="w-5 h-5" style={{ color: 'var(--accent-gold)' }} />
         ) : (
@@ -442,7 +463,7 @@ const PopupShapedBadge: React.FC<{
             className="text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-md leading-none"
             style={{
               color: 'var(--text-primary)',
-              textShadow: '0 1px 3px rgba(0,0,0,0.65)',
+              textShadow: '0 1px 3px rgba(0,0,0,0.6)',
             }}
             dir="ltr"
           >
@@ -458,21 +479,20 @@ const PopupCardIconBadge: React.FC<{
   iconStyle: PopupIconStyleOption;
   completed?: boolean;
   sizeClass?: string;
-}> = ({ iconStyle, completed, sizeClass = 'w-10 h-10' }) => {
+}> = ({ iconStyle, completed, sizeClass = 'w-9 h-9' }) => {
   const geom = getShapeGeometry(iconStyle);
   return (
     <div
-      className={`relative ${sizeClass} flex items-center justify-center shrink-0 breathing-active`}
+      className={`relative ${sizeClass} flex items-center justify-center shrink-0`}
       style={{ color: completed ? 'var(--accent-gold)' : 'var(--accent)' }}
     >
-      <span className="ripple-ring" aria-hidden="true" />
       <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" aria-hidden="true">
         <path
           d={geom.outerPath}
-          fill={completed ? 'rgba(var(--accent-gold-rgb), 0.24)' : 'rgba(var(--accent-rgb), 0.20)'}
+          fill={completed ? 'rgba(var(--accent-gold-rgb), 0.16)' : 'rgba(var(--accent-rgb), 0.12)'}
           stroke={completed ? 'var(--accent-gold)' : 'var(--accent)'}
-          strokeOpacity="0.65"
-          strokeWidth="3.5"
+          strokeOpacity="0.45"
+          strokeWidth="2.4"
           strokeLinejoin="round"
         />
       </svg>
@@ -480,16 +500,6 @@ const PopupCardIconBadge: React.FC<{
         <PopupIconGlyph iconStyle={iconStyle} completed={completed} className="w-4 h-4" />
       </span>
     </div>
-  );
-};
-
-const TapRippleBurst: React.FC<{ burstKey: number }> = ({ burstKey }) => {
-  if (burstKey <= 0) return null;
-  return (
-    <React.Fragment key={burstKey}>
-      <span className="tap-burst-ring" aria-hidden="true" />
-      <span className="tap-burst-ring-delayed" aria-hidden="true" />
-    </React.Fragment>
   );
 };
 
@@ -507,12 +517,14 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
   onDismiss,
   onTapTasbih,
 }) => {
-  const [burstKey, setBurstKey] = useState(0);
   const [isGemExpanded, setIsGemExpanded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isQuickTargetsOpen, setIsQuickTargetsOpen] = useState(false);
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const [isHorizontalSwiping, setIsHorizontalSwiping] = useState(false);
+  const [isSwipeExiting, setIsSwipeExiting] = useState(false);
   const swipeTimerRef = useRef<number | null>(null);
+  const topPxRef = useRef(0);
   const prevPopupStyleRef = useRef<PopupStyleOption>(popupStyle);
   const meaningDir = isRtlLanguage(language) ? 'rtl' : 'ltr';
   const themeVars = getPopupThemeVariables(popupColorTheme);
@@ -532,20 +544,48 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     onSnapPreset: onChangePopupPosition,
   });
 
-  useEffect(() => {
-    setIsMinimized(false);
-    setIsGemExpanded(false);
-    setSwipeOffsetX(0);
-    setIsHorizontalSwiping(false);
+  topPxRef.current = popupPos.topPx;
+
+  const clearSwipeTimer = () => {
     if (swipeTimerRef.current !== null) {
       window.clearTimeout(swipeTimerRef.current);
       swipeTimerRef.current = null;
     }
-  }, [alert?.id]);
+  };
+
+  const handleMinimize = (preferredEdge?: 'left' | 'right') => {
+    clearSwipeTimer();
+    setIsQuickTargetsOpen(false);
+    setSwipeOffsetX(0);
+    setIsHorizontalSwiping(false);
+    setIsSwipeExiting(false);
+    const targetEdge = preferredEdge ?? gemOrb.edge;
+    gemOrb.snapToEdge(targetEdge, Math.round(topPxRef.current));
+    if (popupStyle === 'floating-bubble') {
+      setIsGemExpanded(false);
+    } else {
+      setIsMinimized(true);
+    }
+  };
+
+  useEffect(() => {
+    setIsMinimized(false);
+    setIsGemExpanded(false);
+    setIsQuickTargetsOpen(false);
+    setSwipeOffsetX(0);
+    setIsHorizontalSwiping(false);
+    setIsSwipeExiting(false);
+    clearSwipeTimer();
+  }, [alert?.id, alert?.animNonce]);
 
   useEffect(() => {
     if (prevPopupStyleRef.current !== popupStyle) {
       prevPopupStyleRef.current = popupStyle;
+      setIsQuickTargetsOpen(false);
+      setSwipeOffsetX(0);
+      setIsHorizontalSwiping(false);
+      setIsSwipeExiting(false);
+      clearSwipeTimer();
       if (popupStyle === 'floating-bubble') {
         setIsMinimized(false);
         setIsGemExpanded(false);
@@ -557,13 +597,12 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
   useEffect(() => {
     return () => {
-      if (swipeTimerRef.current !== null) {
-        window.clearTimeout(swipeTimerRef.current);
-      }
+      clearSwipeTimer();
     };
   }, []);
 
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isSwipeExiting) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (
@@ -574,84 +613,110 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
       return;
     }
 
+    const activePointerId = e.pointerId;
     const startX = e.clientX;
     const startY = e.clientY;
-    const currentEl = e.currentTarget;
+    const startTime = performance.now();
     let axisLock: 'none' | 'h' | 'v' = 'none';
     let lastDx = 0;
+    let verticalDragSession: ReturnType<typeof popupPos.beginVerticalDrag> | null = null;
 
-    try {
-      currentEl?.setPointerCapture?.(e.pointerId);
-    } catch {
-      // Fallback
-    }
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+    };
 
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== activePointerId) return;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
 
       if (axisLock === 'none') {
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        if (absDx < 8 && absDy < 8) return;
+        if (absDx >= absDy * 1.1) {
           axisLock = 'h';
           setIsHorizontalSwiping(true);
-        } else if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        } else {
           axisLock = 'v';
+          verticalDragSession = popupPos.beginVerticalDrag();
         }
       }
+
+      if (ev.cancelable) ev.preventDefault();
 
       if (axisLock === 'h') {
         lastDx = dx;
         setSwipeOffsetX(dx);
+      } else if (axisLock === 'v' && verticalDragSession) {
+        verticalDragSession.update(dy);
       }
     };
 
     const onEnd = (endEvt: PointerEvent) => {
-      try {
-        currentEl?.releasePointerCapture?.(endEvt.pointerId);
-      } catch {
-        // Fallback
+      if (endEvt.pointerId !== activePointerId) return;
+      cleanup();
+
+      if (axisLock === 'v' && verticalDragSession) {
+        verticalDragSession.finish(true);
+        verticalDragSession = null;
+        return;
       }
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onEnd);
-      window.removeEventListener('pointercancel', onEnd);
 
       if (axisLock === 'h') {
+        const elapsed = Math.max(1, performance.now() - startTime);
+        const velocityX = Math.abs(lastDx) / elapsed;
         setIsHorizontalSwiping(false);
-        if (Math.abs(lastDx) >= 68) {
+        const shouldMinimize =
+          Math.abs(lastDx) >= 52 || (Math.abs(lastDx) >= 34 && velocityX >= 0.35);
+
+        if (shouldMinimize) {
           const edge: 'left' | 'right' = lastDx < 0 ? 'left' : 'right';
+          setIsSwipeExiting(true);
           setSwipeOffsetX(edge === 'left' ? -360 : 360);
+          clearSwipeTimer();
           swipeTimerRef.current = window.setTimeout(() => {
-            setSwipeOffsetX(0);
-            gemOrb.snapToEdge(edge, Math.round(popupPos.topPx));
-            if (popupStyle === 'floating-bubble') {
-              setIsGemExpanded(false);
-            } else {
-              setIsMinimized(true);
-            }
-          }, 170);
+            swipeTimerRef.current = null;
+            handleMinimize(edge);
+          }, 150);
         } else {
           setSwipeOffsetX(0);
         }
       }
     };
 
-    window.addEventListener('pointermove', onMove);
+    const onCancel = () => {
+      cleanup();
+      if (verticalDragSession) {
+        verticalDragSession.finish(false);
+        verticalDragSession = null;
+      }
+      setIsHorizontalSwiping(false);
+      setSwipeOffsetX(0);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onEnd);
-    window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
   };
 
-  const renderDragBar = () => (
+  const renderDragBar = (compact = false) => (
     <div
       onPointerDown={popupPos.handleDragPointerDown}
       title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
-      className={`flex items-center justify-between gap-2 -mx-1 px-1 pb-2 -mt-1 select-none touch-none ${
-        popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
-      }`}
+      className={`flex items-center justify-between gap-2 -mx-1 px-1 ${
+        compact ? 'pb-1 -mt-0.5' : 'pb-1.5 -mt-1'
+      } select-none touch-none ${popupPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
     >
       <button
         type="button"
         data-no-popup-drag="true"
         disabled={!popupPos.canMoveUp}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           popupPos.nudgeByPresetStep('up');
@@ -664,10 +729,10 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
         <ChevronUp className="w-3.5 h-3.5" />
       </button>
 
-      <div className="flex-1 flex items-center justify-center py-1" aria-hidden="true">
+      <div className="flex-1 flex items-center justify-center py-0.5" aria-hidden="true">
         <span
-          className={`h-1 rounded-full transition-all ${
-            popupPos.isDragging ? 'w-14 opacity-95' : 'w-10 opacity-45'
+          className={`h-[3px] rounded-full transition-all ${
+            popupPos.isDragging ? 'w-12 opacity-90' : 'w-8 opacity-30'
           }`}
           style={{
             backgroundColor: popupPos.isDragging ? 'var(--accent)' : 'var(--text-muted)',
@@ -679,6 +744,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
         type="button"
         data-no-popup-drag="true"
         disabled={!popupPos.canMoveDown}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           popupPos.nudgeByPresetStep('down');
@@ -695,8 +761,17 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
 
   const handleTap = () => {
     if (!alert || alert.completed) return;
-    setBurstKey((k) => k + 1);
     onTapTasbih();
+  };
+
+  const handleSafeDismiss = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    clearSwipeTimer();
+    setIsQuickTargetsOpen(false);
+    setSwipeOffsetX(0);
+    setIsHorizontalSwiping(false);
+    setIsSwipeExiting(false);
+    onDismiss();
   };
 
   const pct = alert
@@ -704,84 +779,306 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
     : 0;
 
   const anim = ANIMATION_VARIANTS[popupAnimation] || ANIMATION_VARIANTS['slide-top'];
-  const stableMotionKey = `${alert?.id ?? 'none'}-${alert?.animNonce ?? 0}`;
-  const swipeTransformStyle: React.CSSProperties = {
-    transform: swipeOffsetX !== 0 ? `translateX(${swipeOffsetX}px)` : undefined,
-    opacity:
-      swipeOffsetX !== 0 ? Math.max(0.18, 1 - Math.abs(swipeOffsetX) / 260) : undefined,
+  const stableMotionKey = `${alert?.id ?? 'none'}-${popupStyle}-${alert?.animNonce ?? 0}`;
+
+  // ONLY transition `top` on motion.div — never `opacity` or `transform` (they conflict with Framer Motion exit and leave stuck ghost overlays!)
+  const positionOnlyTransition = popupPos.isDragging
+    ? 'none'
+    : 'top 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+  // Swipe horizontal offset lives on an inner wrapper so it never fights Framer Motion exit opacity/transform
+  const innerSwipeStyle: React.CSSProperties | undefined =
+    swipeOffsetX !== 0 || isSwipeExiting
+      ? {
+          transform: `translateX(${swipeOffsetX}px)`,
+          opacity: isSwipeExiting ? 0 : Math.max(0.25, 1 - Math.abs(swipeOffsetX) / 260),
+          transition: isHorizontalSwiping
+            ? 'none'
+            : 'transform 160ms ease-out, opacity 150ms ease-out',
+          pointerEvents: isSwipeExiting ? 'none' : undefined,
+        }
+      : undefined;
+
+  const renderTargetButton = (frosted = false) => {
+    if (!onChangeTarget || !alert || alert.completed) return null;
+    const btnBg = frosted
+      ? 'color-mix(in srgb, var(--bg-canvas) 28%, rgba(255, 255, 255, 0.08))'
+      : 'var(--bg-canvas)';
+    const btnBorder = frosted
+      ? 'color-mix(in srgb, var(--border-subtle) 55%, rgba(255, 255, 255, 0.24))'
+      : 'var(--border-subtle)';
+
+    return (
+      <button
+        type="button"
+        data-no-popup-drag="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsQuickTargetsOpen((prev) => !prev);
+        }}
+        className="h-7 px-2 rounded-lg border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0 select-none"
+        style={{
+          backgroundColor: isQuickTargetsOpen
+            ? 'rgba(var(--accent-gold-rgb), 0.18)'
+            : btnBg,
+          borderColor: isQuickTargetsOpen
+            ? 'rgba(var(--accent-gold-rgb), 0.65)'
+            : btnBorder,
+          color: isQuickTargetsOpen ? 'var(--accent-gold)' : 'var(--text-secondary)',
+        }}
+        aria-label={`${t.floatingTasbihTargetLabel}: ${alert.targetCount}`}
+        title={
+          isRtlLanguage(language)
+            ? `تغيير الهدف (الحالي: ${alert.targetCount})`
+            : `Change Target (${alert.targetCount})`
+        }
+      >
+        <Hash className="w-3 h-3 text-[var(--accent-gold)]" />
+        <span>{alert.targetCount}</span>
+        <ChevronDown
+          className={`w-3 h-3 opacity-60 transition-transform duration-150 ${
+            isQuickTargetsOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+    );
   };
 
-  const renderTargetSelector = (currentTarget: number) => {
-    if (!onChangeTarget) return null;
+  const renderQuickTargetsStrip = (frosted = false) => {
+    if (!onChangeTarget || !alert || alert.completed) return null;
     return (
-      <div
-        data-no-popup-drag="true"
-        className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5"
-        dir="ltr"
-      >
-        {POPUP_QUICK_TARGETS.map((cnt) => {
-          const active = currentTarget === cnt;
-          return (
-            <button
-              key={cnt}
-              type="button"
+      <AnimatePresence initial={false}>
+        {isQuickTargetsOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <div
               data-no-popup-drag="true"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChangeTarget(cnt);
-              }}
-              className="h-7 px-1 rounded-lg border text-[11px] font-bold tabular-nums cursor-pointer transition-all active:scale-95 flex items-center justify-center"
-              style={{
-                backgroundColor: active
-                  ? 'rgba(var(--accent-gold-rgb), 0.22)'
-                  : 'var(--bg-surface)',
-                borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
-              }}
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 touch-pan-x"
+              dir="ltr"
             >
-              {cnt}
-            </button>
-          );
-        })}
+              {POPUP_QUICK_TARGETS.map((cnt) => {
+                const active = alert.targetCount === cnt;
+                return (
+                  <button
+                    key={cnt}
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onChangeTarget(cnt);
+                      setIsQuickTargetsOpen(false);
+                    }}
+                    className="shrink-0 min-w-[36px] h-7 px-2 rounded-lg border text-[10.5px] font-bold tabular-nums cursor-pointer transition-all active:scale-95 flex items-center justify-center"
+                    style={{
+                      backgroundColor: active
+                        ? 'rgba(var(--accent-gold-rgb), 0.22)'
+                        : frosted
+                        ? 'color-mix(in srgb, var(--bg-canvas) 32%, rgba(255, 255, 255, 0.08))'
+                        : 'var(--bg-canvas)',
+                      borderColor: active
+                        ? 'rgba(var(--accent-gold-rgb), 0.65)'
+                        : frosted
+                        ? 'color-mix(in srgb, var(--border-subtle) 55%, rgba(255, 255, 255, 0.2))'
+                        : 'var(--border-subtle)',
+                      color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {cnt}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  };
+
+  // Backward compatible alias that expands the compact strip instead of rendering a duplicate row
+  const renderTargetSelector = (_currentTarget: number, frosted = false) => {
+    return renderQuickTargetsStrip(frosted);
+  };
+
+  const renderControlButtons = (roundedClass = 'rounded-xl', frosted = false) => {
+    const btnBg = frosted
+      ? 'color-mix(in srgb, var(--bg-canvas) 28%, rgba(255, 255, 255, 0.08))'
+      : 'var(--bg-canvas)';
+    const btnBorder = frosted
+      ? 'color-mix(in srgb, var(--border-subtle) 55%, rgba(255, 255, 255, 0.24))'
+      : 'var(--border-subtle)';
+    return (
+      <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+        <button
+          type="button"
+          data-no-popup-drag="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleMinimize();
+          }}
+          className={`w-7 h-7 ${roundedClass} flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 active:scale-90 transition-all shrink-0 border`}
+          style={{
+            backgroundColor: btnBg,
+            borderColor: btnBorder,
+            color: 'var(--text-secondary)',
+          }}
+          aria-label={t.popupMinimizeBtn}
+          title={t.popupMinimizeBtn}
+        >
+          <Minimize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          data-no-popup-drag="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={handleSafeDismiss}
+          className={`w-7 h-7 ${roundedClass} flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 active:scale-90 transition-all shrink-0 border`}
+          style={{
+            backgroundColor: btnBg,
+            borderColor: btnBorder,
+            color: 'var(--text-muted)',
+          }}
+          aria-label={t.bannerDismiss}
+          title={t.bannerDismiss}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
       </div>
+    );
+  };
+
+  const renderDhikrBody = (centered = false, compact = false) => {
+    if (!alert) return null;
+    if (alert.completed) {
+      return (
+        <div className={`flex items-center gap-2 ${centered ? 'justify-center py-1.5' : 'py-1'}`}>
+          <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+          <p className="text-sm font-bold" style={{ color: 'var(--accent-gold)' }}>
+            {t.tasbihCompletedMessage}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className={`space-y-1 ${centered ? 'text-center' : ''}`}>
+        <p
+          dir="rtl"
+          lang="ar"
+          className={`font-amiri whitespace-normal break-words leading-relaxed ${
+            compact ? 'text-[17px] font-bold' : 'banner-dhikr-scaled'
+          }`}
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {alert.dhikrText}
+        </p>
+        {language !== 'ar' && alert.meaning && (
+          <p
+            dir={meaningDir}
+            className={`${compact ? 'text-[11px]' : 'text-xs'} leading-relaxed opacity-85 whitespace-normal break-words`}
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {alert.meaning}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderCircularTapDial = (sizeClass = 'w-14 h-14') => {
+    if (!alert) return null;
+    const dialR = 22;
+    const dialCirc = 2 * Math.PI * dialR;
+    const dialOffset = dialCirc - (pct / 100) * dialCirc;
+    return (
+      <TasbihRippleButton
+        haloShape="circle"
+        onClick={handleTap}
+        disabled={alert.completed}
+        className={`${sizeClass} rounded-full shrink-0 flex items-center justify-center cursor-pointer disabled:cursor-default`}
+        aria-label={t.tapNowLabel}
+      >
+        <svg viewBox="0 0 54 54" className="w-full h-full -rotate-90">
+          <circle
+            cx="27"
+            cy="27"
+            r={dialR}
+            fill="var(--bg-canvas)"
+            stroke="var(--border-subtle)"
+            strokeWidth="3.2"
+          />
+          <circle
+            cx="27"
+            cy="27"
+            r={dialR}
+            fill="none"
+            stroke={alert.completed ? 'var(--accent-gold)' : 'var(--accent)'}
+            strokeWidth="3.6"
+            strokeLinecap="round"
+            strokeDasharray={dialCirc}
+            strokeDashoffset={dialOffset}
+            style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+          />
+        </svg>
+        <span
+          className="absolute inset-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-extrabold tabular-nums"
+          style={{
+            background: alert.completed
+              ? 'var(--accent-gold)'
+              : 'rgba(var(--accent-rgb), 0.14)',
+            color: alert.completed ? 'var(--accent-contrast)' : 'var(--accent)',
+          }}
+          dir="ltr"
+        >
+          {alert.completed ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : (
+            <span>
+              {alert.currentCount}/{alert.targetCount}
+            </span>
+          )}
+        </span>
+      </TasbihRippleButton>
     );
   };
 
   const renderContent = () => {
     if (!alert) return null;
 
-    // Minimized Floating Reminder Icon (outer silhouette itself transforms to match popupIconStyle)
+    // Minimized Floating Reminder Icon (NO rectangular box-shadow!)
     if (isMinimized) {
       return (
         <motion.div
-          key={`${alert.id}-minimized-reminder-badge`}
-          initial={{ opacity: 0, scale: 0.65 }}
+          key={`${alert.id}-minimized-badge`}
+          initial={{ opacity: 0, scale: 0.7 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.65 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          exit={{ opacity: 0, scale: 0.7, transition: FAST_EXIT_TRANSITION }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           role="status"
-          className="fixed z-50 pointer-events-auto"
+          className="fixed z-[60] pointer-events-auto bg-transparent"
           style={{
             ...(themeVars || {}),
             left: `${gemOrb.pos.x}px`,
             top: `${gemOrb.pos.y}px`,
             transition: gemOrb.isDragging
               ? 'none'
-              : 'left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+              : 'left 300ms cubic-bezier(0.22, 1, 0.36, 1), top 300ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          <div className="relative">
+          <div className="relative bg-transparent">
             <button
               type="button"
               data-no-drag="true"
               data-no-popup-drag="true"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDismiss();
-              }}
-              className={`absolute -top-2 ${
-                gemOrb.edge === 'right' ? '-left-2' : '-right-2'
-              } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-90 hover:opacity-100 transition-opacity`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleSafeDismiss}
+              className={`absolute -top-1.5 ${
+                gemOrb.edge === 'right' ? '-left-1.5' : '-right-1.5'
+              } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-95 hover:opacity-100 transition-opacity`}
               style={{
                 borderColor: 'var(--border-luminous)',
                 color: 'var(--text-secondary)',
@@ -799,7 +1096,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 if (gemOrb.shouldBlockClick()) return;
                 setIsMinimized(false);
               }}
-              className={`relative flex items-center justify-center select-none touch-none ${
+              className={`relative flex items-center justify-center select-none touch-none bg-transparent border-0 shadow-none p-0 ${
                 gemOrb.isDragging
                   ? 'scale-105 cursor-grabbing'
                   : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
@@ -821,12 +1118,155 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
       );
     }
 
-    const commonCardTransition =
-      popupPos.isDragging || isHorizontalSwiping
-        ? 'none'
-        : 'top 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+    // 0. Frosted Misty Glass (الزجاج الضبابي الشفاف الموحد مع لوحة المسبحة العائمة)
+    if (popupStyle === 'frosted-mist') {
+      const frostedChipBg = 'color-mix(in srgb, var(--bg-surface-card) 85%, rgba(255, 255, 255, 0.06))';
+      const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 75%, rgba(255, 255, 255, 0.16))';
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(348px,92vw)] max-h-[calc(100vh-120px)] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="rounded-[24px] border flex flex-col overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              background:
+                'linear-gradient(165deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255, 255, 255, 0.08)) 0%, color-mix(in srgb, var(--bg-canvas) 96%, rgba(0, 0, 0, 0.3)) 100%)',
+              color: 'var(--text-primary)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.22))',
+              backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)',
+              isolation: 'isolate',
+              willChange: 'transform',
+              boxShadow:
+                '0 20px 48px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 24px -8px rgba(var(--accent-rgb), 0.28)',
+            }}
+          >
+            {/* Compact Frosted Header + Drag Bar */}
+            <div className="px-3 pt-1.5 pb-2 border-b space-y-1.5" style={{ borderColor: frostedChipBorder }}>
+              {renderDragBar(true)}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <PopupCardIconBadge
+                    iconStyle={popupIconStyle}
+                    completed={alert.completed}
+                    sizeClass="w-8 h-8"
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className="text-[12px] font-bold leading-snug whitespace-normal break-words"
+                      style={{ color: alert.completed ? 'var(--accent-gold)' : 'var(--accent)' }}
+                    >
+                      {alert.categoryLabel}
+                    </div>
+                    <div
+                      className="text-[10.5px] font-bold tabular-nums opacity-85 leading-tight mt-0.5"
+                      style={{ color: alert.completed ? 'var(--accent-gold)' : 'var(--text-secondary)' }}
+                      dir="ltr"
+                    >
+                      {alert.currentCount} / {alert.targetCount}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                  {!alert.completed && renderTargetButton(true)}
+                  {renderControlButtons('rounded-xl', true)}
+                </div>
+              </div>
+              {!alert.completed && renderQuickTargetsStrip(true)}
+            </div>
 
-    // 1. Smart Floating Capsule (الكبسولة الذكية العائمة)
+            {/* Frosted Middle Stage + Progress Line */}
+            <div className="px-3 py-2 space-y-2">
+              <div
+                className="relative rounded-2xl border overflow-hidden"
+                style={{
+                  backgroundColor: frostedChipBg,
+                  borderColor: alert.completed
+                    ? 'rgba(var(--accent-gold-rgb), 0.52)'
+                    : frostedChipBorder,
+                  boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
+                }}
+              >
+                <div className="px-3 py-2">{renderDhikrBody(true)}</div>
+                <div className="h-[2px] w-full" style={{ backgroundColor: 'rgba(255, 255, 255, 0.08)' }}>
+                  <div
+                    className="h-full transition-all duration-150 ease-out"
+                    style={{
+                      width: `${pct}%`,
+                      background: alert.completed
+                        ? 'var(--accent-gold)'
+                        : 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Frosted Footer Bar */}
+            {!alert.completed && (
+              <div
+                className="px-3 py-2 border-t flex items-center gap-2"
+                style={{
+                  borderColor: frostedChipBorder,
+                  backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 24%, transparent)',
+                }}
+              >
+                <button
+                  type="button"
+                  data-no-popup-drag="true"
+                  onClick={handleSafeDismiss}
+                  className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all opacity-80 hover:opacity-100 active:scale-95 shrink-0"
+                  style={{
+                    backgroundColor: frostedChipBg,
+                    borderColor: frostedChipBorder,
+                    color: 'var(--text-secondary)',
+                  }}
+                  aria-label={t.bannerDismiss}
+                  title={t.bannerDismiss}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <TasbihRippleButton
+                  triggerOnPointerDown
+                  onInstantTap={handleTap}
+                  className="flex-1 min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                    color: 'var(--accent-contrast)',
+                    boxShadow: '0 8px 20px -6px rgba(var(--accent-rgb), 0.5)',
+                  }}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{t.tapNowLabel}</span>
+                  <span className="tabular-nums opacity-95" dir="ltr">
+                    ({alert.currentCount}/{alert.targetCount})
+                  </span>
+                </TasbihRippleButton>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 1. Dynamic Island Capsule (كبسولة داكنة مصقولة برأس هادئ وأنيق)
     if (popupStyle === 'dynamic-island') {
       return (
         <motion.div
@@ -839,441 +1279,61 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
           transition={anim.transition}
           role="alert"
           title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
-          className={`fixed inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(480px,92vw)] overflow-x-hidden rounded-3xl glass-strong p-3.5 px-4 sm:px-5 border-2 max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
             popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
           }`}
           style={{
             ...(themeVars || {}),
             top: `${popupPos.topPx}px`,
-            transition: commonCardTransition,
-            backgroundColor: 'var(--bg-surface-strong)',
-            color: 'var(--text-primary)',
-            borderColor: 'var(--accent)',
-            boxShadow:
-              '0 18px 42px -12px rgba(0, 0, 0, 0.58), 0 0 26px -4px rgba(var(--accent-rgb), 0.38)',
-            ...swipeTransformStyle,
+            transition: positionOnlyTransition,
           }}
         >
-          {renderDragBar()}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <PopupCardIconBadge
-                  iconStyle={popupIconStyle}
-                  completed={alert.completed}
-                  sizeClass="w-10 h-10"
-                />
-
-                <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
-                  <span className="whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
-                    {alert.categoryLabel}
-                  </span>
-                  <span aria-hidden="true" className="opacity-50">
-                    ·
-                  </span>
-                  <span className="tabular-nums opacity-85 shrink-0" dir="ltr">
-                    {alert.currentCount} / {alert.targetCount}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {!alert.completed && (
-                  <button
-                    type="button"
-                    onClick={handleTap}
-                    className="relative px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-                    style={{
-                      background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                      color: 'var(--accent-contrast)',
-                    }}
-                  >
-                    <TapRippleBurst burstKey={burstKey} />
-                    <span>{t.tapNowLabel}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  data-no-popup-drag="true"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMinimized(true);
-                  }}
-                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors shrink-0"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  aria-label={t.popupMinimizeBtn}
-                  title={t.popupMinimizeBtn}
-                >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onDismiss}
-                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors shrink-0"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  aria-label={t.bannerDismiss}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {alert.completed ? (
-              <p className="text-sm font-bold whitespace-normal break-words leading-snug text-center" style={{ color: 'var(--accent-gold)' }}>
-                {t.tasbihCompletedMessage}
-              </p>
-            ) : (
-              <div className="space-y-1 px-1">
-                <p
-                  dir="rtl"
-                  lang="ar"
-                  className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {alert.dhikrText}
-                </p>
-                {language !== 'ar' && alert.meaning && (
-                  <p
-                    dir={meaningDir}
-                    className="text-xs leading-relaxed whitespace-normal break-words"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {alert.meaning}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {!alert.completed && renderTargetSelector(alert.targetCount)}
-
+          <div
+            className="rounded-[24px] border p-3.5 space-y-2.5 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-rgb), 0.28)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            {renderDragBar(true)}
             <div
-              className="h-1 w-full rounded-full overflow-hidden"
-              style={{ backgroundColor: 'var(--border-subtle)' }}
+              className="flex items-center justify-between gap-2 pb-2 border-b"
+              style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <div
-                className="h-full rounded-full transition-all duration-200"
-                style={{
-                  width: `${pct}%`,
-                  background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-                }}
-              />
-            </div>
-          </div>
-        </motion.div>
-      );
-    }
-
-    // 2. Luminous Glass Card (اللوحة الزجاجية المضيئة) + 5. Arch Mihrab + 6. Royal Banner + 7. Crystal Prism
-    if (
-      popupStyle === 'glass-card' ||
-      popupStyle === 'arch-mihrab' ||
-      popupStyle === 'royal-banner' ||
-      popupStyle === 'crystal-prism'
-    ) {
-      const isArch = popupStyle === 'arch-mihrab';
-      const isRoyal = popupStyle === 'royal-banner';
-      const isPrism = popupStyle === 'crystal-prism';
-
-      return (
-        <motion.div
-          ref={popupPos.containerRef}
-          onPointerDown={handleCardPointerDown}
-          key={stableMotionKey}
-          initial={anim.initial}
-          animate={anim.animate}
-          exit={anim.exit}
-          transition={anim.transition}
-          role="alert"
-          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
-          className={`fixed inset-x-0 mx-auto z-50 pointer-events-auto box-border w-[min(490px,92vw)] overflow-x-hidden glass-strong ${
-            isArch
-              ? 'rounded-t-[2.25rem] rounded-b-2xl border-2'
-              : isRoyal
-              ? 'rounded-2xl border-2'
-              : isPrism
-              ? 'rounded-[1.25rem] border-2'
-              : 'rounded-3xl border'
-          } p-3.5 sm:p-4 max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
-            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-          style={{
-            ...(themeVars || {}),
-            top: `${popupPos.topPx}px`,
-            transition: commonCardTransition,
-            background: isRoyal
-              ? 'linear-gradient(180deg, rgba(var(--accent-gold-rgb), 0.16) 0%, var(--bg-surface-strong) 28%)'
-              : isPrism
-              ? 'linear-gradient(135deg, rgba(var(--accent-rgb), 0.18) 0%, var(--bg-surface-strong) 55%, rgba(var(--accent-gold-rgb), 0.12) 100%)'
-              : isArch
-              ? 'radial-gradient(circle at 50% 0%, rgba(var(--accent-gold-rgb), 0.2), var(--bg-surface-strong) 62%)'
-              : 'var(--bg-surface-strong)',
-            color: 'var(--text-primary)',
-            borderColor: isRoyal || isArch ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.52)',
-            boxShadow:
-              '0 22px 54px -14px rgba(0, 0, 0, 0.58), 0 0 30px -8px rgba(var(--accent-rgb), 0.36)',
-            ...swipeTransformStyle,
-          }}
-        >
-          {isRoyal && (
-            <div
-              className="h-1 w-2/3 mx-auto mb-2 rounded-full opacity-90"
-              style={{
-                background: 'linear-gradient(90deg, transparent, var(--accent-gold), transparent)',
-              }}
-            />
-          )}
-          {renderDragBar()}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <PopupCardIconBadge
                   iconStyle={popupIconStyle}
                   completed={alert.completed}
-                  sizeClass="w-9 h-9"
+                  sizeClass="w-8 h-8"
                 />
                 <div className="min-w-0">
-                  <div
-                    className="text-xs font-bold whitespace-normal break-words leading-snug"
-                    style={{ color: isRoyal || isArch ? 'var(--accent-gold)' : 'var(--accent)' }}
-                  >
+                  <div className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent)' }}>
                     {alert.categoryLabel}
                   </div>
                   <div
-                    className="text-[11px] opacity-80 tabular-nums"
+                    className="text-[10.5px] opacity-75 tabular-nums leading-tight"
                     style={{ color: 'var(--text-secondary)' }}
                     dir="ltr"
                   >
-                    {t.targetLabel}: {alert.targetCount} {t.timesLabel}
+                    {alert.currentCount} / {alert.targetCount}
                   </div>
                 </div>
               </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  data-no-popup-drag="true"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMinimized(true);
-                  }}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  aria-label={t.popupMinimizeBtn}
-                  title={t.popupMinimizeBtn}
-                >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onDismiss}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  aria-label={t.bannerDismiss}
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                {!alert.completed && renderTargetButton()}
+                {renderControlButtons('rounded-full')}
               </div>
             </div>
+            {!alert.completed && renderQuickTargetsStrip()}
 
-            {alert.completed ? (
-              <div className="py-2 flex items-center justify-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-                <p className="text-base font-bold" style={{ color: 'var(--accent)' }}>
-                  {t.tasbihCompletedMessage}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-1.5 text-center px-1">
-                <p
-                  dir="rtl"
-                  lang="ar"
-                  className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {alert.dhikrText}
-                </p>
-                {language !== 'ar' && alert.meaning && (
-                  <p
-                    dir={meaningDir}
-                    className="text-xs leading-relaxed opacity-85 whitespace-normal break-words"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {alert.meaning}
-                  </p>
-                )}
-              </div>
-            )}
+            <div className="px-1 py-0.5">{renderDhikrBody(true)}</div>
 
-            {!alert.completed && renderTargetSelector(alert.targetCount)}
-
-            <div
-              className="h-1.5 w-full rounded-full overflow-hidden"
-              style={{ backgroundColor: 'var(--border-subtle)' }}
-            >
+            <div className="flex items-center gap-2.5 pt-0.5">
               <div
-                className="h-full rounded-full transition-all duration-200"
-                style={{
-                  width: `${pct}%`,
-                  background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
-                }}
-              />
-            </div>
-
-            {!alert.completed && (
-              <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={onDismiss}
-                  className="px-3 py-2 rounded-xl text-xs font-medium cursor-pointer opacity-80 hover:opacity-100"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {t.bannerDismiss}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleTap}
-                  className="relative px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-                  style={{
-                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                    color: 'var(--accent-contrast)',
-                    boxShadow: '0 6px 18px -4px rgba(var(--accent-rgb), 0.45)',
-                  }}
-                >
-                  <TapRippleBurst burstKey={burstKey} />
-                  <span>{t.tapNowLabel}</span>
-                  <span className="tabular-nums" dir="ltr">
-                    ({alert.currentCount} / {alert.targetCount})
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-        </motion.div>
-      );
-    }
-
-    // 3. Sleek Edge Dock & 8. Compact Ticker
-    if (popupStyle === 'side-ribbon' || popupStyle === 'compact-ticker') {
-      const dockRadius = 22;
-      const dockCirc = 2 * Math.PI * dockRadius;
-      const dockOffset = dockCirc - (pct / 100) * dockCirc;
-      const isTicker = popupStyle === 'compact-ticker';
-
-      return (
-        <motion.div
-          ref={popupPos.containerRef}
-          onPointerDown={handleCardPointerDown}
-          key={stableMotionKey}
-          initial={anim.initial}
-          animate={anim.animate}
-          exit={anim.exit}
-          transition={anim.transition}
-          role="alert"
-          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
-          className={`fixed ${
-            isTicker
-              ? 'inset-x-0 mx-auto w-[min(470px,93vw)] rounded-full sm:rounded-3xl px-4 py-3'
-              : 'start-3 sm:start-6 w-[min(400px,92vw)] max-w-[92vw] rounded-2xl p-3.5'
-          } z-50 pointer-events-auto box-border overflow-x-hidden glass-strong border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
-            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-          style={{
-            ...(themeVars || {}),
-            top: `${popupPos.topPx}px`,
-            transition: commonCardTransition,
-            backgroundColor: 'var(--bg-surface-strong)',
-            color: 'var(--text-primary)',
-            borderColor: 'var(--border-luminous)',
-            boxShadow: '0 20px 45px -12px rgba(0, 0, 0, 0.6)',
-            ...swipeTransformStyle,
-          }}
-        >
-          {renderDragBar()}
-          <div className="flex items-center justify-between gap-3">
-            {isTicker && (
-              <PopupCardIconBadge
-                iconStyle={popupIconStyle}
-                completed={alert.completed}
-                sizeClass="w-10 h-10"
-              />
-            )}
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--accent)' }}>
-                  {alert.categoryLabel}
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    data-no-popup-drag="true"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsMinimized(true);
-                    }}
-                    className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
-                    style={{ color: 'var(--text-secondary)' }}
-                    aria-label={t.popupMinimizeBtn}
-                    title={t.popupMinimizeBtn}
-                  >
-                    <Minimize2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onDismiss}
-                    className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer shrink-0 opacity-75 hover:opacity-100 transition-colors"
-                    style={{ color: 'var(--text-muted)' }}
-                    aria-label={t.bannerDismiss}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {alert.completed ? (
-                <p className="text-sm font-bold" style={{ color: 'var(--accent-gold)' }}>
-                  {t.tasbihCompletedMessage}
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  <p
-                    dir="rtl"
-                    lang="ar"
-                    className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {alert.dhikrText}
-                  </p>
-                  {language !== 'ar' && alert.meaning && (
-                    <p
-                      dir={meaningDir}
-                      className="text-[11px] leading-relaxed whitespace-normal break-words opacity-85"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {alert.meaning}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {!alert.completed && renderTargetSelector(alert.targetCount)}
-
-              <div
-                className="h-1 w-full rounded-full overflow-hidden"
+                className="flex-1 h-1 rounded-full overflow-hidden"
                 style={{ backgroundColor: 'var(--border-subtle)' }}
               >
                 <div
@@ -1284,62 +1344,574 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                   }}
                 />
               </div>
+              {!alert.completed && (
+                <TasbihRippleButton
+                  triggerOnPointerDown
+                  onInstantTap={handleTap}
+                  className="min-h-[38px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-sm"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                    color: 'var(--accent-contrast)',
+                    boxShadow: '0 6px 16px -6px rgba(var(--accent-rgb), 0.45)',
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.tapNowLabel}</span>
+                </TasbihRippleButton>
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={handleTap}
-              disabled={alert.completed}
-              className="relative w-14 h-14 rounded-full shrink-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 disabled:cursor-default"
-              aria-label={t.tapNowLabel}
-            >
-              <TapRippleBurst burstKey={burstKey} />
-              <svg viewBox="0 0 54 54" className="w-full h-full -rotate-90">
-                <circle
-                  cx="27"
-                  cy="27"
-                  r={dockRadius}
-                  fill="var(--bg-surface-strong)"
-                  stroke="var(--border-subtle)"
-                  strokeWidth="3"
-                />
-                <circle
-                  cx="27"
-                  cy="27"
-                  r={dockRadius}
-                  fill="none"
-                  stroke="var(--accent)"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  strokeDasharray={dockCirc}
-                  strokeDashoffset={dockOffset}
-                  style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
-                />
-              </svg>
-              <span
-                className="absolute inset-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-bold"
-                style={{
-                  background: alert.completed
-                    ? 'var(--accent-gold)'
-                    : 'rgba(var(--accent-rgb), 0.16)',
-                  color: alert.completed ? 'var(--accent-contrast)' : 'var(--accent)',
-                }}
-              >
-                {alert.completed ? (
-                  <CheckCircle2 className="w-4 h-4" />
-                ) : (
-                  <span className="tabular-nums" dir="ltr">
-                    {alert.currentCount}/{alert.targetCount}
-                  </span>
-                )}
-              </span>
-            </button>
           </div>
         </motion.div>
       );
     }
 
-    // 4. Interactive Draggable Floating Bubble (outer silhouette itself transforms to match popupIconStyle)
+    // 2. Frosted Glass Card (لوحة زجاجية هادئة بتباعد متوازن وحدود رقيقة)
+    if (popupStyle === 'glass-card') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="rounded-[24px] glass-strong border p-3.5 space-y-2.5 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-rgb), 0.26)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            {renderDragBar(true)}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <PopupCardIconBadge iconStyle={popupIconStyle} completed={alert.completed} sizeClass="w-8 h-8" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent)' }}>
+                    {alert.categoryLabel}
+                  </div>
+                  <div className="text-[10.5px] opacity-75 tabular-nums" style={{ color: 'var(--text-secondary)' }} dir="ltr">
+                    {alert.currentCount} / {alert.targetCount}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                {!alert.completed && renderTargetButton()}
+                {renderControlButtons()}
+              </div>
+            </div>
+            {!alert.completed && renderQuickTargetsStrip()}
+
+            <div
+              className="rounded-2xl px-3.5 py-2.5 border-y"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {renderDhikrBody(true)}
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-subtle)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${pct}%`,
+                    background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                  }}
+                />
+              </div>
+              {!alert.completed && (
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={handleSafeDismiss}
+                    className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 active:scale-95 transition-all shrink-0"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    aria-label={t.bannerDismiss}
+                    title={t.bannerDismiss}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <TasbihRippleButton
+                    triggerOnPointerDown
+                    onInstantTap={handleTap}
+                    className="flex-1 min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                    style={{
+                      background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                      color: 'var(--accent-contrast)',
+                      boxShadow: '0 6px 16px -6px rgba(var(--accent-rgb), 0.45)',
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.tapNowLabel}</span>
+                    <span className="tabular-nums opacity-90" dir="ltr">
+                      ({alert.currentCount}/{alert.targetCount})
+                    </span>
+                  </TasbihRippleButton>
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 3. Sleek Side Ribbon (شريط جانبي هادئ بخط رفيع وعداد دائري)
+    if (popupStyle === 'side-ribbon') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed start-3 sm:start-6 z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="relative rounded-2xl glass-strong border overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-rgb), 0.25)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            <div
+              className="absolute inset-y-3 start-0 w-[3px] rounded-e-full"
+              style={{
+                background: 'linear-gradient(180deg, var(--accent), var(--accent-gold))',
+              }}
+              aria-hidden="true"
+            />
+            <div className="ps-3.5 pe-3.5 py-3 space-y-2.5">
+              {renderDragBar(true)}
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent)' }}>
+                      {alert.categoryLabel}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0" data-no-popup-drag="true">
+                      {!alert.completed && renderTargetButton()}
+                      {renderControlButtons('rounded-lg')}
+                    </div>
+                  </div>
+                  {!alert.completed && renderQuickTargetsStrip()}
+                  {renderDhikrBody(false, true)}
+                </div>
+                {renderCircularTapDial('w-[52px] h-[52px]')}
+              </div>
+              <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-subtle)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${pct}%`,
+                    background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 5. Arch Mihrab (إطار المحراب الأندلسي الهادئ بقوس رقيق متناظر)
+    if (popupStyle === 'arch-mihrab') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="rounded-t-[2.8rem] rounded-b-[1.5rem] border p-1.5 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              background:
+                'linear-gradient(180deg, rgba(var(--accent-gold-rgb), 0.1) 0%, var(--bg-surface-strong) 48%)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.4)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            <div
+              className="rounded-t-[2.45rem] rounded-b-[1.2rem] border px-3.5 pt-2.5 pb-3.5 space-y-2.5"
+              style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.2)' }}
+            >
+              {renderDragBar(true)}
+              <div className="flex items-center justify-between gap-2 relative pt-0.5">
+                <div className="min-w-0">
+                  <span
+                    className="text-xs font-bold tracking-wide truncate block"
+                    style={{ color: 'var(--accent-gold)' }}
+                  >
+                    {alert.categoryLabel}
+                  </span>
+                  <span
+                    className="text-[10.5px] opacity-70 tabular-nums"
+                    style={{ color: 'var(--text-secondary)' }}
+                    dir="ltr"
+                  >
+                    {alert.currentCount} / {alert.targetCount}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                  {!alert.completed && renderTargetButton()}
+                  {renderControlButtons('rounded-full')}
+                </div>
+              </div>
+              {!alert.completed && renderQuickTargetsStrip()}
+
+              <div className="px-1">{renderDhikrBody(true)}</div>
+
+              <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(var(--accent-gold-rgb), 0.15)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${pct}%`,
+                    background: 'linear-gradient(90deg, var(--accent-gold), var(--accent))',
+                  }}
+                />
+              </div>
+
+              {!alert.completed && (
+                <div className="flex items-center justify-center pt-0.5">
+                  <TasbihRippleButton
+                    triggerOnPointerDown
+                    onInstantTap={handleTap}
+                    className="min-h-[40px] px-6 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                    style={{
+                      background: 'linear-gradient(135deg, var(--accent-gold), var(--accent))',
+                      color: 'var(--accent-contrast)',
+                      boxShadow: '0 6px 16px -6px rgba(var(--accent-gold-rgb), 0.45)',
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.tapNowLabel}</span>
+                    <span className="tabular-nums opacity-90" dir="ltr">
+                      ({alert.currentCount}/{alert.targetCount})
+                    </span>
+                  </TasbihRippleButton>
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 6. Royal Banner (شريط ملكي متوازن بحواف ذهبية رقيقة متناظرة)
+    if (popupStyle === 'royal-banner') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="relative rounded-2xl border px-3.5 pt-2.5 pb-3.5 space-y-2.5 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-gold-rgb), 0.36)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            <span
+              className="absolute inset-y-4 start-0 w-[2.5px] rounded-e-full opacity-85"
+              style={{ backgroundColor: 'var(--accent-gold)' }}
+              aria-hidden="true"
+            />
+            <span
+              className="absolute inset-y-4 end-0 w-[2.5px] rounded-s-full opacity-85"
+              style={{ backgroundColor: 'var(--accent-gold)' }}
+              aria-hidden="true"
+            />
+
+            {renderDragBar(true)}
+
+            <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'rgba(var(--accent-gold-rgb), 0.18)' }}>
+              <div className="flex items-center gap-2 min-w-0">
+                <PopupCardIconBadge iconStyle={popupIconStyle} completed={alert.completed} sizeClass="w-7 h-7" />
+                <span className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent-gold)' }}>
+                  {alert.categoryLabel}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                {!alert.completed && renderTargetButton()}
+                {renderControlButtons('rounded-lg')}
+              </div>
+            </div>
+            {!alert.completed && renderQuickTargetsStrip()}
+
+            <div className="px-1">{renderDhikrBody(true)}</div>
+
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(var(--accent-gold-rgb), 0.15)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${pct}%`,
+                    background: 'linear-gradient(90deg, var(--accent-gold), var(--accent))',
+                  }}
+                />
+              </div>
+              {!alert.completed && (
+                <TasbihRippleButton
+                  triggerOnPointerDown
+                  onInstantTap={handleTap}
+                  outerRingColor="rgba(var(--accent-gold-rgb), 0.85)"
+                  outerGoldColor="rgba(var(--accent-rgb), 0.72)"
+                  className="min-h-[38px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  style={{
+                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
+                    borderColor: 'rgba(var(--accent-gold-rgb), 0.55)',
+                    color: 'var(--accent-gold)',
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.tapNowLabel}</span>
+                  <span className="tabular-nums opacity-90" dir="ltr">
+                    {alert.currentCount}/{alert.targetCount}
+                  </span>
+                </TasbihRippleButton>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 7. Crystal Prism (تصميم بلوري هادئ بزر تسبيح دائري مركزي)
+    if (popupStyle === 'crystal-prism') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="relative rounded-[22px] border p-3.5 space-y-2.5 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              background:
+                'linear-gradient(160deg, rgba(var(--accent-rgb), 0.1) 0%, var(--bg-surface-strong) 45%, rgba(var(--accent-gold-rgb), 0.06) 100%)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-rgb), 0.3)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            {renderDragBar(true)}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center gap-2 min-w-0">
+                <PopupCardIconBadge iconStyle={popupIconStyle} completed={alert.completed} sizeClass="w-7 h-7" />
+                <span className="text-xs font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent)' }}>
+                  {alert.categoryLabel}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+                {!alert.completed && renderTargetButton()}
+                {renderControlButtons('rounded-lg')}
+              </div>
+            </div>
+            {!alert.completed && renderQuickTargetsStrip()}
+
+            <div className="px-1">{renderDhikrBody(true)}</div>
+
+            <div className="flex flex-col items-center justify-center gap-1.5 pt-0.5">
+              {renderCircularTapDial('w-14 h-14')}
+              {!alert.completed && (
+                <span className="text-[11px] font-medium opacity-75" style={{ color: 'var(--text-secondary)' }}>
+                  {t.tapNowLabel}
+                </span>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 8. Compact Ticker (بطاقة سريعة مدمجة متناسقة وأنيقة)
+    if (popupStyle === 'compact-ticker') {
+      return (
+        <motion.div
+          ref={popupPos.containerRef}
+          onPointerDown={handleCardPointerDown}
+          key={stableMotionKey}
+          initial={anim.initial}
+          animate={anim.animate}
+          exit={anim.exit}
+          transition={anim.transition}
+          role="alert"
+          title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
+          className={`fixed inset-x-0 mx-auto z-[60] pointer-events-auto box-border w-[min(352px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+            popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            ...(themeVars || {}),
+            top: `${popupPos.topPx}px`,
+            transition: positionOnlyTransition,
+          }}
+        >
+          <div
+            className="rounded-[20px] glass-strong border px-3.5 py-2.5 space-y-2 overflow-hidden"
+            style={{
+              ...innerSwipeStyle,
+              backgroundColor: 'var(--bg-surface-strong)',
+              color: 'var(--text-primary)',
+              borderColor: 'rgba(var(--accent-rgb), 0.25)',
+              boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+            }}
+          >
+            {renderDragBar(true)}
+            <div className="flex items-start gap-2">
+              <PopupCardIconBadge
+                iconStyle={popupIconStyle}
+                completed={alert.completed}
+                sizeClass="w-7 h-7"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-bold leading-snug whitespace-normal break-words" style={{ color: 'var(--accent)' }}>
+                    {alert.categoryLabel}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0" data-no-popup-drag="true">
+                    {!alert.completed && renderTargetButton()}
+                    {renderControlButtons('rounded-lg')}
+                  </div>
+                </div>
+                {renderDhikrBody(false, true)}
+              </div>
+            </div>
+            {!alert.completed && renderQuickTargetsStrip()}
+
+            {!alert.completed && (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-no-popup-drag="true"
+                  onClick={handleSafeDismiss}
+                  className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 active:scale-95 transition-opacity shrink-0"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                  aria-label={t.bannerDismiss}
+                  title={t.bannerDismiss}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+                <TasbihRippleButton
+                  triggerOnPointerDown
+                  onInstantTap={handleTap}
+                  className="flex-1 min-h-[38px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                    color: 'var(--accent-contrast)',
+                    boxShadow: '0 6px 16px -6px rgba(var(--accent-rgb), 0.45)',
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.tapNowLabel}</span>
+                  <span className="tabular-nums opacity-90" dir="ltr">
+                    ({alert.currentCount}/{alert.targetCount})
+                  </span>
+                </TasbihRippleButton>
+              </div>
+            )}
+
+            <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-subtle)' }}>
+              <div
+                className="h-full rounded-full transition-all duration-200"
+                style={{
+                  width: `${pct}%`,
+                  background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                }}
+              />
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    // 4. Interactive Draggable Floating Bubble
     if (!isGemExpanded) {
       return (
         <motion.div
@@ -1349,25 +1921,26 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
           exit={anim.exit}
           transition={anim.transition}
           role="alert"
-          className="fixed z-50 pointer-events-auto"
+          className="fixed z-[60] pointer-events-auto bg-transparent"
           style={{
             ...(themeVars || {}),
             left: `${gemOrb.pos.x}px`,
             top: `${gemOrb.pos.y}px`,
             transition: gemOrb.isDragging
               ? 'none'
-              : 'left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+              : 'left 300ms cubic-bezier(0.22, 1, 0.36, 1), top 300ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          <div className="relative p-1.5">
+          <div className="relative p-1 bg-transparent">
             <button
               type="button"
               data-no-drag="true"
               data-no-popup-drag="true"
-              onClick={onDismiss}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleSafeDismiss}
               className={`absolute -top-1 ${
                 gemOrb.edge === 'right' ? '-left-1' : '-right-1'
-              } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-90 hover:opacity-100 transition-opacity`}
+              } z-10 w-6 h-6 rounded-full glass-strong flex items-center justify-center border cursor-pointer opacity-95 hover:opacity-100 transition-opacity`}
               style={{
                 borderColor: 'var(--border-luminous)',
                 color: 'var(--text-secondary)',
@@ -1384,7 +1957,7 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
                 if (gemOrb.shouldBlockClick()) return;
                 setIsGemExpanded(true);
               }}
-              className={`relative flex items-center justify-center select-none touch-none ${
+              className={`relative flex items-center justify-center select-none touch-none bg-transparent border-0 shadow-none p-0 ${
                 gemOrb.isDragging
                   ? 'scale-105 cursor-grabbing'
                   : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
@@ -1411,98 +1984,52 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
       <motion.div
         ref={popupPos.containerRef}
         onPointerDown={handleCardPointerDown}
-        key={stableMotionKey}
+        key={`${stableMotionKey}-expanded`}
         initial={anim.initial}
         animate={anim.animate}
         exit={anim.exit}
         transition={anim.transition}
         role="alert"
         title={`${t.popupDragHint} · ${t.popupSwipeHint}`}
-        className={`fixed z-50 pointer-events-auto box-border w-[min(380px,92vw)] max-w-[92vw] overflow-x-hidden glass-strong rounded-3xl p-3.5 border shadow-2xl max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
+        className={`fixed z-[60] pointer-events-auto box-border w-[min(348px,92vw)] max-h-[82dvh] overflow-y-auto overscroll-contain select-none touch-none ${
           gemOrb.edge === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
         } ${popupPos.isDragging || isHorizontalSwiping ? 'cursor-grabbing' : 'cursor-grab'}`}
         style={{
           ...(themeVars || {}),
           top: `${popupPos.topPx}px`,
-          transition: commonCardTransition,
-          backgroundColor: 'var(--bg-surface-strong)',
-          color: 'var(--text-primary)',
-          borderColor: 'var(--accent)',
-          boxShadow:
-            '0 22px 50px -12px rgba(0, 0, 0, 0.65), 0 0 28px -8px rgba(var(--accent-rgb), 0.4)',
-          ...swipeTransformStyle,
+          transition: positionOnlyTransition,
         }}
       >
-        {renderDragBar()}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
+        <div
+          className="rounded-[24px] glass-strong border p-3.5 space-y-2.5 overflow-hidden"
+          style={{
+            ...innerSwipeStyle,
+            backgroundColor: 'var(--bg-surface-strong)',
+            color: 'var(--text-primary)',
+            borderColor: 'rgba(var(--accent-rgb), 0.3)',
+            boxShadow: '0 18px 42px -14px rgba(0, 0, 0, 0.52)',
+          }}
+        >
+          {renderDragBar(true)}
+          <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex items-center gap-2 min-w-0" style={{ color: 'var(--accent)' }}>
               <PopupCardIconBadge
                 iconStyle={popupIconStyle}
                 completed={alert.completed}
-                sizeClass="w-8 h-8"
+                sizeClass="w-7 h-7"
               />
-              <span className="text-xs font-bold whitespace-normal break-words leading-snug">
-                {alert.categoryLabel}
-              </span>
+              <span className="text-xs font-bold leading-snug whitespace-normal break-words">{alert.categoryLabel}</span>
             </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                data-no-popup-drag="true"
-                onClick={() => setIsGemExpanded(false)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
-                style={{ color: 'var(--text-secondary)' }}
-                aria-label={t.orbMinimizeLabel}
-                title={t.orbMinimizeLabel}
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onDismiss}
-                className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100 transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={t.bannerDismiss}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex items-center gap-1.5 shrink-0" data-no-popup-drag="true">
+              {!alert.completed && renderTargetButton()}
+              {renderControlButtons('rounded-full')}
             </div>
           </div>
+          {!alert.completed && renderQuickTargetsStrip()}
 
-          {alert.completed ? (
-            <p className="text-sm font-bold text-center py-1" style={{ color: 'var(--accent-gold)' }}>
-              {t.tasbihCompletedMessage}
-            </p>
-          ) : (
-            <div className="space-y-1 text-center">
-              <p
-                dir="rtl"
-                lang="ar"
-                className="font-amiri banner-dhikr-scaled whitespace-normal break-words leading-relaxed"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {alert.dhikrText}
-              </p>
-              {language !== 'ar' && alert.meaning && (
-                <p
-                  dir={meaningDir}
-                  className="text-xs leading-relaxed opacity-85 whitespace-normal break-words"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {alert.meaning}
-                </p>
-              )}
-            </div>
-          )}
+          <div className="px-0.5">{renderDhikrBody(true)}</div>
 
-          {!alert.completed && renderTargetSelector(alert.targetCount)}
-
-          <div
-            className="h-1.5 w-full rounded-full overflow-hidden"
-            style={{ backgroundColor: 'var(--border-subtle)' }}
-          >
+          <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-subtle)' }}>
             <div
               className="h-full rounded-full transition-all duration-200"
               style={{
@@ -1513,31 +2040,22 @@ export const FloatingBanner: React.FC<FloatingBannerProps> = ({
           </div>
 
           {!alert.completed && (
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={onDismiss}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer opacity-75 hover:opacity-100"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {t.bannerDismiss}
-              </button>
-              <button
-                type="button"
-                onClick={handleTap}
-                className="relative px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-                style={{
-                  background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
-                  color: 'var(--accent-contrast)',
-                }}
-              >
-                <TapRippleBurst burstKey={burstKey} />
-                <span>{t.tapNowLabel}</span>
-                <span className="tabular-nums" dir="ltr">
-                  ({alert.currentCount} / {alert.targetCount})
-                </span>
-              </button>
-            </div>
+            <TasbihRippleButton
+              triggerOnPointerDown
+              onInstantTap={handleTap}
+              className="w-full min-h-[40px] px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              style={{
+                background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                color: 'var(--accent-contrast)',
+                boxShadow: '0 6px 16px -6px rgba(var(--accent-rgb), 0.45)',
+              }}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{t.tapNowLabel}</span>
+              <span className="tabular-nums opacity-90" dir="ltr">
+                ({alert.currentCount}/{alert.targetCount})
+              </span>
+            </TasbihRippleButton>
           )}
         </div>
       </motion.div>

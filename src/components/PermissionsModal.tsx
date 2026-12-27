@@ -265,7 +265,7 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[96] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 overscroll-contain"
+      className="fixed inset-0 z-[96] flex items-center justify-center bg-black/80 p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={copy.title}
@@ -316,7 +316,7 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
         </div>
 
         {/* 3 Permission Cards */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-3">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-9 space-y-3 scroll-bottom-mist">
           {cards.map((card) => (
             <div
               key={card.id}

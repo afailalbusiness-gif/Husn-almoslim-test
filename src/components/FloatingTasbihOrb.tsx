@@ -1,115 +1,37 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   EyeOff,
+  Hash,
   Minimize2,
+  PenLine,
   RotateCcw,
   SlidersHorizontal,
+  Undo2,
+  Vibrate,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { isRtlLanguage, type LanguageCode, type FloatingTasbihShapeOption } from '../types/hisn';
+import { isRtlLanguage, type LanguageCode } from '../types/hisn';
 import type { Translations } from '../data/i18n';
 import { useDraggableEdgeOrb } from '../utils/draggableOrb';
 import { useDraggableVerticalPopup } from '../utils/draggablePopup';
 import { useBackCloseHandler } from '../utils/backNavigation';
+import { TasbihRippleButton } from './TasbihRippleButton';
 
 export interface FloatingTasbihState {
   enabled: boolean;
   count: number;
   target: number; // 0 = Open / Infinity
   presetId: string;
-  shapeStyle?: FloatingTasbihShapeOption;
 }
-
-export interface FloatingTasbihShapeMeta {
-  id: FloatingTasbihShapeOption;
-  title: Record<LanguageCode, string>;
-  category: 'classic' | 'modern' | 'arabesque';
-}
-
-export const FLOATING_TASBIH_SHAPES: FloatingTasbihShapeMeta[] = [
-  {
-    id: 'classic-ring',
-    category: 'classic',
-    title: {
-      ar: 'الحلقة الكلاسيكية',
-      en: 'Classic Ring',
-      fr: 'Anneau Classique',
-      es: 'Anillo Clásico',
-      tr: 'Klasik Halka',
-      ur: 'کلاسیکی رنگ',
-      id: 'Cincin Klasik',
-    },
-  },
-  {
-    id: 'golden-rosary',
-    category: 'classic',
-    title: {
-      ar: 'المسبحة الذهبية',
-      en: 'Golden Rosary',
-      fr: 'Chapelet Doré',
-      es: 'Rosario Dorado',
-      tr: 'Altın Tesbih',
-      ur: 'سنہری تسبیح',
-      id: 'Tasbih Emas',
-    },
-  },
-  {
-    id: 'modern-capsule',
-    category: 'modern',
-    title: {
-      ar: 'الكبسولة العصرية',
-      en: 'Modern Capsule',
-      fr: 'Capsule Moderne',
-      es: 'Cápsula Moderna',
-      tr: 'Modern Kapsül',
-      ur: 'جدید کیپسول',
-      id: 'Kapsul Modern',
-    },
-  },
-  {
-    id: 'digital-tally',
-    category: 'modern',
-    title: {
-      ar: 'العداد الذكي',
-      en: 'Smart Tally',
-      fr: 'Compteur Intelligent',
-      es: 'Contador Inteligente',
-      tr: 'Akıllı Sayaç',
-      ur: 'اسمارٹ کاؤنٹر',
-      id: 'Pencacah Pintar',
-    },
-  },
-  {
-    id: 'arabesque-octagram',
-    category: 'arabesque',
-    title: {
-      ar: 'النجمة الثمانية',
-      en: 'Arabesque Star',
-      fr: 'Étoile Arabesque',
-      es: 'Estrella Arabesca',
-      tr: 'Selçuklu Yıldızı',
-      ur: 'ہشت پہلو ستارہ',
-      id: 'Bintang Delapan',
-    },
-  },
-  {
-    id: 'lotus-mihrab',
-    category: 'arabesque',
-    title: {
-      ar: 'المحراب المضيء',
-      en: 'Luminous Mihrab',
-      fr: 'Mihrab Lumineux',
-      es: 'Mihrab Luminoso',
-      tr: 'Nurlu Mihrap',
-      ur: 'نورانی محراب',
-      id: 'Mihrab Bercahaya',
-    },
-  },
-];
 
 interface FloatingDhikrPreset {
   id: string;
@@ -123,13 +45,13 @@ export const FLOATING_DHIKR_PRESETS: FloatingDhikrPreset[] = [
     id: 'free',
     arabic: '',
     shortLabel: {
-      ar: 'تسبيح حر مفتوح',
-      en: 'Free Open Tasbih',
-      fr: 'Tasbih Libre',
-      es: 'Tasbih Libre',
-      tr: 'Serbest Zikir',
-      ur: 'آزاد تسبیح',
-      id: 'Tasbih Bebas',
+      ar: 'تسبيح حر',
+      en: 'Free',
+      fr: 'Libre',
+      es: 'Libre',
+      tr: 'Serbest',
+      ur: 'آزاد',
+      id: 'Bebas',
     },
     meaning: {
       en: 'Recite any remembrance freely and tap to count.',
@@ -225,6 +147,48 @@ export const FLOATING_DHIKR_PRESETS: FloatingDhikrPreset[] = [
     },
   },
   {
+    id: 'tasbih_bi_hamdih',
+    arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    shortLabel: {
+      ar: 'سبحان الله وبحمده',
+      en: 'SubhanAllahi wa bihamdihi',
+      fr: 'SubhanAllahi wa bihamdihi',
+      es: 'SubhanAllahi wa bihamdihi',
+      tr: 'Sübhanallahi ve bihamdihi',
+      ur: 'سبحان اللہ وبحمدہ',
+      id: 'Subhanallahi wa bihamdihi',
+    },
+    meaning: {
+      en: 'Glory and praise be to Allah; Glory be to Allah, the Almighty.',
+      fr: 'Gloire et louange à Allah, Gloire à Allah le Tout-Puissant.',
+      es: 'Gloria y alabanza a Allah, Gloria a Allah el Grandioso.',
+      tr: 'Allah’ı hamd ile tesbih ederim, Yüce Allah’ı tesbih ederim.',
+      ur: 'اللہ پاک ہے اپنی حمد کے ساتھ، عظمت والا اللہ پاک ہے۔',
+      id: 'Mahasuci Allah dan segala puji bagi-Nya, Mahasuci Allah Yang Maha Agung.',
+    },
+  },
+  {
+    id: 'tawhid',
+    arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    shortLabel: {
+      ar: 'كلمة التوحيد',
+      en: 'Tawhid',
+      fr: 'Tawhid',
+      es: 'Tawhid',
+      tr: 'Tevhid',
+      ur: 'کلمہ توحید',
+      id: 'Tahlil Lengkap',
+    },
+    meaning: {
+      en: 'None has the right to be worshipped but Allah alone; to Him belongs dominion and praise, and He is over all things omnipotent.',
+      fr: 'Nul n’est digne d’être adoré qu’Allah Seul ; à Lui la royauté et la louange, Il est Omnipotent.',
+      es: 'Nadie merece adoración sino Allah Único; Suyo es el dominio y la alabanza, y Él es Todopoderoso.',
+      tr: 'Allah’tan başka ilah yoktur, O tektir ve ortağı yoktur; mülk ve hamd O’nundur, O her şeye kadirdir.',
+      ur: 'اللہ کے سوا کوئی معبود نہیں وہ اکیلا ہے، اسی کی بادشاہی اور تعریف ہے اور وہ ہر چیز پر قادر ہے۔',
+      id: 'Tiada ilah selain Allah semata; milik-Nya kerajaan dan pujian, dan Dia Mahakuasa atas segala sesuatu.',
+    },
+  },
+  {
     id: 'istighfar',
     arabic: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
     shortLabel: {
@@ -287,6 +251,27 @@ export const FLOATING_DHIKR_PRESETS: FloatingDhikrPreset[] = [
       id: 'Tiada daya dan upaya melainkan dengan Allah.',
     },
   },
+  {
+    id: 'custom',
+    arabic: '',
+    shortLabel: {
+      ar: 'ذكر مخصص',
+      en: 'Custom',
+      fr: 'Personnalisé',
+      es: 'Personalizado',
+      tr: 'Özel',
+      ur: 'مخصوص',
+      id: 'Kustom',
+    },
+    meaning: {
+      en: 'Write your own personal dhikr to display here.',
+      fr: 'Écrivez votre propre dhikr à afficher ici.',
+      es: 'Escribe tu propio dhikr para mostrarlo aquí.',
+      tr: 'Burada göstermek için kendi zikrinizi yazın.',
+      ur: 'یہاں دکھانے کے لیے اپنا ذاتی ذکر لکھیں۔',
+      id: 'Tulis dzikir pribadi Anda untuk ditampilkan di sini.',
+    },
+  },
 ];
 
 interface FloatingTasbihOrbProps {
@@ -294,268 +279,240 @@ interface FloatingTasbihOrbProps {
   language: LanguageCode;
   state: FloatingTasbihState;
   onIncrement: () => void;
+  onDecrement: () => void;
   onReset: () => void;
   onChangeTarget: (target: number) => void;
   onChangePreset: (presetId: string) => void;
-  onChangeShape?: (shape: FloatingTasbihShapeOption) => void;
   onHide: () => void;
 }
 
-const TARGET_PRESETS = [0, 5, 10, 15, 20, 30, 33, 50, 100, 1000] as const;
+const TARGET_PRESETS = [0, 33, 100, 10, 5, 15, 20, 30, 50, 1000] as const;
+const CUSTOM_DHIKR_KEY = 'hisn_tasbih_custom_dhikr_v1';
+const TASBIH_SOUND_KEY = 'hisn_tasbih_sound_v1';
+const VIBRATION_KEY = 'hisn_vibration_enabled_v1';
 
-const ROSARY_BEAD_COUNT = 12;
-
-export const FloatingTasbihShapeContour: React.FC<{
-  shapeId: FloatingTasbihShapeOption;
-  strokeColor?: string;
-  strokeWidth?: number;
-}> = ({ shapeId, strokeColor = 'currentColor', strokeWidth = 1.8 }) => {
-  switch (shapeId) {
-    case 'classic-ring':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
-        </svg>
-      );
-    case 'golden-rosary':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-            const rad = (deg * Math.PI) / 180;
-            return (
-              <circle
-                key={deg}
-                cx={34 + Math.cos(rad) * 32}
-                cy={34 + Math.sin(rad) * 32}
-                r="2.2"
-                fill={strokeColor}
-              />
-            );
-          })}
-        </svg>
-      );
-    case 'modern-capsule':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <rect x="2" y="2" width="64" height="64" rx="26" stroke={strokeColor} strokeWidth={strokeWidth} />
-        </svg>
-      );
-    case 'digital-tally':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <rect x="3" y="3" width="62" height="62" rx="18" stroke={strokeColor} strokeWidth={strokeWidth} />
-        </svg>
-      );
-    case 'arabesque-octagram':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <rect x="10" y="10" width="48" height="48" rx="7" stroke={strokeColor} strokeWidth={strokeWidth} />
-          <rect
-            x="10"
-            y="10"
-            width="48"
-            height="48"
-            rx="7"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-            transform="rotate(45 34 34)"
-          />
-        </svg>
-      );
-    case 'lotus-mihrab':
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <path
-            d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-          />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 68 68" className="w-full h-full overflow-visible pointer-events-none" fill="none">
-          <circle cx="34" cy="34" r="32" stroke={strokeColor} strokeWidth={strokeWidth} />
-        </svg>
-      );
+const PANEL_LABELS: Record<
+  LanguageCode,
+  {
+    undo: string;
+    rounds: string;
+    confirm: string;
+    customDhikrPlaceholder: string;
+    customTargetBtn: string;
+    soundOn: string;
+    soundOff: string;
+    vibrateToggle: string;
+    prevDhikr: string;
+    nextDhikr: string;
   }
+> = {
+  ar: {
+    undo: 'تراجع',
+    rounds: 'دورة',
+    confirm: 'تأكيد',
+    customDhikrPlaceholder: 'اكتب ذكراً مخصصاً...',
+    customTargetBtn: 'مخصص',
+    soundOn: 'إيقاف صوت النقرة',
+    soundOff: 'تفعيل صوت النقرة',
+    vibrateToggle: 'الاهتزاز عند التسبيح',
+    prevDhikr: 'الذكر السابق',
+    nextDhikr: 'الذكر التالي',
+  },
+  en: {
+    undo: 'Undo',
+    rounds: 'rounds',
+    confirm: 'Confirm',
+    customDhikrPlaceholder: 'Write custom dhikr...',
+    customTargetBtn: 'Custom',
+    soundOn: 'Mute tap sound',
+    soundOff: 'Enable tap sound',
+    vibrateToggle: 'Toggle vibration',
+    prevDhikr: 'Previous dhikr',
+    nextDhikr: 'Next dhikr',
+  },
+  fr: {
+    undo: 'Annuler',
+    rounds: 'cycles',
+    confirm: 'Valider',
+    customDhikrPlaceholder: 'Écrire un dhikr...',
+    customTargetBtn: 'Autre',
+    soundOn: 'Couper le son',
+    soundOff: 'Activer le son',
+    vibrateToggle: 'Vibration',
+    prevDhikr: 'Dhikr précédent',
+    nextDhikr: 'Dhikr suivant',
+  },
+  es: {
+    undo: 'Deshacer',
+    rounds: 'ciclos',
+    confirm: 'Confirmar',
+    customDhikrPlaceholder: 'Escribir dhikr...',
+    customTargetBtn: 'Otro',
+    soundOn: 'Silenciar toque',
+    soundOff: 'Sonido al tocar',
+    vibrateToggle: 'Vibración',
+    prevDhikr: 'Dhikr anterior',
+    nextDhikr: 'Siguiente dhikr',
+  },
+  tr: {
+    undo: 'Geri Al',
+    rounds: 'tur',
+    confirm: 'Onayla',
+    customDhikrPlaceholder: 'Özel zikir yazın...',
+    customTargetBtn: 'Özel',
+    soundOn: 'Sesi kapat',
+    soundOff: 'Dokunma sesi',
+    vibrateToggle: 'Titreşim',
+    prevDhikr: 'Önceki zikir',
+    nextDhikr: 'Sonraki zikir',
+  },
+  ur: {
+    undo: 'واپس',
+    rounds: 'چکر',
+    confirm: 'تصدیق',
+    customDhikrPlaceholder: 'اپنا ذکر لکھیں...',
+    customTargetBtn: 'مخصوص',
+    soundOn: 'آواز بند کریں',
+    soundOff: 'کلک کی آواز',
+    vibrateToggle: 'وائبریشن',
+    prevDhikr: 'پچھلا ذکر',
+    nextDhikr: 'اگلا ذکر',
+  },
+  id: {
+    undo: 'Urungkan',
+    rounds: 'putaran',
+    confirm: 'Konfirmasi',
+    customDhikrPlaceholder: 'Tulis dzikir kustom...',
+    customTargetBtn: 'Kustom',
+    soundOn: 'Matikan suara',
+    soundOff: 'Suara ketukan',
+    vibrateToggle: 'Getaran',
+    prevDhikr: 'Dzikir sebelumnya',
+    nextDhikr: 'Dzikir berikutnya',
+  },
 };
 
-export const FloatingTasbihShapePreview: React.FC<{
-  shapeId: FloatingTasbihShapeOption;
-  count?: number;
+let sharedBeadAudioCtx: AudioContext | null = null;
+
+function playTasbihBeadTick(isMilestone: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedBeadAudioCtx) {
+      sharedBeadAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedBeadAudioCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isMilestone ? 880 : 620, now);
+    osc.frequency.exponentialRampToValueAtTime(isMilestone ? 1320 : 380, now + 0.055);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(isMilestone ? 0.14 : 0.09, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (isMilestone ? 0.14 : 0.065));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + (isMilestone ? 0.15 : 0.07));
+  } catch {
+    // Ignore blocked audio context
+  }
+}
+
+const ModernRingBadgeIcon: React.FC<{
+  progressPct: number;
+  reachedTarget: boolean;
   className?: string;
-}> = ({ shapeId, className = 'w-7 h-7' }) => {
-  switch (shapeId) {
-    case 'classic-ring':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <circle cx="18" cy="18" r="14.5" stroke="currentColor" strokeWidth="1.6" strokeOpacity="0.35" />
-          <circle
-            cx="18"
-            cy="18"
-            r="14.5"
-            stroke="var(--accent)"
-            strokeWidth="2.2"
-            strokeDasharray="91.1"
-            strokeDashoffset="25"
-            strokeLinecap="round"
-            transform="rotate(-90 18 18)"
-          />
-          <circle cx="18" cy="18" r="9.5" stroke="currentColor" strokeWidth="1" strokeDasharray="2 3" strokeOpacity="0.4" />
-        </svg>
-      );
-    case 'golden-rosary':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <circle cx="18" cy="18" r="13.5" stroke="var(--accent-gold)" strokeWidth="1.5" strokeOpacity="0.4" />
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-            const rad = ((i * 45 - 90) * Math.PI) / 180;
-            const bx = 18 + Math.cos(rad) * 13.5;
-            const by = 18 + Math.sin(rad) * 13.5;
-            return (
-              <circle
-                key={i}
-                cx={bx}
-                cy={by}
-                r={i === 0 ? 2.4 : 1.7}
-                fill={i < 5 ? 'var(--accent-gold)' : 'currentColor'}
-                fillOpacity={i < 5 ? 1 : 0.3}
-              />
-            );
-          })}
-        </svg>
-      );
-    case 'modern-capsule':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <rect x="3" y="3" width="30" height="30" rx="12" stroke="var(--accent)" strokeWidth="1.8" />
-          <line x1="8" y1="28" x2="28" y2="28" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.25" />
-          <line x1="8" y1="28" x2="22" y2="28" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="18" cy="8" r="1.5" fill="var(--accent-gold)" />
-        </svg>
-      );
-    case 'digital-tally':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <rect x="4" y="4" width="28" height="28" rx="8" stroke="currentColor" strokeWidth="1.6" strokeOpacity="0.5" />
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-            const rad = (deg * Math.PI) / 180;
-            const x1 = 18 + Math.cos(rad) * 10;
-            const y1 = 18 + Math.sin(rad) * 10;
-            const x2 = 18 + Math.cos(rad) * 12.5;
-            const y2 = 18 + Math.sin(rad) * 12.5;
-            return (
-              <line
-                key={deg}
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={deg < 200 ? 'var(--accent)' : 'currentColor'}
-                strokeOpacity={deg < 200 ? 1 : 0.35}
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            );
-          })}
-        </svg>
-      );
-    case 'arabesque-octagram':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <rect x="6" y="6" width="24" height="24" rx="4" stroke="var(--accent-gold)" strokeWidth="1.4" strokeOpacity="0.75" />
-          <rect
-            x="6"
-            y="6"
-            width="24"
-            height="24"
-            rx="4"
-            stroke="var(--accent-gold)"
-            strokeWidth="1.4"
-            transform="rotate(45 18 18)"
-          />
-          <circle cx="18" cy="18" r="7" stroke="var(--accent)" strokeWidth="1.2" />
-        </svg>
-      );
-    case 'lotus-mihrab':
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <path
-            d="M 9,30 C 9,31 10,31.5 11,31.5 H 25 C 26,31.5 27,31 27,30 V 17 C 27,12 23,8 18,4 C 13,8 9,12 9,17 Z"
-            stroke="var(--accent-gold)"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M 12,28 V 18 C 12,14.5 15,11.5 18,8.5 C 21,11.5 24,14.5 24,18 V 28 Z"
-            fill="var(--accent)"
-            fillOpacity="0.22"
-            stroke="var(--accent)"
-            strokeWidth="1"
-          />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
-          <circle cx="18" cy="18" r="14" stroke="currentColor" strokeWidth="1.6" />
-        </svg>
-      );
-  }
+}> = ({ progressPct, reachedTarget, className = 'w-6 h-6' }) => {
+  const r = 12.5;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - Math.max(0, Math.min(100, progressPct)) / 100);
+  const stroke = reachedTarget ? 'var(--accent-gold)' : 'var(--accent)';
+  return (
+    <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="15.5" stroke={stroke} strokeWidth="0.9" strokeOpacity="0.35" />
+      <circle cx="18" cy="18" r={r} stroke={stroke} strokeWidth="2.8" strokeOpacity="0.20" />
+      <circle
+        cx="18"
+        cy="18"
+        r={r}
+        stroke={stroke}
+        strokeWidth="3"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        transform="rotate(-90 18 18)"
+        style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
+      />
+    </svg>
+  );
 };
-
-const TasbihRosaryCrestSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-    <circle cx="12" cy="13" r="7" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.45" />
-    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-      const deg = i * 45 - 90;
-      const rad = (deg * Math.PI) / 180;
-      const bx = 12 + Math.cos(rad) * 7;
-      const by = 13 + Math.sin(rad) * 7;
-      return (
-        <circle
-          key={i}
-          cx={bx}
-          cy={by}
-          r={i === 0 ? 1.8 : 1.35}
-          fill={i === 0 ? 'var(--accent)' : 'currentColor'}
-        />
-      );
-    })}
-    <path d="M12 4.2V2.2M10.8 2.4h2.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-  </svg>
-);
 
 export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
   t,
   language,
   state,
   onIncrement,
+  onDecrement,
   onReset,
   onChangeTarget,
   onChangePreset,
-  onChangeShape,
   onHide,
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [tapRipples, setTapRipples] = useState<number[]>([]);
-  const [burstKey, setBurstKey] = useState(0);
+  const [orbWaves, setOrbWaves] = useState<Array<{ id: number; x: number; y: number; diameter: number }>>([]);
+  const [orbPulseSeq, setOrbPulseSeq] = useState(0);
+  const [panelCounterSeq, setPanelCounterSeq] = useState(0);
   const [customTargetInput, setCustomTargetInput] = useState('');
-  const [isShapeDrawerOpen, setIsShapeDrawerOpen] = useState(false);
-  const isRtl = isRtlLanguage(language);
-  useBackCloseHandler(isPanelOpen, () => setIsPanelOpen(false));
+  const [isCustomTargetOpen, setIsCustomTargetOpen] = useState(false);
+  const [customDhikr, setCustomDhikr] = useState<string>(() => {
+    try {
+      return localStorage.getItem(CUSTOM_DHIKR_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [isEditingCustomDhikr, setIsEditingCustomDhikr] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(TASBIH_SOUND_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(VIBRATION_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
 
-  const resolvedShape: FloatingTasbihShapeOption = state.shapeStyle || 'golden-rosary';
-  const activeShapeMeta =
-    FLOATING_TASBIH_SHAPES.find((s) => s.id === resolvedShape) ?? FLOATING_TASBIH_SHAPES[1];
+  const presetStripRef = useRef<HTMLDivElement | null>(null);
+  const orbButtonRef = useRef<HTMLButtonElement | null>(null);
+  const customTargetRowRef = useRef<HTMLDivElement | null>(null);
+  const customTargetInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingFallbackVibrateRef = useRef<number | number[] | null>(null);
+  const lastOrbWaveAtRef = useRef(0);
+
+  const isRtl = isRtlLanguage(language);
+  const ui = PANEL_LABELS[language] ?? PANEL_LABELS.ar;
+  useBackCloseHandler(isPanelOpen, () => setIsPanelOpen(false));
 
   const orb = useDraggableEdgeOrb({
     storageKey: 'hisn_floating_tasbih_pos_v1',
     defaultEdge: isRtl ? 'right' : 'left',
     defaultBottomOffset: 178,
-    width: 64,
-    height: 64,
+    width: 68,
+    height: 68,
   });
 
   const panelPos = useDraggableVerticalPopup({
@@ -565,13 +522,44 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
     bottomSafePx: 74,
   });
 
+  useEffect(() => {
+    const el = presetStripRef.current?.querySelector<HTMLElement>('[data-active-preset="true"]');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [state.presetId, isPanelOpen]);
+
+  useEffect(() => {
+    const syncVibration = (ev?: Event) => {
+      if (ev && 'detail' in ev && typeof (ev as CustomEvent<boolean>).detail === 'boolean') {
+        setVibrationEnabled((ev as CustomEvent<boolean>).detail);
+        return;
+      }
+      try {
+        setVibrationEnabled(localStorage.getItem(VIBRATION_KEY) !== 'false');
+      } catch {
+        // Ignore storage error
+      }
+    };
+    window.addEventListener('hisn-vibration-changed', syncVibration);
+    window.addEventListener('storage', syncVibration);
+    return () => {
+      window.removeEventListener('hisn-vibration-changed', syncVibration);
+      window.removeEventListener('storage', syncVibration);
+    };
+  }, []);
+
   if (!state.enabled || typeof document === 'undefined') return null;
 
-  const activePreset =
-    FLOATING_DHIKR_PRESETS.find((p) => p.id === state.presetId) ?? FLOATING_DHIKR_PRESETS[0];
+  const activePresetIndex = Math.max(
+    0,
+    FLOATING_DHIKR_PRESETS.findIndex((p) => p.id === state.presetId)
+  );
+  const activePreset = FLOATING_DHIKR_PRESETS[activePresetIndex] ?? FLOATING_DHIKR_PRESETS[0];
 
   const hasTarget = state.target > 0;
   const reachedTarget = hasTarget && state.count > 0 && state.count % state.target === 0;
+  const completedRounds = hasTarget && state.count > 0 ? Math.floor(state.count / state.target) : 0;
   const progressPct = hasTarget
     ? state.count === 0
       ? 0
@@ -580,108 +568,171 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
         : Math.round(((state.count % state.target) / state.target) * 100)
     : 100;
 
-  const radius = 25;
-  const circ = 2 * Math.PI * radius;
-  const dashOffset = circ - (progressPct / 100) * circ;
-  const litBeadCount = !hasTarget
-    ? ROSARY_BEAD_COUNT
-    : state.count === 0
-      ? 0
-      : reachedTarget
-        ? ROSARY_BEAD_COUNT
-        : Math.max(1, Math.round(((state.count % state.target) / state.target) * ROSARY_BEAD_COUNT));
+  const ringRadius = 26.5;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - progressPct / 100);
 
-  const triggerGoldenRipple = () => {
-    const id = Date.now() + Math.random();
-    setBurstKey((k) => k + 1);
-    setTapRipples((prev) => [...prev.slice(-2), id]);
-    window.setTimeout(() => {
-      setTapRipples((prev) => prev.filter((item) => item !== id));
-    }, 950);
+  const fireHaptic = (pattern: number | number[]): boolean => {
+    if (!vibrationEnabled) return false;
+    try {
+      const bridge = (window as unknown as { HisnNative?: { vibrate?: (ms: number) => void } }).HisnNative;
+      if (typeof bridge?.vibrate === 'function') {
+        bridge.vibrate(Array.isArray(pattern) ? pattern[0] ?? 40 : pattern);
+        return true;
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        return navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore blocked vibration
+    }
+    return false;
   };
 
-  const handleTap = () => {
-    if (orb.shouldBlockClick()) return;
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      const willReach = hasTarget && (state.count + 1) % state.target === 0;
-      navigator.vibrate(willReach ? [22, 35, 24] : 14);
+  const spawnOrbWave = (clientX?: number, clientY?: number) => {
+    const el = orbButtonRef.current;
+    const width = el?.getBoundingClientRect().width || 68;
+    const rect = el?.getBoundingClientRect();
+    const x =
+      rect && typeof clientX === 'number' && clientX !== 0
+        ? Math.max(0, Math.min(width, clientX - rect.left))
+        : width / 2;
+    const y =
+      rect && typeof clientY === 'number' && clientY !== 0
+        ? Math.max(0, Math.min(width, clientY - rect.top))
+        : width / 2;
+    const id = Date.now() + Math.random();
+    setOrbWaves((prev) => [...prev.slice(-3), { id, x, y, diameter: Math.ceil(width * 2.1) }]);
+    setOrbPulseSeq((s) => s + 1);
+    window.setTimeout(() => {
+      setOrbWaves((prev) => prev.filter((item) => item.id !== id));
+    }, 640);
+  };
+
+  const triggerOuterRipple = () => {
+    const id = Date.now() + Math.random();
+    setTapRipples((prev) => [...prev.slice(-3), id]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((item) => item !== id));
+    }, 880);
+  };
+
+  const triggerTapSensory = () => {
+    const willReach = hasTarget && (state.count + 1) % state.target === 0;
+    if (soundEnabled) {
+      playTasbihBeadTick(willReach);
     }
-    triggerGoldenRipple();
+    const pattern: number | number[] = willReach ? [50, 45, 75] : 35;
+    const fired = fireHaptic(pattern);
+    pendingFallbackVibrateRef.current = fired ? null : pattern;
+  };
+
+  const handleTap = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (orb.shouldBlockClick()) return;
+    triggerTapSensory();
+    triggerOuterRipple();
+    if (e.detail === 0 || performance.now() - lastOrbWaveAtRef.current > 450) {
+      spawnOrbWave();
+    }
     onIncrement();
   };
 
-  const applyCustomTarget = (val: string) => {
-    setCustomTargetInput(val);
-    const parsed = parseInt(val, 10);
-    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 1000000) {
-      onChangeTarget(parsed);
+  const handlePanelTap = () => {
+    triggerTapSensory();
+    setPanelCounterSeq((s) => s + 1);
+    onIncrement();
+  };
+
+  const handlePanelClickFallback = () => {
+    const pending = pendingFallbackVibrateRef.current;
+    if (pending) {
+      pendingFallbackVibrateRef.current = null;
+      fireHaptic(pending);
     }
   };
 
-  const getOrbShellProps = () => {
-    switch (resolvedShape) {
-      case 'classic-ring':
-        return {
-          shapeClass: 'rounded-full border',
-          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.55)',
-          background:
-            'radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb), 0.22), var(--bg-orb-glass) 75%)',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(var(--accent-rgb), 0.4)',
-        };
-      case 'golden-rosary':
-        return {
-          shapeClass: 'rounded-full border',
-          borderColor: 'rgba(var(--accent-gold-rgb), 0.55)',
-          background:
-            'radial-gradient(circle at 30% 24%, rgba(var(--accent-gold-rgb), 0.28), var(--bg-orb-glass) 72%)',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
-        };
-      case 'modern-capsule':
-        return {
-          shapeClass: 'rounded-[24px] border',
-          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.55)',
-          background:
-            'radial-gradient(circle at 50% 20%, rgba(var(--accent-rgb), 0.24), var(--bg-orb-glass) 80%)',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-rgb), 0.42)',
-        };
-      case 'digital-tally':
-        return {
-          shapeClass: 'rounded-[18px] border',
-          borderColor: reachedTarget ? 'var(--accent-gold)' : 'rgba(var(--accent-rgb), 0.52)',
-          background:
-            'linear-gradient(145deg, rgba(var(--accent-rgb), 0.2), var(--bg-orb-glass) 68%)',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.4), 0 0 18px -4px rgba(var(--accent-rgb), 0.38)',
-        };
-      case 'arabesque-octagram':
-        return {
-          shapeClass: 'rounded-2xl',
-          borderColor: 'transparent',
-          background: 'transparent',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
-        };
-      case 'lotus-mihrab':
-        return {
-          shapeClass: 'rounded-t-[34px] rounded-b-xl',
-          borderColor: 'transparent',
-          background: 'transparent',
-          boxShadow: orb.isDragging
-            ? '0 14px 32px -6px rgba(var(--accent-gold-rgb), 0.55)'
-            : '0 8px 24px -6px rgba(0, 0, 0, 0.35), 0 0 20px -4px rgba(var(--accent-gold-rgb), 0.42)',
-        };
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem(TASBIH_SOUND_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage error
+    }
+    if (next) playTasbihBeadTick(false);
+  };
+
+  const toggleVibration = () => {
+    const next = !vibrationEnabled;
+    setVibrationEnabled(next);
+    try {
+      localStorage.setItem(VIBRATION_KEY, next ? 'true' : 'false');
+      window.dispatchEvent(new CustomEvent('hisn-vibration-changed', { detail: next }));
+    } catch {
+      // Ignore storage error
+    }
+    const bridge = (window as unknown as { HisnNative?: { setVibrationEnabled?: (v: boolean) => void } })
+      .HisnNative;
+    bridge?.setVibrationEnabled?.(next);
+    if (next && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(45);
+      } catch {
+        // Ignore blocked vibration
+      }
     }
   };
 
-  const orbShell = getOrbShellProps();
+  const cyclePreset = (delta: number) => {
+    const total = FLOATING_DHIKR_PRESETS.length;
+    const nextIndex = (activePresetIndex + delta + total) % total;
+    const nextId = FLOATING_DHIKR_PRESETS[nextIndex].id;
+    onChangePreset(nextId);
+    if (nextId === 'custom' && !customDhikr.trim()) {
+      setIsEditingCustomDhikr(true);
+    } else {
+      setIsEditingCustomDhikr(false);
+    }
+  };
+
+  const saveCustomDhikr = (val: string) => {
+    setCustomDhikr(val);
+    try {
+      localStorage.setItem(CUSTOM_DHIKR_KEY, val);
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const parsedCustomTarget = parseInt(customTargetInput.trim(), 10);
+  const isCustomTargetValid =
+    Number.isFinite(parsedCustomTarget) && parsedCustomTarget >= 1 && parsedCustomTarget <= 1000000;
+
+  const confirmCustomTarget = () => {
+    if (!isCustomTargetValid) return;
+    onChangeTarget(parsedCustomTarget);
+    setIsCustomTargetOpen(false);
+    if (soundEnabled) playTasbihBeadTick(true);
+    fireHaptic(40);
+  };
+
+  const toggleCustomTargetBox = () => {
+    const nextOpen = !isCustomTargetOpen;
+    setIsCustomTargetOpen(nextOpen);
+    if (nextOpen) {
+      setCustomTargetInput(isCustomTargetActive ? String(state.target) : '');
+      window.setTimeout(() => {
+        customTargetRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        customTargetInputRef.current?.focus();
+      }, 60);
+    }
+  };
+
+  const isCustomTargetActive =
+    hasTarget && !TARGET_PRESETS.includes(state.target as (typeof TARGET_PRESETS)[number]);
+
+  const frostedChipBg = 'color-mix(in srgb, var(--bg-surface-card) 85%, rgba(255, 255, 255, 0.06))';
+  const frostedChipBorder = 'color-mix(in srgb, var(--border-subtle) 75%, rgba(255, 255, 255, 0.16))';
 
   return createPortal(
     <AnimatePresence mode="wait">
@@ -703,30 +754,18 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="pointer-events-auto relative overflow-visible"
           >
-            {/* Outer Expanding Shaped Contour Ripples on Tap */}
+            {/* Outer Expanding Circular Ripples on Tap */}
             {tapRipples.map((rId) => (
               <div
                 key={rId}
                 className="absolute inset-0 pointer-events-none overflow-visible flex items-center justify-center"
               >
-                <div className="tasbih-shape-ripple-1 absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <FloatingTasbihShapeContour
-                    shapeId={resolvedShape}
-                    strokeColor={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                    strokeWidth={2}
-                  />
-                </div>
-                <div className="tasbih-shape-ripple-2 absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <FloatingTasbihShapeContour
-                    shapeId={resolvedShape}
-                    strokeColor="var(--accent-gold)"
-                    strokeWidth={1.5}
-                  />
-                </div>
+                <span className="tasbih-outer-ripple-1" aria-hidden="true" />
+                <span className="tasbih-outer-ripple-2" aria-hidden="true" />
               </div>
             ))}
 
-            {/* Overlapping Circular Settings Button anchored on the inward edge */}
+            {/* Translucent Frosted Glass Satellite Settings Button */}
             <button
               type="button"
               data-no-drag="true"
@@ -734,15 +773,21 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
                 e.stopPropagation();
                 setIsPanelOpen(true);
               }}
-              className="absolute z-20 w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shadow-md transition-transform hover:scale-110 active:scale-95"
+              className="absolute z-20 w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shadow-md transition-transform hover:scale-110 active:scale-95 overflow-hidden"
               style={{
-                ...(orb.edge === 'left' ? { right: '-14px' } : { left: '-14px' }),
-                top: '6px',
-                borderColor: 'rgba(var(--accent-gold-rgb), 0.65)',
+                ...(orb.edge === 'left' ? { right: '-13px' } : { left: '-13px' }),
+                top: '5px',
+                borderColor: 'color-mix(in srgb, var(--border-subtle) 70%, rgba(255, 255, 255, 0.2))',
                 color: 'var(--accent-gold)',
-                backgroundColor: 'var(--bg-orb-glass)',
+                background:
+                  'color-mix(in srgb, var(--bg-surface-strong) 92%, rgba(255, 255, 255, 0.08))',
                 backdropFilter: 'blur(12px)',
                 WebkitBackdropFilter: 'blur(12px)',
+                clipPath: 'circle(50%)',
+                isolation: 'isolate',
+                transform: 'translateZ(0)',
+                boxShadow:
+                  '0 6px 14px -4px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
               }}
               aria-label={t.floatingTasbihExpandPanel}
               title={t.floatingTasbihExpandPanel}
@@ -750,339 +795,116 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5" />
             </button>
 
-            {/* Primary Morphing Floating Tasbih Medallion */}
+            {/* Translucent Frosted Misty Glass Ring Orb */}
             <button
+              ref={orbButtonRef}
               type="button"
-              onPointerDown={orb.handlePointerDown}
+              onPointerDown={(e) => {
+                if (!(e.pointerType === 'mouse' && e.button !== 0)) {
+                  lastOrbWaveAtRef.current = performance.now();
+                  spawnOrbWave(e.clientX, e.clientY);
+                }
+                orb.handlePointerDown(e);
+              }}
               onClick={handleTap}
-              className={`relative w-[68px] h-[68px] ${orbShell.shapeClass} flex items-center justify-center select-none touch-none overflow-visible ${
+              className={`relative w-[68px] h-[68px] rounded-full border flex items-center justify-center select-none touch-none overflow-hidden ${
                 orb.isDragging
                   ? 'scale-105 cursor-grabbing'
-                  : 'cursor-grab transition-transform active:scale-95 hover:scale-105 popup-breathing-bob'
-              } shadow-xl`}
+                  : `cursor-grab transition-transform active:scale-95 hover:scale-105 ${orbPulseSeq > 0 ? 'tasbih-cta-rebound' : ''}`
+              }`}
               style={{
-                borderColor: orbShell.borderColor,
-                background: orbShell.background,
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-                boxShadow: orbShell.boxShadow,
+                borderColor: reachedTarget
+                  ? 'rgba(var(--accent-gold-rgb), 0.85)'
+                  : 'color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.32))',
+                background:
+                  'radial-gradient(circle at 32% 25%, color-mix(in srgb, var(--bg-surface-strong) 88%, rgba(255, 255, 255, 0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 94%, transparent) 55%, var(--bg-canvas) 100%)',
+                backdropFilter: 'blur(16px)',
+                WebkitBackdropFilter: 'blur(16px)',
+                clipPath: 'circle(50%)',
+                isolation: 'isolate',
+                willChange: 'transform',
+                boxShadow: orb.isDragging
+                  ? '0 0 28px 2px rgba(var(--accent-rgb), 0.5), 0 14px 28px -6px rgba(0, 0, 0, 0.5), inset 0 1.5px 2px rgba(255, 255, 255, 0.35)'
+                  : '0 0 20px -2px rgba(var(--accent-rgb), 0.38), 0 10px 22px -6px rgba(0, 0, 0, 0.4), inset 0 1.5px 2px rgba(255, 255, 255, 0.3)',
               }}
-              aria-label={`${t.floatingTasbihTitle} (${activeShapeMeta.title[language] ?? activeShapeMeta.title.ar}): ${state.count}`}
+              aria-label={`${t.floatingTasbihTitle}: ${state.count}`}
             >
-              <svg viewBox="0 0 68 68" className="w-full h-full pointer-events-none overflow-visible">
-                {/* 1. Classic Ring */}
-                {resolvedShape === 'classic-ring' && (
-                  <>
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={radius}
-                      fill="none"
-                      stroke="rgba(var(--accent-rgb), 0.22)"
-                      strokeWidth="2.5"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={radius}
-                      fill="none"
-                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      strokeDasharray={circ}
-                      strokeDashoffset={dashOffset}
-                      transform="rotate(-90 34 34)"
-                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r="19"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1"
-                      strokeDasharray="3 4"
-                      strokeOpacity="0.32"
-                    />
-                    {[0, 90, 180, 270].map((deg) => {
-                      const rad = ((deg - 90) * Math.PI) / 180;
-                      return (
-                        <circle
-                          key={deg}
-                          cx={34 + Math.cos(rad) * 19}
-                          cy={34 + Math.sin(rad) * 19}
-                          r="1.6"
-                          fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                        />
-                      );
-                    })}
-                  </>
-                )}
+              {/* Soft internal glass mist sheen */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-2 top-1 h-4 rounded-full opacity-45"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, transparent 100%)',
+                }}
+              />
 
-                {/* 2. Golden Rosary */}
-                {resolvedShape === 'golden-rosary' && (
-                  <>
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={radius}
-                      fill="none"
-                      stroke="rgba(var(--accent-gold-rgb), 0.24)"
-                      strokeWidth="2.5"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={radius}
-                      fill="none"
-                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeDasharray={circ}
-                      strokeDashoffset={dashOffset}
-                      transform="rotate(-90 34 34)"
-                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
-                    />
-                    {Array.from({ length: ROSARY_BEAD_COUNT }).map((_, i) => {
-                      const angle = ((i * 360) / ROSARY_BEAD_COUNT - 90) * (Math.PI / 180);
-                      const bx = 34 + Math.cos(angle) * 30.2;
-                      const by = 34 + Math.sin(angle) * 30.2;
-                      const isTopShahid = i === 0;
-                      const isLit = i < litBeadCount;
-                      const beadR = isTopShahid ? 3.4 : 2.55;
-                      return (
-                        <g key={i}>
-                          <circle
-                            cx={bx}
-                            cy={by}
-                            r={beadR}
-                            fill={isLit ? 'var(--accent-gold)' : 'var(--bg-surface-strong)'}
-                            stroke="var(--accent-gold)"
-                            strokeOpacity={isLit ? 1 : 0.48}
-                            strokeWidth={isTopShahid ? 1.3 : 1.0}
-                          />
-                          {isLit && (
-                            <circle
-                              cx={bx - beadR * 0.28}
-                              cy={by - beadR * 0.28}
-                              r={beadR * 0.32}
-                              fill="#FFFBEB"
-                              fillOpacity="0.82"
-                            />
-                          )}
-                        </g>
-                      );
-                    })}
-                  </>
-                )}
+              {/* Inner touch-point water wave & tap flash inside orb */}
+              <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+                {orbPulseSeq > 0 && <span key={`orb-flash-${orbPulseSeq}`} className="tasbih-cta-flash" />}
+                {orbWaves.map((w) => (
+                  <span
+                    key={w.id}
+                    className="tasbih-cta-point-wave"
+                    style={{
+                      left: `${w.x}px`,
+                      top: `${w.y}px`,
+                      width: `${w.diameter}px`,
+                      height: `${w.diameter}px`,
+                    }}
+                  />
+                ))}
+              </span>
 
-                {/* 3. Modern Capsule */}
-                {resolvedShape === 'modern-capsule' && (
-                  <>
-                    <rect
-                      x="22"
-                      y="5.5"
-                      width="24"
-                      height="2.5"
-                      rx="1.25"
-                      fill="#FFFFFF"
-                      fillOpacity="0.32"
-                    />
-                    <circle
-                      cx="34"
-                      cy="12"
-                      r="2.2"
-                      fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                      stroke={reachedTarget ? '#FFFBEB' : 'currentColor'}
-                      strokeWidth="0.8"
-                    />
-                    <rect
-                      x="15"
-                      y="53"
-                      width="38"
-                      height="3.8"
-                      rx="1.9"
-                      fill="rgba(var(--accent-rgb), 0.22)"
-                    />
-                    <rect
-                      x="15"
-                      y="53"
-                      width={Math.max(3.8, (progressPct / 100) * 38)}
-                      height="3.8"
-                      rx="1.9"
-                      fill={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                      style={{ transition: 'width 200ms ease-out' }}
-                    />
-                  </>
-                )}
-
-                {/* 4. Smart Digital Tally */}
-                {resolvedShape === 'digital-tally' && (
-                  <>
-                    {Array.from({ length: 16 }).map((_, i) => {
-                      const deg = i * 22.5 - 90;
-                      const rad = (deg * Math.PI) / 180;
-                      const x1 = 34 + Math.cos(rad) * 25.5;
-                      const y1 = 34 + Math.sin(rad) * 25.5;
-                      const x2 = 34 + Math.cos(rad) * 29;
-                      const y2 = 34 + Math.sin(rad) * 29;
-                      const isLit = !hasTarget || reachedTarget || i / 16 <= progressPct / 100;
-                      return (
-                        <line
-                          key={i}
-                          x1={x1}
-                          y1={y1}
-                          x2={x2}
-                          y2={y2}
-                          stroke={
-                            isLit
-                              ? reachedTarget
-                                ? 'var(--accent-gold)'
-                                : 'var(--accent)'
-                              : 'currentColor'
-                          }
-                          strokeOpacity={isLit ? 1 : 0.22}
-                          strokeWidth={i % 4 === 0 ? 1.8 : 1.2}
-                          strokeLinecap="round"
-                        />
-                      );
-                    })}
-                    <rect
-                      x="13"
-                      y="15"
-                      width="42"
-                      height="38"
-                      rx="10"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="0.8"
-                      strokeOpacity="0.25"
-                      strokeDasharray="3 3"
-                    />
-                  </>
-                )}
-
-                {/* 5. Arabesque Star (Rub el Hizb) */}
-                {resolvedShape === 'arabesque-octagram' && (
-                  <>
-                    <rect
-                      x="10"
-                      y="10"
-                      width="48"
-                      height="48"
-                      rx="8"
-                      fill="var(--bg-orb-glass)"
-                      stroke="rgba(var(--accent-gold-rgb), 0.72)"
-                      strokeWidth="1.8"
-                    />
-                    <rect
-                      x="10"
-                      y="10"
-                      width="48"
-                      height="48"
-                      rx="8"
-                      fill="var(--bg-orb-glass)"
-                      stroke="rgba(var(--accent-gold-rgb), 0.72)"
-                      strokeWidth="1.8"
-                      transform="rotate(45 34 34)"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r="18"
-                      fill="none"
-                      stroke="rgba(var(--accent-gold-rgb), 0.25)"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r="18"
-                      fill="none"
-                      stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                      strokeWidth="2.5"
-                      strokeDasharray={2 * Math.PI * 18}
-                      strokeDashoffset={2 * Math.PI * 18 * (1 - progressPct / 100)}
-                      strokeLinecap="round"
-                      transform="rotate(-90 34 34)"
-                      style={{ transition: 'stroke-dashoffset 200ms ease-out' }}
-                    />
-                    {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-                      const rad = (deg * Math.PI) / 180;
-                      return (
-                        <circle
-                          key={deg}
-                          cx={34 + Math.cos(rad) * 23.5}
-                          cy={34 + Math.sin(rad) * 23.5}
-                          r="1.2"
-                          fill="var(--accent-gold)"
-                        />
-                      );
-                    })}
-                  </>
-                )}
-
-                {/* 6. Luminous Mihrab */}
-                {resolvedShape === 'lotus-mihrab' && (
-                  <>
-                    <defs>
-                      <clipPath id="tasbih-mihrab-clip">
-                        <path d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z" />
-                      </clipPath>
-                    </defs>
-                    <path
-                      d="M 16,58 C 16,59.5 17.5,61 19.5,61 H 48.5 C 50.5,61 52,59.5 52,58 V 34 C 52,24 45,16 34,7 C 23,16 16,24 16,34 Z"
-                      fill="var(--bg-orb-glass)"
-                      stroke="rgba(var(--accent-gold-rgb), 0.75)"
-                      strokeWidth="1.8"
-                    />
-                    <g clipPath="url(#tasbih-mihrab-clip)">
-                      <rect
-                        x="0"
-                        y={61 - (progressPct / 100) * 54}
-                        width="68"
-                        height="68"
-                        fill={
-                          reachedTarget
-                            ? 'rgba(var(--accent-gold-rgb), 0.32)'
-                            : 'rgba(var(--accent-rgb), 0.26)'
-                        }
-                        style={{ transition: 'y 220ms ease-out' }}
-                      />
-                      <line
-                        x1="16"
-                        y1={61 - (progressPct / 100) * 54}
-                        x2="52"
-                        y2={61 - (progressPct / 100) * 54}
-                        stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
-                        strokeWidth="1.5"
-                        strokeOpacity="0.85"
-                      />
-                    </g>
-                    <path
-                      d="M 21,57 V 34 C 21,26.5 27,20.5 34,14 C 41,20.5 47,26.5 47,34 V 57"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="0.8"
-                      strokeOpacity="0.25"
-                      strokeDasharray="2.5 3"
-                    />
-                    <circle cx="34" cy="11.5" r="1.5" fill="var(--accent-gold)" />
-                  </>
-                )}
+              <svg viewBox="0 0 68 68" className="w-full h-full pointer-events-none relative z-[1]">
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.22)"
+                  strokeWidth="3.6"
+                />
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={reachedTarget ? 'var(--accent-gold)' : 'var(--accent)'}
+                  strokeWidth="4.0"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringDashOffset}
+                  transform="rotate(-90 34 34)"
+                  style={{
+                    transition: 'stroke-dashoffset 110ms ease-out',
+                    filter: reachedTarget
+                      ? 'drop-shadow(0 0 5px rgba(var(--accent-gold-rgb), 0.75))'
+                      : 'drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.65))',
+                  }}
+                />
               </svg>
 
-              <span className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-1">
+              <span className="absolute inset-0 z-[2] flex flex-col items-center justify-center pointer-events-none px-1">
                 <span
-                  className="text-base font-extrabold tabular-nums leading-none drop-shadow-sm"
-                  style={{ color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+                  key={`orb-num-${state.count}`}
+                  className={`text-[17px] font-extrabold tabular-nums leading-none ${
+                    state.count > 0 ? 'tasbih-counter-pop' : ''
+                  }`}
+                  style={{
+                    color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-primary)',
+                    textShadow: '0 1px 6px rgba(0, 0, 0, 0.35)',
+                  }}
                   dir="ltr"
                 >
                   {state.count}
                 </span>
                 <span
-                  className="text-[10px] font-bold tabular-nums mt-0.5 leading-none"
-                  style={{ color: 'var(--accent-gold)' }}
+                  className="text-[9.5px] font-bold tabular-nums mt-0.5 leading-none opacity-85"
+                  style={{
+                    color: reachedTarget ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                    textShadow: '0 1px 4px rgba(0, 0, 0, 0.28)',
+                  }}
                   dir="ltr"
                 >
                   {hasTarget ? `/ ${state.target}` : '∞'}
@@ -1106,365 +928,609 @@ export const FloatingTasbihOrb: React.FC<FloatingTasbihOrbProps> = ({
           }}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 10 }}
+            initial={{ opacity: 0, scale: 0.92, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 10 }}
+            exit={{ opacity: 0, scale: 0.92, y: 10 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-label={t.floatingTasbihTitle}
             title={t.popupDragHint}
             onPointerDown={panelPos.handleDragPointerDown}
-            className={`pointer-events-auto touch-pan-y box-border w-[min(330px,92vw)] max-w-[92vw] glass-panel rounded-3xl p-4 pt-2 border shadow-2xl max-h-[76dvh] overflow-y-auto overscroll-contain space-y-3 select-none touch-none ${
+            className={`pointer-events-auto box-border w-[min(352px,93vw)] max-w-[93vw] max-h-[calc(100vh-140px)] flex flex-col overflow-hidden rounded-[26px] border select-none touch-none ${
               panelPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'rgba(var(--accent-gold-rgb), 0.52)',
+              background:
+                'linear-gradient(165deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255, 255, 255, 0.08)) 0%, color-mix(in srgb, var(--bg-canvas) 96%, rgba(0, 0, 0, 0.3)) 100%)',
+              color: 'var(--text-primary)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.22))',
+              backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)',
+              isolation: 'isolate',
+              willChange: 'transform',
               boxShadow:
-                '0 22px 52px -12px rgba(0, 0, 0, 0.48), 0 0 28px -6px rgba(var(--accent-gold-rgb), 0.32)',
+                '0 24px 56px -14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 28px -10px rgba(var(--accent-rgb), 0.28)',
             }}
           >
-            {/* Vertical Drag Handle Bar */}
-            <div
-              onPointerDown={panelPos.handleDragPointerDown}
-              title={t.popupDragHint}
-              className={`flex items-center justify-between gap-2 -mx-1 px-1 pb-1 select-none touch-none ${
-                panelPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
-              }`}
-            >
-              <button
-                type="button"
-                data-no-popup-drag="true"
-                disabled={!panelPos.canMoveUp}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  panelPos.nudgeByPresetStep('up');
-                }}
-                className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={t.popupMoveUp}
-                title={t.popupMoveUp}
+            {/* Top Drag Handle + Compact Header (Fixed, never scrolls out) */}
+            <div className="px-3.5 pt-1.5 pb-1.5 border-b shrink-0 space-y-1" style={{ borderColor: frostedChipBorder }}>
+              {/* Slim Vertical Drag Bar */}
+              <div
+                onPointerDown={panelPos.handleDragPointerDown}
+                title={t.popupDragHint}
+                className={`flex items-center justify-between gap-2 -mx-1 px-1 select-none touch-none ${
+                  panelPos.isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
               >
-                <ChevronUp className="w-3.5 h-3.5" />
-              </button>
-              <div className="flex-1 flex items-center justify-center py-1" aria-hidden="true">
-                <span
-                  className={`h-1 rounded-full transition-all ${
-                    panelPos.isDragging ? 'w-14 opacity-95' : 'w-10 opacity-45'
-                  }`}
-                  style={{
-                    backgroundColor: panelPos.isDragging ? 'var(--accent-gold)' : 'var(--text-muted)',
-                  }}
-                />
-              </div>
-              <button
-                type="button"
-                data-no-popup-drag="true"
-                disabled={!panelPos.canMoveDown}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  panelPos.nudgeByPresetStep('down');
-                }}
-                className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={t.popupMoveDown}
-                title={t.popupMoveDown}
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Golden Rosary Header */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="w-9 h-9 rounded-full flex items-center justify-center border shrink-0"
-                  style={{
-                    backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
-                    borderColor: 'rgba(var(--accent-gold-rgb), 0.5)',
-                    color: 'var(--accent-gold)',
-                  }}
-                >
-                  <TasbihRosaryCrestSvg className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold whitespace-normal break-words leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {t.floatingTasbihTitle}
-                  </div>
-                  <div className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--accent-gold)' }} dir="ltr">
-                    {state.count} {hasTarget ? `/ ${state.target}` : '· ∞'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsPanelOpen(false)}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition-colors"
-                  style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
-                  aria-label={t.orbMinimizeLabel}
-                  title={t.orbMinimizeLabel}
-                >
-                  <Minimize2 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPanelOpen(false);
-                    onHide();
+                  data-no-popup-drag="true"
+                  disabled={!panelPos.canMoveUp}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    panelPos.nudgeByPresetStep('up');
                   }}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition-colors"
-                  style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-muted)' }}
-                  aria-label={t.floatingTasbihHideBtn}
-                  title={t.floatingTasbihHideBtn}
+                  className="w-6 h-5 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label={t.popupMoveUp}
+                  title={t.popupMoveUp}
                 >
-                  <EyeOff className="w-4 h-4" />
+                  <ChevronUp className="w-3.5 h-3.5" />
                 </button>
-              </div>
-            </div>
-
-            {/* Active Dhikr Text Box */}
-            <div
-              className="rounded-2xl p-3 border text-center space-y-1"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              {activePreset.arabic ? (
-                <>
-                  <p
-                    dir="rtl"
-                    lang="ar"
-                    className="font-amiri text-lg font-bold leading-relaxed"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {activePreset.arabic}
-                  </p>
-                  {language !== 'ar' && (
-                    <p
-                      dir={isRtl ? 'rtl' : 'ltr'}
-                      className="text-xs leading-snug"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {activePreset.meaning[language]}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <p
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  className="text-xs leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {language === 'ar'
-                    ? t.floatingTasbihFreeMode
-                    : activePreset.meaning[language]}
-                </p>
-              )}
-            </div>
-
-            {/* Select Dhikr Preset */}
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
-                {t.floatingTasbihSelectDhikr}
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {FLOATING_DHIKR_PRESETS.map((preset) => {
-                  const selected = preset.id === activePreset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onChangePreset(preset.id)}
-                      className="touch-pan-y select-none px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors"
-                      style={{
-                        backgroundColor: selected
-                          ? 'rgba(var(--accent-rgb), 0.18)'
-                          : 'var(--bg-surface)',
-                        borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
-                        color: selected ? 'var(--accent)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {preset.shortLabel[language] ?? preset.shortLabel.ar}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Target Selector + Custom Numeric Input */}
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-semibold" style={{ color: 'var(--accent-gold)' }}>
-                {t.floatingTasbihTargetLabel}
-              </label>
-              <div className="grid grid-cols-5 gap-1.5" dir="ltr">
-                {TARGET_PRESETS.map((val) => {
-                  const active = state.target === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => {
-                        setCustomTargetInput('');
-                        onChangeTarget(val);
-                      }}
-                      className="touch-pan-y select-none min-h-[36px] py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer tabular-nums transition-colors"
-                      style={{
-                        backgroundColor: active
-                          ? 'rgba(var(--accent-gold-rgb), 0.22)'
-                          : 'var(--bg-surface)',
-                        borderColor: active ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                        color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {val === 0 ? '∞' : val}
-                    </button>
-                  );
-                })}
-                <input
-                  type="number"
-                  min={1}
-                  max={1000000}
-                  value={customTargetInput}
-                  onChange={(e) => applyCustomTarget(e.target.value)}
-                  placeholder={t.floatingTasbihCustomTargetPlaceholder}
-                  className="col-span-5 min-h-[38px] py-1.5 px-2.5 rounded-xl border text-[11px] font-bold text-center tabular-nums focus:outline-none focus:ring-1"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor:
-                      !TARGET_PRESETS.includes(state.target as (typeof TARGET_PRESETS)[number])
-                        ? 'var(--accent-gold)'
-                        : 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Shape Selector Collapsible Drawer (Hidden Pocket) */}
-            <div className="rounded-2xl border p-2.5 space-y-2" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}>
-              <button
-                type="button"
-                onClick={() => setIsShapeDrawerOpen(!isShapeDrawerOpen)}
-                className="w-full flex items-center justify-between text-xs font-semibold cursor-pointer py-0.5"
-                style={{ color: 'var(--accent)' }}
-              >
-                <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center justify-center py-0.5" aria-hidden="true">
                   <span
-                    className="w-6 h-6 rounded-lg flex items-center justify-center border shrink-0"
+                    className={`h-[3px] rounded-full transition-all ${
+                      panelPos.isDragging ? 'w-12 opacity-95' : 'w-9 opacity-45'
+                    }`}
                     style={{
-                      backgroundColor: 'rgba(var(--accent-gold-rgb), 0.16)',
-                      borderColor: 'rgba(var(--accent-gold-rgb), 0.4)',
-                      color: 'var(--accent-gold)',
+                      backgroundColor: panelPos.isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.55)',
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-no-popup-drag="true"
+                  disabled={!panelPos.canMoveDown}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    panelPos.nudgeByPresetStep('down');
+                  }}
+                  className="w-6 h-5 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-25 hover-surface transition-opacity shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label={t.popupMoveDown}
+                  title={t.popupMoveDown}
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Header Row: Live Ring + Title + Unboxed Stats + Quick Sensory & Window Controls */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-9 h-9 rounded-2xl flex items-center justify-center border shrink-0"
+                    style={{
+                      backgroundColor: 'rgba(var(--accent-rgb), 0.14)',
+                      borderColor: reachedTarget
+                        ? 'rgba(var(--accent-gold-rgb), 0.5)'
+                        : 'rgba(255, 255, 255, 0.22)',
                     }}
                   >
-                    <FloatingTasbihShapePreview shapeId={resolvedShape} className="w-3.5 h-3.5" />
+                    <ModernRingBadgeIcon
+                      progressPct={progressPct}
+                      reachedTarget={reachedTarget}
+                      className="w-6 h-6"
+                    />
                   </span>
-                  <span>{t.floatingTasbihShapeLabel}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold" style={{ color: 'var(--accent-gold)' }}>
-                    {activeShapeMeta.title[language] ?? activeShapeMeta.title.ar}
-                  </span>
-                  {isShapeDrawerOpen ? (
-                    <ChevronUp className="w-4 h-4" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4" />
-                  )}
-                </div>
-              </button>
-
-              <AnimatePresence>
-                {isShapeDrawerOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="overflow-hidden pt-1"
-                  >
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {FLOATING_TASBIH_SHAPES.map((shape) => {
-                        const isSelected = resolvedShape === shape.id;
-                        return (
-                          <button
-                            key={shape.id}
-                            type="button"
-                            onClick={() => onChangeShape?.(shape.id)}
-                            className={`touch-pan-y select-none p-2 rounded-xl border text-center flex flex-col items-center gap-1 cursor-pointer transition-all ${
-                              isSelected ? 'scale-[1.02] shadow-sm' : 'hover:scale-[1.01]'
-                            }`}
-                            style={{
-                              backgroundColor: isSelected
-                                ? 'rgba(var(--accent-gold-rgb), 0.16)'
-                                : 'var(--bg-surface)',
-                              borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                              boxShadow: isSelected
-                                ? '0 0 10px -2px rgba(var(--accent-gold-rgb), 0.3)'
-                                : undefined,
-                            }}
-                          >
-                            <div className="w-7 h-7 flex items-center justify-center">
-                              <FloatingTasbihShapePreview shapeId={shape.id} count={state.count} />
-                            </div>
-                            <span
-                              className="text-[10px] font-bold truncate max-w-full leading-tight"
-                              style={{ color: isSelected ? 'var(--accent-gold)' : 'var(--text-primary)' }}
-                            >
-                              {shape.title[language] ?? shape.title.ar}
-                            </span>
-                          </button>
-                        );
-                      })}
+                  <div className="min-w-0">
+                    <div
+                      className="text-[13px] font-bold leading-tight whitespace-normal break-words"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {t.floatingTasbihTitle}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    <div
+                      className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums leading-tight mt-0.5"
+                      style={{ color: reachedTarget ? 'var(--accent-gold)' : 'var(--accent)' }}
+                    >
+                      <bdi
+                        key={`panel-count-${panelCounterSeq}`}
+                        dir="ltr"
+                        className={panelCounterSeq > 0 ? 'tasbih-counter-pop' : ''}
+                      >
+                        {state.count} {hasTarget ? `/ ${state.target}` : '· ∞'}
+                      </bdi>
+                      {completedRounds > 0 && (
+                        <>
+                          <span aria-hidden="true" className="opacity-45">·</span>
+                          <span style={{ color: 'var(--accent-gold)' }}>
+                            {completedRounds} {ui.rounds}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    aria-pressed={soundEnabled}
+                    onClick={toggleSound}
+                    className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95"
+                    style={{
+                      backgroundColor: soundEnabled ? 'rgba(var(--accent-rgb), 0.18)' : frostedChipBg,
+                      borderColor: soundEnabled ? 'rgba(var(--accent-rgb), 0.55)' : frostedChipBorder,
+                      color: soundEnabled ? 'var(--accent)' : 'var(--text-secondary)',
+                    }}
+                    aria-label={soundEnabled ? ui.soundOn : ui.soundOff}
+                    title={soundEnabled ? ui.soundOn : ui.soundOff}
+                  >
+                    {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    aria-pressed={vibrationEnabled}
+                    onClick={toggleVibration}
+                    className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95"
+                    style={{
+                      backgroundColor: vibrationEnabled ? 'rgba(var(--accent-gold-rgb), 0.18)' : frostedChipBg,
+                      borderColor: vibrationEnabled ? 'rgba(var(--accent-gold-rgb), 0.58)' : frostedChipBorder,
+                      color: vibrationEnabled ? 'var(--accent-gold)' : 'var(--text-muted)',
+                      boxShadow: vibrationEnabled ? '0 0 12px -4px rgba(var(--accent-gold-rgb), 0.45)' : 'none',
+                    }}
+                    aria-label={ui.vibrateToggle}
+                    title={ui.vibrateToggle}
+                  >
+                    <Vibrate className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={() => setIsPanelOpen(false)}
+                    className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95"
+                    style={{
+                      backgroundColor: frostedChipBg,
+                      borderColor: frostedChipBorder,
+                      color: 'var(--text-secondary)',
+                    }}
+                    aria-label={t.orbMinimizeLabel}
+                    title={t.orbMinimizeLabel}
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={() => {
+                      setIsPanelOpen(false);
+                      onHide();
+                    }}
+                    className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95"
+                    style={{
+                      backgroundColor: frostedChipBg,
+                      borderColor: frostedChipBorder,
+                      color: 'var(--text-muted)',
+                    }}
+                    aria-label={t.floatingTasbihHideBtn}
+                    title={t.floatingTasbihHideBtn}
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Actions Footer: +1 Tap Button & Reset */}
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onReset}
-                className="touch-pan-y select-none px-3.5 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            {/* Compact Middle Body */}
+            <div className="px-3.5 py-2 space-y-2 overflow-y-auto overscroll-contain min-h-0 touch-pan-y">
+              {/* Active Dhikr Interactive Frosted Stage + 1-Tap Prev/Next Cycling + Progress Line */}
+              <div
+                className="relative rounded-2xl border overflow-hidden transition-colors"
                 style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
+                  backgroundColor: frostedChipBg,
+                  borderColor: reachedTarget
+                    ? 'rgba(var(--accent-gold-rgb), 0.52)'
+                    : frostedChipBorder,
+                  boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
                 }}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-1 px-1.5 py-1.5">
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cyclePreset(-1);
+                    }}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0 transition-colors hover:bg-white/10 active:scale-95 z-[2]"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label={ui.prevDhikr}
+                    title={ui.prevDhikr}
+                  >
+                    {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                  </button>
+
+                  {activePreset.id === 'custom' && isEditingCustomDhikr ? (
+                    <div className="min-w-0 flex-1 text-center px-1 py-0.5 flex items-center justify-center gap-1.5">
+                      <p
+                        dir="auto"
+                        className="font-amiri text-[14.5px] font-bold leading-relaxed whitespace-normal break-words"
+                        style={{ color: customDhikr.trim() ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                      >
+                        {customDhikr.trim() || ui.customDhikrPlaceholder}
+                      </p>
+                      <button
+                        type="button"
+                        data-no-popup-drag="true"
+                        onClick={() => setIsEditingCustomDhikr(false)}
+                        className="w-6 h-6 rounded-md flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10"
+                        style={{ color: 'var(--accent-gold)' }}
+                        aria-label={ui.confirm}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <TasbihRippleButton
+                      triggerOnPointerDown
+                      onInstantTap={handlePanelTap}
+                      onClick={handlePanelClickFallback}
+                      className="min-w-0 flex-1 text-center space-y-0.5 px-1.5 py-1 rounded-xl cursor-pointer"
+                      aria-label={`${t.tapNowLabel} (${state.count})`}
+                    >
+                      {activePreset.id === 'custom' ? (
+                        <div className="flex items-center justify-center gap-1.5">
+                          <p
+                            dir="auto"
+                            className="font-amiri text-[15px] font-bold leading-relaxed whitespace-normal break-words"
+                            style={{ color: customDhikr.trim() ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                          >
+                            {customDhikr.trim() || ui.customDhikrPlaceholder}
+                          </p>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            data-no-popup-drag="true"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setIsEditingCustomDhikr(true);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setIsEditingCustomDhikr(true);
+                              }
+                            }}
+                            className="w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10"
+                            style={{ color: 'var(--accent-gold)' }}
+                            aria-label={ui.customDhikrPlaceholder}
+                          >
+                            <PenLine className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      ) : activePreset.arabic ? (
+                        <>
+                          <p
+                            dir="rtl"
+                            lang="ar"
+                            className="font-amiri text-[15.5px] font-bold leading-relaxed whitespace-normal break-words"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {activePreset.arabic}
+                          </p>
+                          {language !== 'ar' && (
+                            <p
+                              dir={isRtl ? 'rtl' : 'ltr'}
+                              className="text-[11px] leading-snug opacity-85 whitespace-normal break-words"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {activePreset.meaning[language]}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p
+                          dir={isRtl ? 'rtl' : 'ltr'}
+                          className="text-xs font-medium leading-relaxed"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {language === 'ar'
+                            ? t.floatingTasbihFreeMode
+                            : activePreset.meaning[language]}
+                        </p>
+                      )}
+                    </TasbihRippleButton>
+                  )}
+
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cyclePreset(1);
+                    }}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0 transition-colors hover:bg-white/10 active:scale-95 z-[2]"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label={ui.nextDhikr}
+                    title={ui.nextDhikr}
+                  >
+                    {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {activePreset.id === 'custom' && isEditingCustomDhikr && (
+                  <div
+                    className="px-2.5 pb-2 pt-1.5 border-t flex items-center gap-1.5"
+                    style={{ borderColor: 'rgba(255, 255, 255, 0.10)' }}
+                  >
+                    <input
+                      type="text"
+                      data-no-popup-drag="true"
+                      dir="auto"
+                      value={customDhikr}
+                      onChange={(e) => saveCustomDhikr(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          setIsEditingCustomDhikr(false);
+                        }
+                      }}
+                      placeholder={ui.customDhikrPlaceholder}
+                      maxLength={140}
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:ring-1"
+                      style={{
+                        backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 45%, transparent)',
+                        borderColor: 'rgba(var(--accent-rgb), 0.45)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      data-no-popup-drag="true"
+                      onClick={() => setIsEditingCustomDhikr(false)}
+                      className="h-8 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-transform active:scale-95"
+                      style={{
+                        background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                        color: 'var(--accent-contrast)',
+                      }}
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{ui.confirm}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Built-in sleek target progress line */}
+                <div className="h-[2.5px] w-full" style={{ backgroundColor: 'rgba(255, 255, 255, 0.08)' }}>
+                  <div
+                    className="h-full transition-all duration-150 ease-out"
+                    style={{
+                      width: `${progressPct}%`,
+                      background: reachedTarget
+                        ? 'var(--accent-gold)'
+                        : 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Single-Row Scrollable Dhikr Presets Strip */}
+              <div>
+                <div
+                  ref={presetStripRef}
+                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 touch-pan-x"
+                >
+                  {FLOATING_DHIKR_PRESETS.map((preset) => {
+                    const selected = preset.id === activePreset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-no-popup-drag="true"
+                        data-active-preset={selected ? 'true' : undefined}
+                        onClick={() => {
+                          onChangePreset(preset.id);
+                          if (preset.id === 'custom' && !customDhikr.trim()) {
+                            setIsEditingCustomDhikr(true);
+                          } else {
+                            setIsEditingCustomDhikr(false);
+                          }
+                        }}
+                        className="shrink-0 whitespace-nowrap select-none px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: selected
+                            ? 'rgba(var(--accent-rgb), 0.22)'
+                            : frostedChipBg,
+                          borderColor: selected ? 'var(--accent)' : frostedChipBorder,
+                          color: selected ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {preset.shortLabel[language] ?? preset.shortLabel.ar}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Single-Row Target Strip + Expandable Custom Target with Confirm Button */}
+              <div ref={customTargetRowRef} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                    {t.floatingTasbihTargetLabel}
+                  </span>
+                  <button
+                    type="button"
+                    data-no-popup-drag="true"
+                    onClick={toggleCustomTargetBox}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor:
+                        isCustomTargetOpen || isCustomTargetActive
+                          ? 'rgba(var(--accent-gold-rgb), 0.18)'
+                          : frostedChipBg,
+                      borderColor:
+                        isCustomTargetOpen || isCustomTargetActive
+                          ? 'rgba(var(--accent-gold-rgb), 0.55)'
+                          : frostedChipBorder,
+                      color:
+                        isCustomTargetOpen || isCustomTargetActive
+                          ? 'var(--accent-gold)'
+                          : 'var(--text-muted)',
+                    }}
+                  >
+                    <Hash className="w-3 h-3" />
+                    <span>
+                      {isCustomTargetActive ? `${ui.customTargetBtn}: ${state.target}` : ui.customTargetBtn}
+                    </span>
+                  </button>
+                </div>
+
+                <div
+                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 touch-pan-x"
+                  dir="ltr"
+                >
+                  {TARGET_PRESETS.map((val) => {
+                    const active = state.target === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        data-no-popup-drag="true"
+                        onClick={() => {
+                          setCustomTargetInput('');
+                          setIsCustomTargetOpen(false);
+                          onChangeTarget(val);
+                        }}
+                        className="shrink-0 min-w-[40px] h-7 px-2.5 rounded-xl border text-[11px] font-bold cursor-pointer tabular-nums transition-colors"
+                        style={{
+                          backgroundColor: active
+                            ? 'rgba(var(--accent-rgb), 0.24)'
+                            : frostedChipBg,
+                          borderColor: active ? 'var(--accent)' : frostedChipBorder,
+                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {val === 0 ? '∞' : val}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isCustomTargetOpen && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      ref={customTargetInputRef}
+                      type="number"
+                      inputMode="numeric"
+                      data-no-popup-drag="true"
+                      min={1}
+                      max={1000000}
+                      value={customTargetInput}
+                      onChange={(e) => setCustomTargetInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          confirmCustomTarget();
+                        }
+                      }}
+                      placeholder={t.floatingTasbihCustomTargetPlaceholder}
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border text-[11px] font-bold text-center tabular-nums focus:outline-none focus:ring-1"
+                      style={{
+                        backgroundColor: frostedChipBg,
+                        borderColor: isCustomTargetValid
+                          ? 'var(--accent-gold)'
+                          : 'rgba(var(--accent-rgb), 0.4)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      data-no-popup-drag="true"
+                      disabled={!isCustomTargetValid}
+                      onClick={confirmCustomTarget}
+                      className="h-8 px-3 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{
+                        background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
+                        color: 'var(--accent-contrast)',
+                        boxShadow: isCustomTargetValid
+                          ? '0 4px 12px -4px rgba(var(--accent-rgb), 0.5)'
+                          : 'none',
+                      }}
+                      aria-label={ui.confirm}
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{ui.confirm}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Pinned Bottom Action Bar (Always reachable without scrolling) */}
+            <div
+              className="px-3.5 py-2 border-t flex items-center gap-1.5 shrink-0"
+              style={{
+                borderColor: frostedChipBorder,
+                backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 24%, transparent)',
+              }}
+            >
+              <button
+                type="button"
+                data-no-popup-drag="true"
+                disabled={state.count <= 0}
+                onClick={onDecrement}
+                className="h-10 px-2.5 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors disabled:opacity-35 shrink-0"
+                style={{
+                  backgroundColor: frostedChipBg,
+                  borderColor: frostedChipBorder,
+                  color: 'var(--text-secondary)',
+                }}
+                aria-label={ui.undo}
+                title={ui.undo}
+              >
+                <Undo2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums" dir="ltr">-1</span>
+              </button>
+
+              <button
+                type="button"
+                data-no-popup-drag="true"
+                disabled={state.count <= 0}
+                onClick={onReset}
+                className="h-10 px-2.5 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors disabled:opacity-35 shrink-0"
+                style={{
+                  backgroundColor: frostedChipBg,
+                  borderColor: frostedChipBorder,
+                  color: 'var(--text-secondary)',
+                }}
+                aria-label={t.floatingTasbihReset}
+                title={t.floatingTasbihReset}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.floatingTasbihReset}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-                    navigator.vibrate(14);
-                  }
-                  setBurstKey((k) => k + 1);
-                  onIncrement();
-                }}
-                className="touch-pan-y select-none relative flex-1 py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-95"
+              <TasbihRippleButton
+                triggerOnPointerDown
+                onInstantTap={handlePanelTap}
+                onClick={handlePanelClickFallback}
+                className="flex-1 min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 style={{
                   background: 'linear-gradient(135deg, var(--accent), var(--accent-gold))',
                   color: 'var(--accent-contrast)',
                   boxShadow: '0 8px 20px -6px rgba(var(--accent-rgb), 0.5)',
                 }}
               >
-                {burstKey > 0 && (
-                  <span key={burstKey} className="tap-burst-ring" aria-hidden="true" />
-                )}
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="whitespace-normal break-words leading-snug">{t.tapNowLabel}</span>
+                <span className="whitespace-nowrap leading-snug">{t.tapNowLabel}</span>
                 <span className="tabular-nums" dir="ltr">
                   ({state.count})
                 </span>
-              </button>
+              </TasbihRippleButton>
             </div>
           </motion.div>
         </div>

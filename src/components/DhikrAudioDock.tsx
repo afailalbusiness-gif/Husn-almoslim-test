@@ -555,11 +555,11 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
             className="fixed left-4 right-4 max-w-sm mx-auto bottom-[calc(env(safe-area-inset-bottom,0px)+18px)] z-30 pointer-events-none"
           >
             <div
-              className="h-14 rounded-2xl border border-dashed backdrop-blur-xl flex items-center justify-center text-xs font-semibold transition-all duration-150"
+              className="h-14 rounded-2xl border border-dashed flex items-center justify-center text-xs font-semibold transition-all duration-150"
               style={{
                 backgroundColor: isOverRestoreZone
                   ? 'rgba(var(--accent-rgb), 0.22)'
-                  : 'rgba(10, 14, 22, 0.56)',
+                  : 'rgba(10, 14, 22, 0.9)',
                 borderColor: isOverRestoreZone
                   ? 'var(--accent-gold)'
                   : 'rgba(255, 255, 255, 0.28)',
@@ -596,7 +596,7 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
             aria-label={`${audio.status === 'playing' ? labels.pause : labels.resume} · ${hints.holdToOpen}`}
             title={`${audio.status === 'playing' ? labels.pause : labels.resume} · ${hints.holdToOpen}`}
             className={`fixed z-40 flex items-center justify-center cursor-grab active:cursor-grabbing select-none focus-visible:outline-none ${
-              isHeritage ? 'rounded-2xl border' : 'rounded-full border backdrop-blur-2xl'
+              isHeritage ? 'rounded-2xl border' : 'rounded-full border'
             }`}
             style={{
               left: floatState.orbX,
@@ -607,7 +607,7 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
               background: isHeritage
                 ? 'var(--bg-canvas-2)'
                 : isIos
-                ? 'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 90%, rgba(255,255,255,0.22)) 0%, color-mix(in srgb, var(--bg-surface-strong) 80%, transparent) 100%)'
+                ? 'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)'
                 : 'var(--bg-surface-strong)',
               borderColor: isOverRestoreZone
                 ? 'var(--accent-gold)'
@@ -766,7 +766,7 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
                 isHeritage
                   ? 'border-t border-x-0 sm:border-x rounded-none sm:rounded-t-md'
                   : isIos
-                  ? 'rounded-full backdrop-blur-3xl border'
+                  ? 'rounded-full border'
                   : 'glass-strong rounded-2xl border shadow-2xl'
               }`}
               style={
@@ -781,12 +781,12 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
                   : isIos
                   ? {
                       background:
-                        'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 86%, rgba(255,255,255,0.18)) 0%, color-mix(in srgb, var(--bg-surface-strong) 76%, transparent) 100%)',
+                        'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)',
                       borderColor: audio.errorMessage
                         ? 'var(--danger-border)'
-                        : 'rgba(255, 255, 255, 0.32)',
+                        : 'rgba(255, 255, 255, 0.24)',
                       boxShadow:
-                        '0 14px 36px -10px rgba(0, 0, 0, 0.5), inset 0 1.5px 0.5px rgba(255, 255, 255, 0.45)',
+                        '0 14px 36px -10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.26)',
                     }
                   : {
                       backgroundColor: 'var(--bg-surface-strong)',
@@ -805,7 +805,7 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
                     style={{ color: 'var(--danger-text)' }}
                   >
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span className="line-clamp-2">{audio.errorMessage}</span>
+                    <span className="whitespace-normal break-words">{audio.errorMessage}</span>
                   </div>
                   <button
                     type="button"

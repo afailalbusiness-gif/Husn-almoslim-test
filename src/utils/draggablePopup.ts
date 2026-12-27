@@ -71,7 +71,9 @@ export function useDraggableVerticalPopup({
   bottomSafePx = DEFAULT_BOTTOM_SAFE,
   onSnapPreset,
 }: UseDraggableVerticalPopupOptions) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const observedElRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+
   const [customRatio, setCustomRatio] = useState<number | null>(() =>
     readPersistedPopupRatio(storageKey)
   );
@@ -98,26 +100,44 @@ export function useDraggableVerticalPopup({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Measure rendered popup height for accurate clamping
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const updateHeight = () => {
+  // Stable callback ref so ResizeObserver is NOT torn down & recreated on every drag frame
+  const containerRef = useCallback((el: HTMLDivElement | null) => {
+    if (observerRef.current) {
+      observerRef.current.disconnect();
+      observerRef.current = null;
+    }
+    observedElRef.current = el;
+    if (!el) return;
+
+    const measure = () => {
       const rect = el.getBoundingClientRect();
       if (rect.height > 20) {
-        setElementHeight(rect.height);
+        setElementHeight((prev) => (Math.abs(prev - rect.height) > 1 ? rect.height : prev));
       }
     };
-    updateHeight();
-    const ro = new ResizeObserver(updateHeight);
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      observerRef.current = ro;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    };
+  }, []);
 
   const minTop = topSafePx;
   const maxTop = Math.max(minTop, viewportHeight - elementHeight - bottomSafePx);
   const activeRatio = customRatio !== null ? customRatio : presetToRatio(presetPosition);
   const topPx = Math.round(minTop + activeRatio * (maxTop - minTop));
+
+  const boundsRef = useRef({ minTop, maxTop, topPx, activeRatio });
+  boundsRef.current = { minTop, maxTop, topPx, activeRatio };
 
   const setRatioImmediate = useCallback(
     (nextRatio: number) => {
@@ -128,14 +148,61 @@ export function useDraggableVerticalPopup({
     [storageKey]
   );
 
+  const commitRatio = useCallback(
+    (latestRatio: number) => {
+      let finalRatio = clamp(latestRatio, 0, 1);
+      if (finalRatio < 0.08) finalRatio = 0;
+      else if (finalRatio > 0.92) finalRatio = 1;
+      else if (Math.abs(finalRatio - 0.5) < 0.07) finalRatio = 0.5;
+      setCustomRatio(finalRatio);
+      writePersistedPopupRatio(finalRatio, storageKey);
+      if (onSnapPreset) {
+        const snap: PopupPositionOption =
+          finalRatio <= 0.15 ? 'top' : finalRatio >= 0.85 ? 'bottom' : 'center';
+        onSnapPreset(snap);
+      }
+    },
+    [onSnapPreset, storageKey]
+  );
+
+  const beginVerticalDrag = useCallback(() => {
+    const startTop = boundsRef.current.topPx;
+    const min = boundsRef.current.minTop;
+    const max = boundsRef.current.maxTop;
+    const travel = Math.max(1, max - min);
+    let latestRatio = boundsRef.current.activeRatio;
+    let started = false;
+
+    return {
+      update(dy: number) {
+        if (!started) {
+          started = true;
+          setIsDragging(true);
+        }
+        const nextTop = clamp(startTop + dy, min, max);
+        latestRatio = clamp((nextTop - min) / travel, 0, 1);
+        setCustomRatio(latestRatio);
+      },
+      finish(shouldCommit = true) {
+        if (started) {
+          setIsDragging(false);
+          if (shouldCommit) {
+            commitRatio(latestRatio);
+          }
+        }
+      },
+    };
+  }, [commitRatio]);
+
   const nudgeByPresetStep = useCallback(
     (direction: 'up' | 'down') => {
+      const curr = boundsRef.current.activeRatio;
       const next =
         direction === 'up'
-          ? activeRatio > 0.72
+          ? curr > 0.72
             ? 0.5
             : 0
-          : activeRatio < 0.28
+          : curr < 0.28
           ? 0.5
           : 1;
       setRatioImmediate(next);
@@ -143,7 +210,7 @@ export function useDraggableVerticalPopup({
         onSnapPreset(next <= 0.15 ? 'top' : next >= 0.85 ? 'bottom' : 'center');
       }
     },
-    [activeRatio, onSnapPreset, setRatioImmediate]
+    [onSnapPreset, setRatioImmediate]
   );
 
   const handleDragPointerDown = useCallback(
@@ -158,60 +225,47 @@ export function useDraggableVerticalPopup({
         return;
       }
 
-      const currentTargetEl = e.currentTarget as HTMLElement | null;
-      try {
-        currentTargetEl?.setPointerCapture?.(e.pointerId);
-      } catch {
-        // Fallback
-      }
+      // Prevent bubbling to outer card swipe handler so both never fight
+      e.stopPropagation();
 
+      const activePointerId = e.pointerId;
       const startY = e.clientY;
-      const startTop = topPx;
-      const travel = Math.max(1, maxTop - minTop);
+      const dragSession = beginVerticalDrag();
       let moved = false;
-      let latestRatio = activeRatio;
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('blur', onCancel);
+      };
 
       const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== activePointerId) return;
         const dy = ev.clientY - startY;
         if (!moved && Math.abs(dy) < 4) return;
         moved = true;
-        setIsDragging(true);
-        const nextTop = clamp(startTop + dy, minTop, maxTop);
-        latestRatio = clamp((nextTop - minTop) / travel, 0, 1);
-        setCustomRatio(latestRatio);
+        if (ev.cancelable) ev.preventDefault();
+        dragSession.update(dy);
       };
 
-      const onEnd = (endEvt: PointerEvent) => {
-        try {
-          currentTargetEl?.releasePointerCapture?.(endEvt.pointerId);
-        } catch {
-          // Fallback
-        }
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onEnd);
-        window.removeEventListener('pointercancel', onEnd);
-        if (moved) {
-          setIsDragging(false);
-          // Gentle magnetic snap if very close to top, middle, or bottom
-          let finalRatio = latestRatio;
-          if (latestRatio < 0.08) finalRatio = 0;
-          else if (latestRatio > 0.92) finalRatio = 1;
-          else if (Math.abs(latestRatio - 0.5) < 0.07) finalRatio = 0.5;
-          setCustomRatio(finalRatio);
-          writePersistedPopupRatio(finalRatio, storageKey);
-          if (onSnapPreset) {
-            const snap: PopupPositionOption =
-              finalRatio <= 0.15 ? 'top' : finalRatio >= 0.85 ? 'bottom' : 'center';
-            onSnapPreset(snap);
-          }
-        }
+      const onEnd = (ev: PointerEvent) => {
+        if (ev.pointerId !== activePointerId) return;
+        cleanup();
+        dragSession.finish(moved);
       };
 
-      window.addEventListener('pointermove', onMove);
+      const onCancel = () => {
+        cleanup();
+        dragSession.finish(false);
+      };
+
+      window.addEventListener('pointermove', onMove, { passive: false });
       window.addEventListener('pointerup', onEnd);
-      window.addEventListener('pointercancel', onEnd);
+      window.addEventListener('pointercancel', onCancel);
+      window.addEventListener('blur', onCancel);
     },
-    [activeRatio, maxTop, minTop, onSnapPreset, storageKey, topPx]
+    [beginVerticalDrag]
   );
 
   const reloadPersisted = useCallback(() => {
@@ -224,6 +278,7 @@ export function useDraggableVerticalPopup({
     ratio: activeRatio,
     isDragging,
     handleDragPointerDown,
+    beginVerticalDrag,
     nudgeByPresetStep,
     setRatioImmediate,
     reloadPersisted,

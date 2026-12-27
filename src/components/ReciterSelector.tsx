@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Headphones, Sparkles } from 'lucide-react';
+import { CheckCircle2, Headphones, Moon } from 'lucide-react';
 import type { LanguageCode } from '../types/hisn';
 import type { DhikrReciterId } from '../utils/arabicTtsFormatter';
 import { getAudioUiLabels } from '../data/audioLabels';
@@ -53,7 +53,7 @@ export const ReciterSelector: React.FC<ReciterSelectorProps> = ({
       id: 'ai',
       name: labels.aiName,
       desc: labels.aiDesc,
-      icon: <Sparkles className="w-4 h-4 shrink-0" />,
+      icon: <Moon className="w-4 h-4 shrink-0" />,
       fullWidth: true,
     },
   ];

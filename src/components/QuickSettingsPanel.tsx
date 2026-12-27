@@ -16,7 +16,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Smartphone,
-  Sparkles,
+  Moon,
   Trash2,
   X,
 } from 'lucide-react';
@@ -145,7 +145,7 @@ const SettingsPocket: React.FC<SettingsPocketProps> = ({
       </span>
       {summary && (
         <span
-          className="ms-auto min-w-0 max-w-[44%] flex items-center justify-end gap-1.5 text-[11px] font-medium truncate"
+          className="ms-auto min-w-0 max-w-[48%] flex items-center justify-end gap-1.5 text-[11px] font-medium text-end whitespace-normal break-words leading-snug"
           style={{ color: 'var(--text-muted)' }}
         >
           {summary}
@@ -332,7 +332,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs overscroll-contain"
+            className="fixed inset-0 z-40 bg-black/60 overscroll-contain"
             aria-hidden="true"
           />
 
@@ -373,14 +373,14 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
             </div>
 
             {/* Scrollable Body — Collapsible Hidden Pockets */}
-            <div className="overflow-y-auto overscroll-contain flex-1 px-3.5 sm:px-5 pt-3.5 pb-6 space-y-2.5">
+            <div className="overflow-y-auto overscroll-contain flex-1 px-3.5 sm:px-5 pt-3.5 pb-10 space-y-2.5 scroll-bottom-mist">
               {/* 1. Interface Style Pocket */}
               <SettingsPocket
                 id="uiStyle"
                 icon={<LayoutTemplate className="w-4 h-4" />}
                 title={t.uiStyleLabel}
                 summary={
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words">
                     {(settings.uiStyle || 'classic') === 'ios-glass'
                       ? t.uiStyleIosGlass
                       : (settings.uiStyle || 'classic') === 'islamic-heritage'
@@ -559,7 +559,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                             {opt.label}
                           </div>
                           <div
-                            className="text-[10px] leading-tight truncate"
+                            className="text-[10px] leading-snug whitespace-normal break-words"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             {opt.desc}
@@ -589,7 +589,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                         borderColor: 'var(--border-subtle)',
                       }}
                     />
-                    <span className="truncate">{t.themeNames[settings.theme]}</span>
+                    <span className="whitespace-normal break-words">{t.themeNames[settings.theme]}</span>
                   </>
                 }
                 isOpen={openSection === 'themes'}
@@ -649,7 +649,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
               {/* 3. Custom Glassmorphic Accent Color Studio Pocket */}
               <SettingsPocket
                 id="accent"
-                icon={<Sparkles className="w-4 h-4" />}
+                icon={<Moon className="w-4 h-4" />}
                 title={t.accentLabel}
                 summary={
                   <>
@@ -858,7 +858,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                 icon={<Globe className="w-4 h-4" />}
                 title={t.languageLabel}
                 summary={
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words">
                     {SUPPORTED_LANGUAGES.find((l) => l.code === settings.language)?.nativeName}
                   </span>
                 }
@@ -914,7 +914,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                 icon={<LayoutGrid className="w-4 h-4" />}
                 title={t.chapterLayoutLabel}
                 summary={
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words">
                     {(settings.chapterLayout || 'grid-4') === 'grid-2'
                       ? t.chapterLayoutGrid2
                       : (settings.chapterLayout || 'grid-4') === 'list'
@@ -979,7 +979,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                 icon={<Headphones className="w-4 h-4" />}
                 title={audioLabels.audioLibraryTitle}
                 summary={
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words">
                     {getReciterDisplayName(audioLabels, audio.preferences.reciterId)}
                   </span>
                 }
@@ -1341,7 +1341,7 @@ export const QuickSettingsPanel: React.FC<QuickSettingsPanelProps> = ({
                 icon={<ShieldCheck className="w-4 h-4" />}
                 title={t.privacyAndAboutTitle}
                 summary={
-                  <span className="font-mono text-[10px] truncate" dir="ltr">
+                  <span className="font-mono text-[10px] whitespace-normal break-words" dir="ltr">
                     {t.appVersionLabel}
                   </span>
                 }

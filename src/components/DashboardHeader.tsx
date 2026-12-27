@@ -42,6 +42,88 @@ import { useBodyScrollLock } from '../utils/scrollLock';
 import { useBackCloseHandler } from '../utils/backNavigation';
 import { useUiStyle } from '../contexts/UiStyleContext';
 
+const NIGHT_SKY_STARS: ReadonlyArray<{
+  x: string;
+  y: string;
+  size: number;
+  delay: string;
+  duration: string;
+  sparkle?: boolean;
+}> = [
+  { x: '7%', y: '18%', size: 2.2, delay: '0s', duration: '3.1s' },
+  { x: '16%', y: '34%', size: 9, delay: '0.6s', duration: '3.6s', sparkle: true },
+  { x: '27%', y: '14%', size: 1.8, delay: '1.1s', duration: '2.8s' },
+  { x: '39%', y: '28%', size: 2.4, delay: '0.3s', duration: '3.5s' },
+  { x: '52%', y: '16%', size: 8, delay: '1.4s', duration: '3.8s', sparkle: true },
+  { x: '64%', y: '32%', size: 2, delay: '0.8s', duration: '2.9s' },
+  { x: '74%', y: '15%', size: 2.6, delay: '1.7s', duration: '3.3s' },
+  { x: '84%', y: '26%', size: 10, delay: '0.2s', duration: '4.1s', sparkle: true },
+  { x: '93%', y: '19%', size: 1.9, delay: '1.2s', duration: '3.0s' },
+  { x: '11%', y: '78%', size: 1.7, delay: '0.9s', duration: '3.4s' },
+  { x: '31%', y: '82%', size: 2.1, delay: '1.5s', duration: '2.7s' },
+  { x: '47%', y: '76%', size: 7.5, delay: '0.4s', duration: '3.7s', sparkle: true },
+  { x: '69%', y: '84%', size: 1.8, delay: '1.0s', duration: '3.2s' },
+  { x: '89%', y: '74%', size: 2.2, delay: '0.5s', duration: '2.9s' },
+];
+
+const NIGHT_TRACK_STARS: ReadonlyArray<{ x: string; y: string; size: number; delay: string }> = [
+  { x: '10%', y: '35%', size: 1.8, delay: '0.2s' },
+  { x: '23%', y: '62%', size: 2.2, delay: '0.9s' },
+  { x: '38%', y: '30%', size: 1.6, delay: '1.4s' },
+  { x: '53%', y: '58%', size: 2.1, delay: '0.5s' },
+  { x: '68%', y: '34%', size: 1.9, delay: '1.1s' },
+  { x: '82%', y: '60%', size: 2.2, delay: '0.7s' },
+  { x: '92%', y: '42%', size: 1.6, delay: '1.6s' },
+];
+
+const NightStarfieldOverlay: React.FC = () => (
+  <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+    <div
+      className="absolute -top-8 -end-6 w-32 h-32 rounded-full blur-2xl opacity-30"
+      style={{ background: 'radial-gradient(circle, rgba(199, 210, 254, 0.75) 0%, transparent 72%)' }}
+    />
+    {NIGHT_SKY_STARS.map((star, idx) =>
+      star.sparkle ? (
+        <svg
+          key={idx}
+          viewBox="0 0 24 24"
+          className="absolute night-star-twinkle"
+          style={{
+            left: star.x,
+            top: star.y,
+            width: `${star.size}px`,
+            height: `${star.size}px`,
+            color: '#E0E7FF',
+            animationDelay: star.delay,
+            animationDuration: star.duration,
+            filter: 'drop-shadow(0 0 4px rgba(199, 210, 254, 0.85))',
+          }}
+        >
+          <path
+            d="M12 2l2.4 6.8h7.2l-5.8 4.2 2.2 6.8-5.8-4.2-5.8 4.2 2.2-6.8-5.8-4.2h7.2z"
+            fill="currentColor"
+          />
+        </svg>
+      ) : (
+        <span
+          key={idx}
+          className="absolute rounded-full night-star-twinkle"
+          style={{
+            left: star.x,
+            top: star.y,
+            width: `${star.size}px`,
+            height: `${star.size}px`,
+            backgroundColor: '#F8FAFC',
+            boxShadow: '0 0 5px rgba(199, 210, 254, 0.9)',
+            animationDelay: star.delay,
+            animationDuration: star.duration,
+          }}
+        />
+      )
+    )}
+  </div>
+);
+
 interface DashboardHeaderProps {
   t: Translations;
   language: LanguageCode;
@@ -556,13 +638,13 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         <div className="grid grid-cols-2 gap-2.5 items-stretch">
           {/* Bento Tile 1: Adhkar Completion Ring */}
           <div
-            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-2 backdrop-blur-3xl border relative overflow-hidden"
+            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-2 border relative overflow-hidden"
             style={{
               background:
-                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
-              borderColor: 'rgba(255, 255, 255, 0.28)',
+                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)',
+              borderColor: 'rgba(255, 255, 255, 0.22)',
               boxShadow:
-                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1.5px 0.5px rgba(255,255,255,0.42)',
+                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.26)',
             }}
           >
             {/* Compact segmented Morning/Evening toggle */}
@@ -577,7 +659,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     key={periodId}
                     type="button"
                     onClick={() => setManualPeriod(periodId)}
-                    className="py-1 px-1.5 rounded-full transition-all cursor-pointer truncate"
+                    className="py-1 px-1.5 rounded-full transition-all cursor-pointer whitespace-normal leading-tight"
                     style={{
                       backgroundColor: active ? 'var(--accent)' : 'transparent',
                       color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
@@ -628,20 +710,20 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.5)',
               }}
             >
-              <span className="truncate">{completed > 0 ? t.continueReading : t.startReading}</span>
+              <span className="whitespace-normal text-center leading-tight">{completed > 0 ? t.continueReading : t.startReading}</span>
               <ArrowIcon className="w-3 h-3 shrink-0" />
             </button>
           </div>
 
           {/* Bento Tile 2: Live Next-Prayer Countdown */}
           <div
-            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-1.5 backdrop-blur-3xl border relative overflow-hidden"
+            className="rounded-[26px] p-3 flex flex-col items-center justify-between text-center gap-1.5 border relative overflow-hidden"
             style={{
               background:
-                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 84%, rgba(255,255,255,0.14)) 0%, color-mix(in srgb, var(--bg-surface-strong) 72%, transparent) 100%)',
-              borderColor: 'rgba(255, 255, 255, 0.28)',
+                'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)',
+              borderColor: 'rgba(255, 255, 255, 0.22)',
               boxShadow:
-                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1.5px 0.5px rgba(255,255,255,0.42)',
+                '0 14px 32px -12px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.26)',
             }}
           >
             <button
@@ -654,7 +736,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               }}
             >
               <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-              <span className="truncate">{locationLabel}</span>
+              <span className="whitespace-normal break-words leading-tight text-center">{locationLabel}</span>
             </button>
 
             <button
@@ -699,48 +781,117 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Sleek Translucent Solar Progress Bar */}
+        {/* Row 2: Sleek Translucent Solar Progress Bar (Starry Midnight Sky at Night) */}
         <div
-          className="rounded-[22px] px-3.5 py-2.5 backdrop-blur-3xl border space-y-2"
-          style={{
-            background:
-              'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 82%, rgba(255,255,255,0.12)) 0%, color-mix(in srgb, var(--bg-surface-strong) 70%, transparent) 100%)',
-            borderColor: 'rgba(255, 255, 255, 0.24)',
-            boxShadow: 'inset 0 1.5px 0.5px rgba(255,255,255,0.34)',
-          }}
+          className="relative overflow-hidden rounded-[22px] px-3.5 py-2.5 border space-y-2 transition-colors duration-500"
+          style={
+            solar.isDaylight
+              ? {
+                  background:
+                    'linear-gradient(180deg, color-mix(in srgb, var(--bg-surface-strong) 94%, rgba(255,255,255,0.08)) 0%, var(--bg-surface-strong) 100%)',
+                  borderColor: 'rgba(255, 255, 255, 0.2)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.24)',
+                }
+              : {
+                  background:
+                    'linear-gradient(135deg, rgba(9, 17, 36, 0.95) 0%, rgba(19, 32, 61, 0.92) 55%, rgba(29, 45, 82, 0.9) 100%)',
+                  borderColor: 'rgba(165, 180, 252, 0.34)',
+                  boxShadow:
+                    'inset 0 1px 0 rgba(224, 231, 255, 0.16), 0 8px 24px -10px rgba(30, 41, 82, 0.7)',
+                }
+          }
         >
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+          {!solar.isDaylight && <NightStarfieldOverlay />}
+          <div className="relative z-10 flex items-center justify-between gap-2 text-[11px]">
             <button
               type="button"
               onClick={() => setIsGoldenModalOpen(true)}
               className="inline-flex items-center gap-1.5 font-semibold cursor-pointer min-w-0 flex-1 text-start"
-              style={{ color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--text-primary)' }}
+              style={{
+                color: !solar.isDaylight
+                  ? isGoldEmphasis
+                    ? '#FDE68A'
+                    : '#F1F5F9'
+                  : isGoldEmphasis
+                    ? 'var(--accent-gold)'
+                    : 'var(--text-primary)',
+              }}
             >
-              <span className="shrink-0" style={{ color: isGoldEmphasis ? 'var(--accent-gold)' : 'var(--accent)' }}>
+              <span
+                className="shrink-0"
+                style={{
+                  color: !solar.isDaylight
+                    ? isGoldEmphasis
+                      ? '#FDE68A'
+                      : '#C7D2FE'
+                    : isGoldEmphasis
+                      ? 'var(--accent-gold)'
+                      : 'var(--accent)',
+                }}
+              >
                 <WindowSvgIcon type={golden.type} isFriday={golden.isFriday} />
               </span>
-              <span className="truncate">{renderPillContent()}</span>
+              <span className="whitespace-normal break-words leading-snug">{renderPillContent()}</span>
             </button>
-            <span className="font-bold tabular-nums shrink-0" style={{ color: 'var(--accent)' }}>
+            <span
+              className="font-bold tabular-nums shrink-0"
+              style={{ color: solar.isDaylight ? 'var(--accent)' : '#C7D2FE' }}
+            >
               {Math.round(displaySolarPercent)}%
             </span>
           </div>
-          <div className="h-2 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
+          <div
+            className="relative z-10 h-2.5 w-full rounded-full overflow-hidden border"
+            style={
+              solar.isDaylight
+                ? { backgroundColor: 'rgba(255,255,255,0.12)', borderColor: 'transparent' }
+                : {
+                    backgroundColor: '#060b19',
+                    borderColor: 'rgba(165, 180, 252, 0.22)',
+                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.65)',
+                  }
+            }
+          >
+            {!solar.isDaylight &&
+              NIGHT_TRACK_STARS.map((s, i) => (
+                <span
+                  key={i}
+                  aria-hidden="true"
+                  className="absolute rounded-full night-star-twinkle pointer-events-none"
+                  style={{
+                    left: s.x,
+                    top: s.y,
+                    width: `${s.size}px`,
+                    height: `${s.size}px`,
+                    backgroundColor: '#F8FAFC',
+                    transform: 'translate(-50%, -50%)',
+                    animationDelay: s.delay,
+                  }}
+                />
+              ))}
             <div
-              className="h-full rounded-full transition-[width] duration-500"
+              className="relative h-full rounded-full transition-[width] duration-500"
               style={{
                 width: `${displaySolarPercent}%`,
-                background: 'linear-gradient(90deg, var(--accent), var(--accent-gold))',
+                background: solar.isDaylight
+                  ? 'linear-gradient(90deg, var(--accent), var(--accent-gold))'
+                  : 'linear-gradient(90deg, #312e81 0%, #6366f1 58%, #dbeafe 100%)',
+                boxShadow: solar.isDaylight
+                  ? 'none'
+                  : '0 0 12px rgba(165, 180, 252, 0.72)',
               }}
             />
           </div>
-          <div className="flex items-center justify-between text-[10px] tabular-nums opacity-80" style={{ color: 'var(--text-secondary)' }}>
+          <div
+            className="relative z-10 flex items-center justify-between text-[10px] tabular-nums opacity-85"
+            style={{ color: solar.isDaylight ? 'var(--text-secondary)' : '#CBD5E1' }}
+          >
             <span className="inline-flex items-center gap-1">
-              <Sunrise className="w-3 h-3" style={{ color: 'var(--accent-gold)' }} />
+              <Sunrise className="w-3 h-3" style={{ color: solar.isDaylight ? 'var(--accent-gold)' : '#FCD34D' }} />
               <bdi dir="ltr">{solar.sunriseFormatted}</bdi>
             </span>
             <span className="inline-flex items-center gap-1">
-              <Sunset className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+              <Sunset className="w-3 h-3" style={{ color: solar.isDaylight ? 'var(--accent)' : '#A5B4FC' }} />
               <bdi dir="ltr">{solar.sunsetFormatted}</bdi>
             </span>
           </div>
@@ -952,29 +1103,53 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
         {/* Widget 2: Compact Lower Section (Row 1: Title + Rawatib Chip | Row 2: Full-Width Sunnah + Solar Track) */}
         <div
-          className="lg:col-span-6 p-3 rounded-2xl border space-y-2.5"
-          style={{
-            backgroundColor: 'rgba(var(--accent-rgb), 0.04)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          className="relative overflow-hidden lg:col-span-6 p-3 rounded-2xl border space-y-2.5 transition-colors duration-500"
+          style={
+            solar.isDaylight
+              ? {
+                  backgroundColor: 'rgba(var(--accent-rgb), 0.04)',
+                  borderColor: 'var(--border-subtle)',
+                }
+              : {
+                  background:
+                    'linear-gradient(135deg, #091124 0%, #13203d 55%, #1c2d52 100%)',
+                  borderColor: 'rgba(165, 180, 252, 0.34)',
+                  boxShadow:
+                    'inset 0 1px 0 rgba(224, 231, 255, 0.14), 0 12px 28px -12px rgba(9, 17, 36, 0.65)',
+                }
+          }
         >
+          {!solar.isDaylight && <NightStarfieldOverlay />}
           {/* Row 1: Daylight Title + Active Country Sub-line (Start) | Rawatib Counter Chip (End) */}
-          <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
+          <div className="relative z-10 flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
             <div className="flex items-start gap-2 min-w-0 flex-1">
               <span
                 className="w-7 h-7 rounded-lg flex items-center justify-center border shrink-0 mt-0.5"
-                style={{
-                  backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
-                  borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
-                  color: 'var(--accent-gold)',
-                }}
+                style={
+                  solar.isDaylight
+                    ? {
+                        backgroundColor: 'rgba(var(--accent-gold-rgb), 0.14)',
+                        borderColor: 'rgba(var(--accent-gold-rgb), 0.28)',
+                        color: 'var(--accent-gold)',
+                      }
+                    : {
+                        backgroundColor: 'rgba(165, 180, 252, 0.16)',
+                        borderColor: 'rgba(199, 210, 254, 0.42)',
+                        color: '#E0E7FF',
+                        boxShadow: '0 0 12px rgba(165, 180, 252, 0.32)',
+                      }
+                }
               >
-                {solar.isDaylight ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                {solar.isDaylight ? (
+                  <Sun className="w-3.5 h-3.5" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5" fill="currentColor" fillOpacity={0.28} />
+                )}
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <h2
                   className="text-xs sm:text-sm font-semibold whitespace-normal break-words leading-snug"
-                  style={{ color: 'var(--text-primary)' }}
+                  style={{ color: solar.isDaylight ? 'var(--text-primary)' : '#F1F5F9' }}
                 >
                   {solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
                 </h2>
@@ -988,9 +1163,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     }
                   }}
                   className="touch-pan-y select-none inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer text-start transition-opacity hover:opacity-100 opacity-90"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: solar.isDaylight ? 'var(--accent)' : '#A5B4FC' }}
                 >
-                  <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                  <MapPin
+                    className="w-3 h-3 shrink-0"
+                    style={{ color: solar.isDaylight ? 'var(--accent-gold)' : '#C7D2FE' }}
+                  />
                   <span className="whitespace-normal break-words leading-snug">
                     {locationLabel}
                   </span>
@@ -1161,20 +1339,52 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Illuminated Horizontal Progress Track: Day originates at Sunrise -> Sunset; Night originates at Sunset -> Sunrise */}
-            <div className="space-y-2" dir={isRtl ? 'rtl' : 'ltr'}>
+            {/* Illuminated Horizontal Progress Track: Day originates at Sunrise -> Sunset; Night originates at Sunset -> Sunrise with starry sky */}
+            <div className="relative z-10 space-y-2" dir={isRtl ? 'rtl' : 'ltr'}>
               <div className="relative py-2">
                 {(() => {
                   const startsFromRight = isRtl ? solar.isDaylight : !solar.isDaylight;
                   return (
                     <div
-                      className="relative h-2.5 w-full rounded-full overflow-visible border"
-                      style={{
-                        backgroundColor: 'var(--track-bg)',
-                        borderColor: 'var(--border-subtle)',
-                        boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14)',
-                      }}
+                      className="relative h-3 w-full rounded-full overflow-visible border"
+                      style={
+                        solar.isDaylight
+                          ? {
+                              backgroundColor: 'var(--track-bg)',
+                              borderColor: 'var(--border-subtle)',
+                              boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14)',
+                            }
+                          : {
+                              background:
+                                'linear-gradient(90deg, #050a16 0%, #0d1730 50%, #050a16 100%)',
+                              borderColor: 'rgba(165, 180, 252, 0.28)',
+                              boxShadow:
+                                'inset 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 10px -4px rgba(129, 140, 248, 0.45)',
+                            }
+                      }
                     >
+                      {/* Twinkling stars inside the night track */}
+                      {!solar.isDaylight && (
+                        <div className="absolute inset-0 rounded-full overflow-hidden pointer-events-none" aria-hidden="true">
+                          {NIGHT_TRACK_STARS.map((s, i) => (
+                            <span
+                              key={i}
+                              className="absolute rounded-full night-star-twinkle"
+                              style={{
+                                left: s.x,
+                                top: s.y,
+                                width: `${s.size}px`,
+                                height: `${s.size}px`,
+                                backgroundColor: '#F8FAFC',
+                                transform: 'translate(-50%, -50%)',
+                                boxShadow: '0 0 4px rgba(224, 231, 255, 0.9)',
+                                animationDelay: s.delay,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+
                       {/* Glowing lit portion originating at Sunrise (day) or Sunset (night) */}
                       <div
                         className="absolute inset-y-0 rounded-full"
@@ -1184,14 +1394,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           transition: sweepPhase !== 'done' ? 'none' : 'width 700ms ease',
                           background: solar.isDaylight
                             ? `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, var(--accent), var(--accent-gold))`
-                            : `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, rgba(var(--accent-rgb), 0.55), var(--accent))`,
+                            : `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, #312e81 0%, #6366f1 55%, #dbeafe 100%)`,
                           boxShadow: solar.isDaylight
                             ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.58 + sweepGlow * 0.35).toFixed(2)})`
-                            : `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-rgb), ${(0.52 + sweepGlow * 0.35).toFixed(2)})`,
+                            : `0 0 ${Math.round(14 + sweepGlow * 14)}px rgba(165, 180, 252, ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
                         }}
                       />
 
-                      {/* Moving glowing Sun (daylight) / Moon (night) indicator orb */}
+                      {/* Moving glowing Sun (daylight) / Crescent Moon with star glint (night) indicator orb */}
                       <div
                         className="absolute top-1/2 w-7 h-7 rounded-full flex items-center justify-center border-[1.5px] z-10"
                         style={{
@@ -1210,12 +1420,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             sweepPhase !== 'done'
                               ? 'none'
                               : `${startsFromRight ? 'right' : 'left'} 700ms ease, transform 300ms ease`,
-                          backgroundColor: 'var(--bg-surface-strong)',
-                          borderColor: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
-                          color: solar.isDaylight ? 'var(--accent-gold)' : 'var(--accent)',
+                          backgroundColor: solar.isDaylight ? 'var(--bg-surface-strong)' : '#0f172a',
+                          borderColor: solar.isDaylight ? 'var(--accent-gold)' : '#C7D2FE',
+                          color: solar.isDaylight ? 'var(--accent-gold)' : '#E0E7FF',
                           boxShadow: solar.isDaylight
                             ? `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.62 + sweepGlow * 0.32).toFixed(2)})`
-                            : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-rgb), ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
+                            : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(165, 180, 252, ${(0.65 + sweepGlow * 0.28).toFixed(2)})`,
                         }}
                         aria-label={solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
                       >
@@ -1227,12 +1437,25 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             strokeWidth={2.2}
                           />
                         ) : (
-                          <Moon
-                            className="w-4 h-4"
-                            fill="currentColor"
-                            fillOpacity={0.32}
-                            strokeWidth={2.1}
-                          />
+                          <>
+                            <Moon
+                              className="w-4 h-4"
+                              fill="currentColor"
+                              fillOpacity={0.38}
+                              strokeWidth={2.1}
+                            />
+                            <svg
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                              className="absolute -top-1 -end-1 w-2.5 h-2.5 night-star-twinkle"
+                              style={{ color: '#FEF08A', animationDuration: '2.4s' }}
+                            >
+                              <path
+                                d="M12 2l2.4 6.8h7.2l-5.8 4.2 2.2 6.8-5.8-4.2-5.8 4.2 2.2-6.8-5.8-4.2h7.2z"
+                                fill="currentColor"
+                              />
+                            </svg>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1242,21 +1465,29 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
               <div
                 className="flex items-center justify-between text-[11px] tabular-nums"
-                style={{ color: 'var(--text-secondary)' }}
+                style={{ color: solar.isDaylight ? 'var(--text-secondary)' : '#CBD5E1' }}
               >
                 <span className="inline-flex items-center gap-1">
-                  <Sunrise className="w-3.5 h-3.5" style={{ color: 'var(--accent-gold)' }} />
+                  <Sunrise
+                    className="w-3.5 h-3.5"
+                    style={{ color: solar.isDaylight ? 'var(--accent-gold)' : '#FCD34D' }}
+                  />
                   <span>{t.sunriseLabel}:</span>
-                  <strong style={{ color: 'var(--text-primary)' }} dir="ltr">
+                  <strong style={{ color: solar.isDaylight ? 'var(--text-primary)' : '#F8FAFC' }} dir="ltr">
                     {solar.sunriseFormatted}
                   </strong>
                 </span>
                 <span
                   className="font-semibold"
                   style={{
-                    color: sweepGlow > 0.25 ? 'var(--accent-gold)' : 'var(--text-muted)',
-                    textShadow:
-                      sweepGlow > 0.25
+                    color: !solar.isDaylight
+                      ? '#C7D2FE'
+                      : sweepGlow > 0.25
+                        ? 'var(--accent-gold)'
+                        : 'var(--text-muted)',
+                    textShadow: !solar.isDaylight
+                      ? '0 0 8px rgba(165, 180, 252, 0.55)'
+                      : sweepGlow > 0.25
                         ? `0 0 8px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.55).toFixed(2)})`
                         : 'none',
                   }}
@@ -1264,9 +1495,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   {Math.round(displaySolarPercent)}%
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Sunset className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                  <Sunset
+                    className="w-3.5 h-3.5"
+                    style={{ color: solar.isDaylight ? 'var(--accent)' : '#A5B4FC' }}
+                  />
                   <span>{t.sunsetLabel}:</span>
-                  <strong style={{ color: 'var(--text-primary)' }} dir="ltr">
+                  <strong style={{ color: solar.isDaylight ? 'var(--text-primary)' : '#F8FAFC' }} dir="ltr">
                     {solar.sunsetFormatted}
                   </strong>
                 </span>
@@ -1289,7 +1523,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsGoldenModalOpen(false)}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label={goldenCopy.modalTitle}
@@ -1348,7 +1582,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
 
                   {/* Scrollable Supplications List */}
-                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-8 space-y-3.5">
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-10 space-y-3.5 scroll-bottom-mist">
                     <p
                       className="text-xs sm:text-sm leading-relaxed"
                       style={{ color: 'var(--text-secondary)' }}
@@ -1443,7 +1677,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsRawatibModalOpen(false)}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label={rawatibModalTitle}
@@ -1516,7 +1750,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
 
                   {/* Scrollable Checklist */}
-                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-8 space-y-3">
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-10 space-y-3 scroll-bottom-mist">
                     {/* 12-Rakat Progress Meter */}
                     <div className="space-y-1.5">
                       <div
@@ -1618,7 +1852,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsPrayerTimesModalOpen(false)}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overscroll-contain"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 overscroll-contain"
                 role="dialog"
                 aria-modal="true"
                 aria-label={t.prayerScheduleModalTitle}
@@ -1673,7 +1907,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           style={{ color: 'var(--accent)' }}
                         >
                           <MapPin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-                          <span className="truncate">{locationLabel}</span>
+                          <span className="whitespace-normal break-words text-start leading-snug">{locationLabel}</span>
                         </button>
                       </div>
                     </div>
@@ -1693,7 +1927,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
 
                   {/* Scrollable Prayer Schedule Body */}
-                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-6 space-y-3">
+                  <div className="overflow-y-auto overscroll-contain flex-1 px-5 pt-4 pb-10 space-y-3 scroll-bottom-mist">
                     {/* Next Prayer Highlight Card */}
                     <div
                       className="rounded-2xl p-3.5 border flex items-center justify-between gap-3"

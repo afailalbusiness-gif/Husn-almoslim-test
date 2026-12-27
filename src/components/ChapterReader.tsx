@@ -276,7 +276,7 @@ const DhikrCard = React.memo<DhikrCardProps>(({
         let delta = angle - p.startAngle;
         while (delta > 180) delta -= 360;
         while (delta < -180) delta += 360;
-        const initRot = delta >= 25 ? 90 : delta <= -25 ? -90 : 0;
+        const initRot = delta >= 42 ? 90 : delta <= -42 ? -90 : 0;
         onOpenCinemaFocus(item, idx, initRot);
       }
     },
@@ -379,9 +379,9 @@ const DhikrCard = React.memo<DhikrCardProps>(({
       {flashToken && (
         <div key={flashToken} className="dhikr-lightning-beam" aria-hidden="true" />
       )}
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-3">
         <div
-          className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums min-w-0 flex-1 whitespace-nowrap overflow-hidden"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium tabular-nums min-w-0"
           style={{ color: 'var(--text-muted)' }}
         >
           {item.bookNumber != null && (
@@ -394,7 +394,7 @@ const DhikrCard = React.memo<DhikrCardProps>(({
             {String(idx + 1).padStart(2, '0')}/{String(totalItems).padStart(2, '0')}
           </bdi>
           <span aria-hidden="true" className="opacity-50 shrink-0">·</span>
-          <span className="truncate">
+          <span className="whitespace-normal">
             {repeatLabel}: {item.count}
           </span>
         </div>
@@ -784,10 +784,24 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     void dhikrAudioPlayer.refreshChapterCacheFlags(chapter, language);
   }, [chapter, language, prefsSignature]);
 
+  const pendingCinemaTransitionRef = useRef<{
+    targetChapterId: number;
+    index: number;
+    rotation: number;
+  } | null>(null);
+
   useEffect(() => {
+    const pending = pendingCinemaTransitionRef.current;
+    if (pending && pending.targetChapterId === chapter.id) {
+      pendingCinemaTransitionRef.current = null;
+      const safeIndex = Math.max(0, Math.min(chapter.items.length - 1, pending.index));
+      setCinemaState({ index: safeIndex, initialRotation: pending.rotation });
+      setMediaExportIndex(null);
+      return;
+    }
     setCinemaState(null);
     setMediaExportIndex(null);
-  }, [chapter.id]);
+  }, [chapter.id, chapter.items.length]);
 
   // Keep Cinema Focus synchronized when sequential audio moves to the next dhikr inside the same chapter
   useEffect(() => {
@@ -1185,12 +1199,12 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           </div>
         </div>
 
-        {/* Line 3: Sleek Single-Row Chapter Audio Bar */}
+        {/* Line 3: Chapter Audio Bar */}
         <div
-          className="pt-2 border-t flex items-center justify-between gap-2 flex-nowrap"
+          className="pt-2 border-t flex items-center justify-between gap-2 flex-wrap"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-1.5 min-w-0 flex-nowrap">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <button
               type="button"
               onClick={handlePlayChapter}
@@ -1237,7 +1251,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               }}
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate max-w-[110px] sm:max-w-none">{audioLabels.audioSettings}</span>
+              <span>{audioLabels.audioSettings}</span>
             </button>
             {chapter.items.length > 1 && (
               <button
@@ -1676,6 +1690,32 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             const clamped = Math.max(0, Math.min(chapter.items.length - 1, nextIdx));
             setCinemaState((prev) => (prev ? { ...prev, index: clamped } : { index: clamped, initialRotation: 0 }));
           }}
+          prevChapterTitle={prevChapter ? getTranslatedChapterTitle(prevChapter.title, language) : undefined}
+          nextChapterTitle={nextChapter ? getTranslatedChapterTitle(nextChapter.title, language) : undefined}
+          onNavigatePrevChapter={
+            prevChapter
+              ? (currentRotation) => {
+                  pendingCinemaTransitionRef.current = {
+                    targetChapterId: prevChapter.id,
+                    index: Math.max(0, prevChapter.items.length - 1),
+                    rotation: currentRotation ?? cinemaState.initialRotation,
+                  };
+                  onSelectChapter(prevChapter);
+                }
+              : undefined
+          }
+          onNavigateNextChapter={
+            nextChapter
+              ? (currentRotation) => {
+                  pendingCinemaTransitionRef.current = {
+                    targetChapterId: nextChapter.id,
+                    index: 0,
+                    rotation: currentRotation ?? cinemaState.initialRotation,
+                  };
+                  onSelectChapter(nextChapter);
+                }
+              : undefined
+          }
           ambientScene={ambientScene}
           onChangeAmbientScene={handleChangeAmbientScene}
           onOpenMediaExport={() => {

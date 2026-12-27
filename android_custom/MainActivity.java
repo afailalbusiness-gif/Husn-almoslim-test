@@ -655,6 +655,18 @@ public class MainActivity extends BridgeActivity {
                     ws.setJavaScriptCanOpenWindowsAutomatically(true);
                     ws.setSupportMultipleWindows(true);
                 }
+                // Clear stale WebView HTTP cache once per upgraded APK version (preserves localStorage & IndexedDB)
+                try {
+                    android.content.pm.PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    long currentVerCode = Build.VERSION.SDK_INT >= 28 ? pInfo.getLongVersionCode() : pInfo.versionCode;
+                    SharedPreferences verPrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    long seenVerCode = verPrefs.getLong("last_seen_apk_version_code", -1L);
+                    if (seenVerCode != currentVerCode) {
+                        wv.clearCache(true);
+                        verPrefs.edit().putLong("last_seen_apk_version_code", currentVerCode).apply();
+                    }
+                } catch (Throwable ignored) {
+                }
                 wv.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
                     if (url == null || url.isEmpty()) return;
                     if (url.startsWith("http://") || url.startsWith("https://")) {
@@ -960,7 +972,7 @@ public class MainActivity extends BridgeActivity {
             public void setPopupConfig(String template, String animation, String lang, String colorTheme, String iconStyle) {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 SharedPreferences.Editor editor = prefs.edit()
-                        .putString("popup_template", template != null ? template : "glass-card")
+                        .putString("popup_template", template != null ? template : "frosted-mist")
                         .putString("popup_animation", animation != null ? animation : "slide-top");
                 if (lang != null && !lang.trim().isEmpty()) {
                     editor.putString("popup_lang", lang.trim());
@@ -1241,7 +1253,7 @@ public class MainActivity extends BridgeActivity {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String resolvedTemplate = (template != null && !template.trim().isEmpty())
                         ? template.trim()
-                        : prefs.getString("popup_template", "glass-card");
+                        : prefs.getString("popup_template", "frosted-mist");
                 String resolvedAnim = (animation != null && !animation.trim().isEmpty())
                         ? animation.trim()
                         : prefs.getString("popup_animation", "slide-top");
@@ -1293,7 +1305,7 @@ public class MainActivity extends BridgeActivity {
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 String resolvedTemplate = (template != null && !template.trim().isEmpty())
                         ? template.trim()
-                        : prefs.getString("popup_template", "glass-card");
+                        : prefs.getString("popup_template", "frosted-mist");
                 String resolvedAnim = (animation != null && !animation.trim().isEmpty())
                         ? animation.trim()
                         : prefs.getString("popup_animation", "slide-top");

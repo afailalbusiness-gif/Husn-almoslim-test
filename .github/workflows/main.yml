@@ -74,14 +74,17 @@ jobs:
               fs.writeFileSync(fpPath, `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <cache-path name="shared_media" path="shared_media/" />\n</paths>\n`);
             }
 
-            // 5. إضافة حزمة Google Sign-In الأصلية في build.gradle
+            // 5. إضافة حزمة Google Sign-In الأصلية ورفع رقم الإصدار تلقائياً في build.gradle
             const gradlePath = "android/app/build.gradle";
             if (fs.existsSync(gradlePath)) {
               let g = fs.readFileSync(gradlePath, "utf8");
               if (!g.includes("play-services-auth")) {
                 g = g.replace("dependencies {", "dependencies {\n    implementation \x27com.google.android.gms:play-services-auth:20.7.0\x27");
-                fs.writeFileSync(gradlePath, g);
               }
+              const runNum = Math.max(2, parseInt(process.env.GITHUB_RUN_NUMBER || "2", 10) || 2);
+              g = g.replace(/versionCode\s+\d+/, "versionCode " + runNum);
+              g = g.replace(/versionName\s+"[^"]+"/, "versionName \"1.0." + runNum + "\"");
+              fs.writeFileSync(gradlePath, g);
             }
           '
           npx cap sync android

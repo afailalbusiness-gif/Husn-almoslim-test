@@ -645,6 +645,17 @@ public class FloatingTasbihService extends Service {
         return p;
     }
 
+    private void applyPanelBlurBehind(WindowManager.LayoutParams p) {
+        if (p == null) return;
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                p.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                p.setBlurBehindRadius(Math.round(30 * density));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // 1. Circular Draggable Orb Mode (Matches FloatingTasbihOrb.tsx)
     // -------------------------------------------------------------------------
@@ -869,8 +880,8 @@ public class FloatingTasbihService extends Service {
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 216 : 208));
-        cardBg.setStroke(Math.max(2, Math.round(1.35f * d)), withAlpha(accentColor, 0x8C));
+        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 178 : 156));
+        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x7A));
         card.setBackground(cardBg);
 
         // --- Header Row ---
@@ -933,8 +944,8 @@ public class FloatingTasbihService extends Service {
         previewBox.setPadding(previewPad, previewPad, previewPad, previewPad);
         GradientDrawable previewBg = new GradientDrawable();
         previewBg.setCornerRadius(16f * d);
-        previewBg.setColor(withAlpha(canvasColor, 235));
-        previewBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x29));
+        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 118 : 96));
+        previewBg.setStroke(Math.max(1, Math.round(0.95f * d)), withAlpha(secondaryTextColor, 0x33));
         previewBox.setBackground(previewBg);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1115,9 +1126,66 @@ public class FloatingTasbihService extends Service {
                 }
             }
         });
-        LinearLayout.LayoutParams customLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        targetContainer.addView(panelCustomTargetEt, customLp);
+        LinearLayout customRow = new LinearLayout(this);
+        customRow.setOrientation(LinearLayout.HORIZONTAL);
+        customRow.setGravity(Gravity.CENTER_VERTICAL);
+        customRow.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        LinearLayout.LayoutParams customEtLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        customEtLp.setMarginEnd(Math.round(6f * d));
+        customRow.addView(panelCustomTargetEt, customEtLp);
+
+        TextView confirmCustomBtn = new TextView(this);
+        confirmCustomBtn.setText("✓");
+        confirmCustomBtn.setTextColor(accentContrastColor);
+        confirmCustomBtn.setTextSize(14f);
+        confirmCustomBtn.setTypeface(null, Typeface.BOLD);
+        confirmCustomBtn.setGravity(Gravity.CENTER);
+        confirmCustomBtn.setMinWidth(Math.round(42f * d));
+        confirmCustomBtn.setMinHeight(Math.round(36f * d));
+        GradientDrawable confirmBg = new GradientDrawable();
+        confirmBg.setCornerRadius(12f * d);
+        confirmBg.setColor(accentColor);
+        confirmCustomBtn.setBackground(confirmBg);
+        confirmCustomBtn.setContentDescription("تأكيد العدد المخصص");
+        confirmCustomBtn.setOnClickListener(v -> {
+            String raw = panelCustomTargetEt.getText() != null
+                    ? panelCustomTargetEt.getText().toString().trim()
+                    : "";
+            if (!raw.isEmpty()) {
+                try {
+                    int parsed = Integer.parseInt(raw);
+                    if (parsed >= 1 && parsed <= 1000000) {
+                        targetCount = parsed;
+                        savePreferences();
+                        broadcastConfigChanged();
+                        updatePanelVisualState();
+                        updateTileService();
+                        if (vibrationEnabled) {
+                            try {
+                                Vibrator vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                                if (vib != null && vib.hasVibrator()) {
+                                    if (Build.VERSION.SDK_INT >= 26) {
+                                        vib.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE));
+                                    } else {
+                                        vib.vibrate(18);
+                                    }
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            setOverlayFocusable(false);
+        });
+        customRow.addView(confirmCustomBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        targetContainer.addView(customRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(targetContainer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1139,8 +1207,8 @@ public class FloatingTasbihService extends Service {
         resetBtn.setPadding(Math.round(14f * d), Math.round(10f * d), Math.round(14f * d), Math.round(10f * d));
         GradientDrawable resetBg = new GradientDrawable();
         resetBg.setCornerRadius(14f * d);
-        resetBg.setColor(withAlpha(surfaceColor, 235));
-        resetBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x33));
+        resetBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 120));
+        resetBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x3A));
         resetBtn.setBackground(resetBg);
         resetBtn.setOnClickListener(v -> {
             setOverlayFocusable(false);
@@ -1213,6 +1281,7 @@ public class FloatingTasbihService extends Service {
                 panelX,
                 panelY
         );
+        applyPanelBlurBehind(windowParams);
 
         floatingView = scrollWrapper;
         try {
@@ -1348,10 +1417,10 @@ public class FloatingTasbihService extends Service {
             boolean customActive = !isPresetTarget(targetCount) && targetCount > 0;
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(withAlpha(canvasColor, 185));
+            bg.setColor(withAlpha(canvasColor, themeIsLight ? 128 : 108));
             bg.setStroke(
                     Math.max(1, Math.round((customActive ? 1.4f : 1f) * d)),
-                    customActive ? goldColor : withAlpha(secondaryTextColor, 0x33)
+                    customActive ? goldColor : withAlpha(secondaryTextColor, 0x3D)
             );
             panelCustomTargetEt.setBackground(bg);
         }
@@ -1687,8 +1756,8 @@ public class FloatingTasbihService extends Service {
                     cy - orbR * 0.38f,
                     orbR * 1.55f,
                     new int[]{
-                            withAlpha(topGlowBase, themeIsLight ? 115 : 105),
-                            withAlpha(surfaceStrongColor, themeIsLight ? 92 : 82)
+                            withAlpha(topGlowBase, themeIsLight ? 132 : 118),
+                            withAlpha(surfaceStrongColor, themeIsLight ? 104 : 88)
                     },
                     new float[]{0f, 0.85f},
                     Shader.TileMode.CLAMP

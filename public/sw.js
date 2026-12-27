@@ -1,10 +1,10 @@
 /* Service Worker for Hisn al-Muslim — Full Offline PWA + Interactive Tasbih Notifications */
 
 const CHANNEL_NAME = 'hisn_tasbih_channel';
-const SHELL_CACHE = 'hisn-shell-v6';
-const ASSETS_CACHE = 'hisn-assets-v6';
-const FONTS_CACHE = 'hisn-fonts-v3';
-const DATA_CACHE = 'hisn-data-v6';
+const SHELL_CACHE = 'hisn-shell-v7';
+const ASSETS_CACHE = 'hisn-assets-v7';
+const FONTS_CACHE = 'hisn-fonts-v4';
+const DATA_CACHE = 'hisn-data-v7';
 const ACTIVE_CACHES = [SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE, DATA_CACHE];
 
 const PRECACHE_URLS = [

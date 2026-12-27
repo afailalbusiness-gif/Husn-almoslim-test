@@ -3512,12 +3512,12 @@ public class FloatingCapsuleService extends Service {
                 float srInner = srOuter * 0.42f;
                 path.reset();
                 for (int i = 0; i < 10; i++) {
-                    double angle = Math.toRadians(-90.0 + i * 36.0);
-                    float r = (i % 2 == 0) ? srOuter : srInner;
-                    float px = sx + (float) (Math.cos(angle) * r);
-                    float py = sy + (float) (Math.sin(angle) * r);
-                    if (i == 0) path.moveTo(px, py);
-                    else path.lineTo(px, py);
+                    double starAngle = Math.toRadians(-90.0 + i * 36.0);
+                    float starRadius = (i % 2 == 0) ? srOuter : srInner;
+                    float starX = sx + (float) (Math.cos(starAngle) * starRadius);
+                    float starY = sy + (float) (Math.sin(starAngle) * starRadius);
+                    if (i == 0) path.moveTo(starX, starY);
+                    else path.lineTo(starX, starY);
                 }
                 path.close();
                 canvas.drawPath(path, clapperPaint);

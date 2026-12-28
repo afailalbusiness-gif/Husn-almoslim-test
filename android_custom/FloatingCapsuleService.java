@@ -1659,7 +1659,7 @@ public class FloatingCapsuleService extends Service {
         bellP.setMarginEnd((int) (8 * d));
         topRow.addView(bellBox, bellP);
 
-        boolean isRtlHeader = isRtlLanguage(activeLang);
+        boolean isRtlHeader = isRtl;
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutDirection(isRtlHeader ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);

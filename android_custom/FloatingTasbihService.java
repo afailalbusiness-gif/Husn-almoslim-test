@@ -869,7 +869,7 @@ public class FloatingTasbihService extends Service {
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 232 : 216));
+        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 250 : 246));
         cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x80));
         card.setBackground(cardBg);
 

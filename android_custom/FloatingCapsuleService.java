@@ -931,32 +931,46 @@ public class FloatingCapsuleService extends Service {
 
     private View buildVerticalDragBar() {
         float d = density;
+        FrameLayout outer = new FrameLayout(this);
+        outer.setPadding(0, 0, 0, (int) (7 * d));
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL);
-        bar.setPadding((int) (4 * d), 0, (int) (4 * d), (int) (6 * d));
+        bar.setPadding((int) (5 * d), (int) (2 * d), (int) (5 * d), (int) (2 * d));
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setCornerRadius(999f * d);
+        barBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x55 : 0x80));
+        barBg.setStroke(Math.max(1, Math.round(0.75f * d)), withAlpha(themeTextSecondaryColor, themeIsLight ? 0x38 : 0x2E));
+        bar.setBackground(barBg);
 
-        VectorArrowButtonView upBtn = new VectorArrowButtonView(d, true);
-        LinearLayout.LayoutParams upP = new LinearLayout.LayoutParams((int) (26 * d), (int) (20 * d));
-        upP.setMarginEnd((int) (8 * d));
-        bar.addView(upBtn, upP);
+        VectorArrowButtonView downBtn = new VectorArrowButtonView(d, false);
+        LinearLayout.LayoutParams downP = new LinearLayout.LayoutParams((int) (22 * d), (int) (18 * d));
+        downP.setMarginEnd((int) (4 * d));
+        bar.addView(downBtn, downP);
 
         FrameLayout gripWrap = new FrameLayout(this);
         View gripPill = new View(this);
         GradientDrawable gripBg = new GradientDrawable();
         gripBg.setCornerRadius(99f * d);
-        gripBg.setColor(withAlpha(themeTextSecondaryColor, themeIsLight ? 0x66 : 0x55));
+        gripBg.setColor(withAlpha(themeTextSecondaryColor, themeIsLight ? 0x88 : 0x7A));
         gripPill.setBackground(gripBg);
-        FrameLayout.LayoutParams pillP = new FrameLayout.LayoutParams((int) (44 * d), (int) (4 * d));
+        FrameLayout.LayoutParams pillP = new FrameLayout.LayoutParams((int) (34 * d), (int) (3.5f * d));
         pillP.gravity = Gravity.CENTER;
         gripWrap.addView(gripPill, pillP);
-        LinearLayout.LayoutParams gripP = new LinearLayout.LayoutParams((int) (72 * d), (int) (22 * d));
+        LinearLayout.LayoutParams gripP = new LinearLayout.LayoutParams((int) (48 * d), (int) (18 * d));
         bar.addView(gripWrap, gripP);
 
-        VectorArrowButtonView downBtn = new VectorArrowButtonView(d, false);
-        LinearLayout.LayoutParams downP = new LinearLayout.LayoutParams((int) (26 * d), (int) (20 * d));
-        downP.setMarginStart((int) (8 * d));
-        bar.addView(downBtn, downP);
+        VectorArrowButtonView upBtn = new VectorArrowButtonView(d, true);
+        LinearLayout.LayoutParams upP = new LinearLayout.LayoutParams((int) (22 * d), (int) (18 * d));
+        upP.setMarginStart((int) (4 * d));
+        bar.addView(upBtn, upP);
+
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        barLp.gravity = Gravity.CENTER;
+        outer.addView(bar, barLp);
 
         upBtn.setOnClickListener(v -> {
             vibrate(10);
@@ -1045,7 +1059,7 @@ public class FloatingCapsuleService extends Service {
             }
         });
 
-        return bar;
+        return outer;
     }
 
     private void showStandardTemplate(boolean playEntryAnim) {
@@ -1174,6 +1188,7 @@ public class FloatingCapsuleService extends Service {
         private final int topSurfaceColor;
         private final int bottomCanvasColor;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint patternPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint archPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1182,6 +1197,7 @@ public class FloatingCapsuleService extends Service {
         private final RectF boundsF = new RectF();
         private final RectF innerBoundsF = new RectF();
         private final RectF arcF = new RectF();
+        private final boolean isLightSurface;
 
         IslamicGeometricGlassDrawable(
                 float cornerRadiusDp,
@@ -1196,17 +1212,21 @@ public class FloatingCapsuleService extends Service {
             this.d = density;
             this.cornerRadiusPx = cornerRadiusDp * density;
             this.templateStyle = templateStyle != null ? templateStyle : "glass-card";
+            this.isLightSurface = isLight;
 
             boolean isFrosted = "frosted-mist".equals(this.templateStyle);
-            int bgAlphaTop = isFrosted ? (isLight ? 0xEC : 0xDE) : (isLight ? 0xF2 : 0xE6);
-            int bgAlphaBot = isFrosted ? (isLight ? 0xE0 : 0xCE) : (isLight ? 0xEA : 0xDC);
+            // High-opacity tinted glass prevents sharp underlying text from bleeding through
+            // on Android WindowManager overlays where no per-window backdrop blur is applied.
+            int bgAlphaTop = isFrosted ? (isLight ? 0xFB : 0xFA) : (isLight ? 0xFC : 0xFA);
+            int bgAlphaBot = isFrosted ? (isLight ? 0xF6 : 0xF4) : (isLight ? 0xF8 : 0xF5);
             this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
             this.bottomCanvasColor = Color.argb(bgAlphaBot, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
 
             bgPaint.setStyle(Paint.Style.FILL);
+            sheenPaint.setStyle(Paint.Style.FILL);
 
-            int patAlpha = isFrosted ? (isLight ? 14 : 11) : (isLight ? 24 : 19);
-            int archAlpha = isFrosted ? (isLight ? 12 : 10) : (isLight ? 22 : 18);
+            int patAlpha = isFrosted ? (isLight ? 16 : 14) : (isLight ? 24 : 19);
+            int archAlpha = isFrosted ? (isLight ? 14 : 12) : (isLight ? 22 : 18);
             patternPaint.setStyle(Paint.Style.STROKE);
             patternPaint.setStrokeWidth(0.85f * density);
             patternPaint.setColor(Color.argb(patAlpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
@@ -1242,6 +1262,12 @@ public class FloatingCapsuleService extends Service {
                     bottomCanvasColor,
                     Shader.TileMode.CLAMP
             ));
+            sheenPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + boundsF.height() * 0.42f,
+                    Color.argb(isLightSurface ? 0x45 : 0x18, 255, 255, 255),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+            ));
         }
 
         private void drawRubElHizb(Canvas canvas, float cx, float cy, float size) {
@@ -1264,6 +1290,7 @@ public class FloatingCapsuleService extends Service {
 
             canvas.save();
             canvas.clipPath(clipPath);
+            canvas.drawRect(boundsF, sheenPaint);
 
             float w = boundsF.width();
             float h = boundsF.height();
@@ -1475,7 +1502,7 @@ public class FloatingCapsuleService extends Service {
         topRow.addView(bellBadge, bellP);
 
         TextView metaTv = new TextView(this);
-        metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
+        metaTv.setText(activeTitle + " · \u200E" + currentCount + " / " + targetCount + "\u200E");
         metaTv.setTextColor(themeGoldColor);
         metaTv.setTextSize(11.5f);
         metaTv.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1559,7 +1586,7 @@ public class FloatingCapsuleService extends Service {
                 wasMissed = false;
                 bellBadge.setCompleted(true);
                 metaTv.setTextColor(Color.parseColor("#34D399"));
-                metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
+                metaTv.setText(activeTitle + " · \u200E" + currentCount + " / " + targetCount + "\u200E");
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
                 dhikrTv.setTextColor(themeGoldColor);
@@ -1567,7 +1594,7 @@ public class FloatingCapsuleService extends Service {
                 targetToggleBtn.setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
+                metaTv.setText(activeTitle + " · \u200E" + currentCount + " / " + targetCount + "\u200E");
             }
         });
         targetGridHolder[0].setVisibility(View.GONE);
@@ -1598,7 +1625,7 @@ public class FloatingCapsuleService extends Service {
                 wasMissed = false;
                 bellBadge.setCompleted(true);
                 metaTv.setTextColor(Color.parseColor("#34D399"));
-                metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
+                metaTv.setText(activeTitle + " · \u200E" + currentCount + " / " + targetCount + "\u200E");
                 dhikrTv.setText(labelCompleted);
                 dhikrTv.setTextDirection(getLocaleTextDirection());
                 dhikrTv.setTextColor(themeGoldColor);
@@ -1606,7 +1633,7 @@ public class FloatingCapsuleService extends Service {
                 if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                metaTv.setText(activeTitle + " · " + currentCount + " / " + targetCount);
+                metaTv.setText(activeTitle + " · \u200E" + currentCount + " / " + targetCount + "\u200E");
             }
         });
 
@@ -1656,7 +1683,7 @@ public class FloatingCapsuleService extends Service {
             bellBox.setRotation(10f);
         }
         LinearLayout.LayoutParams bellP = new LinearLayout.LayoutParams((int) (34 * d), (int) (34 * d));
-        bellP.setMarginEnd((int) (8 * d));
+        bellP.setMarginEnd((int) (10 * d));
         topRow.addView(bellBox, bellP);
 
         boolean isRtlHeader = isRtl;
@@ -1668,7 +1695,7 @@ public class FloatingCapsuleService extends Service {
         TextView titleTv = new TextView(this);
         titleTv.setText(activeTitle);
         titleTv.setTextColor(isRoyal || isArch ? themeGoldColor : themeAccentColor);
-        titleTv.setTextSize(12);
+        titleTv.setTextSize(12.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextDirection(getLocaleTextDirection());
         titleCol.addView(titleTv, new LinearLayout.LayoutParams(
@@ -1676,13 +1703,15 @@ public class FloatingCapsuleService extends Service {
 
         TextView subTv = new TextView(this);
         subTv.setText("\u200E" + currentCount + " / " + targetCount + "\u200E");
-        subTv.setTextColor(themeTextSecondaryColor);
+        subTv.setTextColor(withAlpha(themeTextSecondaryColor, themeIsLight ? 0xEE : 0xDC));
         subTv.setTextSize(10.5f);
         subTv.setTypeface(Typeface.DEFAULT_BOLD);
         subTv.setTextDirection(View.TEXT_DIRECTION_LTR);
         subTv.setGravity(isRtlHeader ? Gravity.RIGHT : Gravity.LEFT);
-        titleCol.addView(subTv, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = Math.round(1.5f * d);
+        titleCol.addView(subTv, subLp);
 
         LinearLayout.LayoutParams titleColLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -1727,8 +1756,8 @@ public class FloatingCapsuleService extends Service {
         if (isFrosted) {
             GradientDrawable stageBg = new GradientDrawable();
             stageBg.setCornerRadius(14f * d);
-            stageBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x45 : 0x58));
-            stageBg.setStroke(Math.max(1, Math.round(0.85f * d)), withAlpha(themeTextSecondaryColor, 0x33));
+            stageBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x70 : 0x8A));
+            stageBg.setStroke(Math.max(1, Math.round(0.9f * d)), withAlpha(themeTextSecondaryColor, 0x38));
             bodyStage.setBackground(stageBg);
         }
 
@@ -1758,7 +1787,7 @@ public class FloatingCapsuleService extends Service {
 
         float btnCorner = isRoyal ? 999f : 14f;
         TextView tapBtn = createGradientPillButton(
-                labelTasbihNow + " (" + currentCount + " / " + targetCount + ")",
+                labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)",
                 btnCorner,
                 16f,
                 9f,
@@ -1787,7 +1816,7 @@ public class FloatingCapsuleService extends Service {
                 targetToggleBtn.setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                tapBtn.setText(labelTasbihNow + " (" + currentCount + " / " + targetCount + ")");
+                tapBtn.setText(labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)");
             }
         });
         targetGridHolder[0].setVisibility(View.GONE);
@@ -1835,7 +1864,7 @@ public class FloatingCapsuleService extends Service {
                 if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                tapBtn.setText(labelTasbihNow + " (" + currentCount + " / " + targetCount + ")");
+                tapBtn.setText(labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)");
             }
         });
 
@@ -2189,7 +2218,7 @@ public class FloatingCapsuleService extends Service {
         botRow.setClipToPadding(false);
 
         TextView tapBtn = createGradientPillButton(
-                labelTasbihNow + " (" + currentCount + " / " + targetCount + ")",
+                labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)",
                 14f,
                 15f,
                 8.5f,
@@ -2220,7 +2249,7 @@ public class FloatingCapsuleService extends Service {
                 if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                tapBtn.setText(labelTasbihNow + " (" + currentCount + " / " + targetCount + ")");
+                tapBtn.setText(labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)");
             }
         });
         LinearLayout.LayoutParams tgP = new LinearLayout.LayoutParams(
@@ -2258,7 +2287,7 @@ public class FloatingCapsuleService extends Service {
                 if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
                 scheduleCompletedDismiss();
             } else {
-                tapBtn.setText(labelTasbihNow + " (" + currentCount + " / " + targetCount + ")");
+                tapBtn.setText(labelTasbihNow + " (\u200E" + currentCount + " / " + targetCount + "\u200E)");
             }
         });
 

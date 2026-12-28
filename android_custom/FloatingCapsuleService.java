@@ -681,14 +681,6 @@ public class FloatingCapsuleService extends Service {
         if (Build.VERSION.SDK_INT >= 28) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
-        if (Build.VERSION.SDK_INT >= 31 && !"floating-bubble".equals(activeTemplate)) {
-            try {
-                flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                p.flags = flags;
-                p.setBlurBehindRadius(Math.round(28 * density));
-            } catch (Throwable ignored) {
-            }
-        }
         p.gravity = gravity;
         p.x = xPx;
         p.y = yPx;
@@ -1206,8 +1198,8 @@ public class FloatingCapsuleService extends Service {
             this.templateStyle = templateStyle != null ? templateStyle : "glass-card";
 
             boolean isFrosted = "frosted-mist".equals(this.templateStyle);
-            int bgAlphaTop = isFrosted ? (isLight ? 0xC4 : 0xA6) : (isLight ? 0xEC : 0xDE);
-            int bgAlphaBot = isFrosted ? (isLight ? 0xB4 : 0x94) : (isLight ? 0xE2 : 0xD2);
+            int bgAlphaTop = isFrosted ? (isLight ? 0xEC : 0xDE) : (isLight ? 0xF2 : 0xE6);
+            int bgAlphaBot = isFrosted ? (isLight ? 0xE0 : 0xCE) : (isLight ? 0xEA : 0xDC);
             this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
             this.bottomCanvasColor = Color.argb(bgAlphaBot, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
 
@@ -1537,12 +1529,13 @@ public class FloatingCapsuleService extends Service {
 
         final LinearLayout[] targetGridHolder = new LinearLayout[1];
         TextView targetToggleBtn = new TextView(this);
-        targetToggleBtn.setText(targetCount + " ▾");
+        targetToggleBtn.setText("\u200E" + targetCount + " ▾\u200E");
+        targetToggleBtn.setTextDirection(View.TEXT_DIRECTION_LTR);
         targetToggleBtn.setTextColor(themeGoldColor);
         targetToggleBtn.setTextSize(10.5f);
         targetToggleBtn.setTypeface(Typeface.DEFAULT_BOLD);
         targetToggleBtn.setGravity(Gravity.CENTER);
-        targetToggleBtn.setPadding((int) (8 * d), (int) (4 * d), (int) (8 * d), (int) (4 * d));
+        targetToggleBtn.setPadding((int) (9 * d), (int) (4 * d), (int) (9 * d), (int) (4 * d));
         GradientDrawable toggleBg = new GradientDrawable();
         toggleBg.setCornerRadius(999f * d);
         toggleBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x33 : 0x66));
@@ -1550,6 +1543,7 @@ public class FloatingCapsuleService extends Service {
         targetToggleBtn.setBackground(wrapWithGoldRipple(toggleBg));
         LinearLayout.LayoutParams ttP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ttP.setMarginStart((int) (6 * d));
         ttP.setMarginEnd((int) (5 * d));
         if (currentCount >= targetCount) {
             targetToggleBtn.setVisibility(View.GONE);
@@ -1559,7 +1553,7 @@ public class FloatingCapsuleService extends Service {
         targetGridHolder[0] = buildPopupTargetSelectorGrid(nextTarget -> {
             progBar.setMax(targetCount * PROGRESS_PRECISION);
             animateProgressBar(progBar, currentCount);
-            targetToggleBtn.setText(targetCount + " ▾");
+            targetToggleBtn.setText("\u200E" + targetCount + " ▾\u200E");
             if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
             if (currentCount >= targetCount) {
                 wasMissed = false;
@@ -1581,7 +1575,7 @@ public class FloatingCapsuleService extends Service {
             if (targetGridHolder[0] == null) return;
             boolean nextVisible = targetGridHolder[0].getVisibility() != View.VISIBLE;
             targetGridHolder[0].setVisibility(nextVisible ? View.VISIBLE : View.GONE);
-            targetToggleBtn.setText(targetCount + (nextVisible ? " ▴" : " ▾"));
+            targetToggleBtn.setText("\u200E" + targetCount + (nextVisible ? " ▴\u200E" : " ▾\u200E"));
         });
         LinearLayout.LayoutParams tgP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1665,9 +1659,11 @@ public class FloatingCapsuleService extends Service {
         bellP.setMarginEnd((int) (8 * d));
         topRow.addView(bellBox, bellP);
 
+        boolean isRtlHeader = isRtlLanguage(activeLang);
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setGravity(Gravity.START);
+        titleCol.setLayoutDirection(isRtlHeader ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        titleCol.setGravity(isRtlHeader ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView titleTv = new TextView(this);
         titleTv.setText(activeTitle);
@@ -1675,25 +1671,32 @@ public class FloatingCapsuleService extends Service {
         titleTv.setTextSize(12);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextDirection(getLocaleTextDirection());
-        titleCol.addView(titleTv);
+        titleCol.addView(titleTv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView subTv = new TextView(this);
-        subTv.setText(currentCount + " / " + targetCount);
+        subTv.setText("\u200E" + currentCount + " / " + targetCount + "\u200E");
         subTv.setTextColor(themeTextSecondaryColor);
         subTv.setTextSize(10.5f);
         subTv.setTypeface(Typeface.DEFAULT_BOLD);
         subTv.setTextDirection(View.TEXT_DIRECTION_LTR);
-        titleCol.addView(subTv);
+        subTv.setGravity(isRtlHeader ? Gravity.RIGHT : Gravity.LEFT);
+        titleCol.addView(subTv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        topRow.addView(titleCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams titleColLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleColLp.setMarginEnd((int) (6 * d));
+        topRow.addView(titleCol, titleColLp);
 
         TextView targetToggleBtn = new TextView(this);
-        targetToggleBtn.setText(targetCount + " ▾");
+        targetToggleBtn.setText("\u200E" + targetCount + " ▾\u200E");
+        targetToggleBtn.setTextDirection(View.TEXT_DIRECTION_LTR);
         targetToggleBtn.setTextColor(themeGoldColor);
         targetToggleBtn.setTextSize(10.5f);
         targetToggleBtn.setTypeface(Typeface.DEFAULT_BOLD);
         targetToggleBtn.setGravity(Gravity.CENTER);
-        targetToggleBtn.setPadding((int) (8 * d), (int) (5 * d), (int) (8 * d), (int) (5 * d));
+        targetToggleBtn.setPadding((int) (9 * d), (int) (5 * d), (int) (9 * d), (int) (5 * d));
         GradientDrawable toggleBg = new GradientDrawable();
         toggleBg.setCornerRadius(10f * d);
         toggleBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x33 : 0x62));
@@ -1764,15 +1767,15 @@ public class FloatingCapsuleService extends Service {
                 themeGoldColor,
                 themeAccentContrastColor
         );
-        TasbihRippleButtonHost tapHost = new TasbihRippleButtonHost(tapBtn, btnCorner);
+        TasbihRippleButtonHost tapHost = new TasbihRippleButtonHost(tapBtn, btnCorner, true);
         botRow.addView(tapHost, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         targetGridHolder[0] = buildPopupTargetSelectorGrid(nextTarget -> {
             progBar.setMax(targetCount * PROGRESS_PRECISION);
             animateProgressBar(progBar, currentCount);
-            subTv.setText(currentCount + " / " + targetCount);
-            targetToggleBtn.setText(targetCount + " ▾");
+            subTv.setText("\u200E" + currentCount + " / " + targetCount + "\u200E");
+            targetToggleBtn.setText("\u200E" + targetCount + " ▾\u200E");
             if (targetGridHolder[0] != null) targetGridHolder[0].setVisibility(View.GONE);
             if (currentCount >= targetCount) {
                 wasMissed = false;
@@ -1797,7 +1800,7 @@ public class FloatingCapsuleService extends Service {
             if (targetGridHolder[0] == null) return;
             boolean nextVisible = targetGridHolder[0].getVisibility() != View.VISIBLE;
             targetGridHolder[0].setVisibility(nextVisible ? View.VISIBLE : View.GONE);
-            targetToggleBtn.setText(targetCount + (nextVisible ? " ▴" : " ▾"));
+            targetToggleBtn.setText("\u200E" + targetCount + (nextVisible ? " ▴\u200E" : " ▾\u200E"));
         });
 
         card.addView(bodyStage, stageLp);
@@ -1820,7 +1823,7 @@ public class FloatingCapsuleService extends Service {
             tapHost.triggerRipples();
             recordTapIncrement();
             animateProgressBar(progBar, currentCount);
-            subTv.setText(currentCount + " / " + targetCount);
+            subTv.setText("\u200E" + currentCount + " / " + targetCount + "\u200E");
             if (currentCount >= targetCount) {
                 wasMissed = false;
                 bellBox.setCompleted(true);
@@ -3114,6 +3117,10 @@ public class FloatingCapsuleService extends Service {
         private ValueAnimator waveAnimator;
 
         TasbihRippleButtonHost(View childButton, float cornerRadiusDp) {
+            this(childButton, cornerRadiusDp, false);
+        }
+
+        TasbihRippleButtonHost(View childButton, float cornerRadiusDp, boolean fillWidth) {
             super(FloatingCapsuleService.this);
             this.cornerRadiusDp = cornerRadiusDp;
             setClipChildren(false);
@@ -3122,7 +3129,8 @@ public class FloatingCapsuleService extends Service {
             wavePaint.setStyle(Paint.Style.STROKE);
 
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                    fillWidth ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT,
+                    LayoutParams.WRAP_CONTENT);
             lp.gravity = Gravity.CENTER;
             addView(childButton, lp);
         }

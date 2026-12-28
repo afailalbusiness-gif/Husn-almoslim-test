@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -292,7 +292,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const isIosGlass = uiStyle === 'ios-glass';
   const isHeritage = uiStyle === 'islamic-heritage';
   const [now, setNow] = useState<Date>(() => new Date());
-  const [, setPrayerSyncTick] = useState(0);
+  const [prayerSyncTick, setPrayerSyncTick] = useState(0);
   const [manualPeriod, setManualPeriod] = useState<'morning' | 'evening' | null>(null);
 
   useEffect(() => {
@@ -328,48 +328,62 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const [sweepProgress, setSweepProgress] = useState<{
     ring: number;
     solar: number;
-    glow: number;
+    ringGlow: number;
+    solarGlow: number;
   } | null>(null);
   const hasTriggeredSweepRef = useRef(skipStartupSweep);
   const onSweepCompleteRef = useRef(onStartupSweepComplete);
   onSweepCompleteRef.current = onStartupSweepComplete;
 
-  const evalCubicBezierOut = (t: number): number => {
+  const evalEaseInOutCubic = (t: number): number => {
     const x = Math.min(1, Math.max(0, t));
-    if (x === 0 || x === 1) return x;
-    const p1x = 0.22;
-    const p2x = 0.36;
-    const sampleX = (u: number) =>
-      3 * (1 - u) * (1 - u) * u * p1x + 3 * (1 - u) * u * u * p2x + u * u * u;
-    const sampleDerivX = (u: number) =>
-      3 * (1 - u) * (1 - u) * p1x + 6 * (1 - u) * u * (p2x - p1x) + 3 * u * u * (1 - p2x);
-    let u = x;
-    for (let i = 0; i < 6; i++) {
-      const err = sampleX(u) - x;
-      const d = sampleDerivX(u);
-      if (Math.abs(err) < 1e-4 || Math.abs(d) < 1e-5) break;
-      u = Math.min(1, Math.max(0, u - err / d));
-    }
-    return 3 * (1 - u) * (1 - u) * u + 3 * (1 - u) * u * u + u * u * u;
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   };
 
-  const solarCoords = {
-    lat: location.lat,
-    lng: location.lng,
-    tz: location.tz,
-    countryCode: location.countryCode,
-    calculationMethod: location.calculationMethod,
-    adjustments: location.adjustments,
+  const evalEaseOutQuart = (t: number): number => {
+    const x = Math.min(1, Math.max(0, t));
+    return 1 - Math.pow(1 - x, 4);
   };
-  const solar = getSolarCycleState(now, solarCoords);
-  const prayerState = getPrayerCountdownState(now, solarCoords);
-  const golden = getGoldenWindowState(now, solar, solarCoords);
-  const goldenCopy = getGoldenWindowCopy(golden.type, golden.isFriday, language);
-  const checklistMeta = getSunnahChecklistMeta(language);
-  const locationLabel = getLocationDisplayName(
-    location,
-    language,
-    t.locationAutoDetectedLabel
+
+  const nowMs = now.getTime();
+  const solarCoords = useMemo(
+    () => ({
+      lat: location.lat,
+      lng: location.lng,
+      tz: location.tz,
+      countryCode: location.countryCode,
+      calculationMethod: location.calculationMethod,
+      adjustments: location.adjustments,
+    }),
+    [
+      location.lat,
+      location.lng,
+      location.tz,
+      location.countryCode,
+      location.calculationMethod,
+      location.adjustments,
+    ]
+  );
+  const solar = useMemo(
+    () => getSolarCycleState(new Date(nowMs), solarCoords),
+    [nowMs, solarCoords, prayerSyncTick]
+  );
+  const prayerState = useMemo(
+    () => getPrayerCountdownState(new Date(nowMs), solarCoords),
+    [nowMs, solarCoords, prayerSyncTick]
+  );
+  const golden = useMemo(
+    () => getGoldenWindowState(new Date(nowMs), solar, solarCoords),
+    [nowMs, solar, solarCoords, prayerSyncTick]
+  );
+  const goldenCopy = useMemo(
+    () => getGoldenWindowCopy(golden.type, golden.isFriday, language),
+    [golden.type, golden.isFriday, language]
+  );
+  const checklistMeta = useMemo(() => getSunnahChecklistMeta(language), [language]);
+  const locationLabel = useMemo(
+    () => getLocationDisplayName(location, language, t.locationAutoDetectedLabel),
+    [location, language, t.locationAutoDetectedLabel]
   );
 
   const [isGoldenModalOpen, setIsGoldenModalOpen] = useState(false);
@@ -413,10 +427,31 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       return;
     }
 
-    const LEAD_DELAY_MS = 120;
-    const SURGE_MS = 460;
-    const SETTLE_MS = 640;
-    const TOTAL_MS = SURGE_MS + SETTLE_MS; // 1100ms (1.1s)
+    const LEAD_DELAY_MS = 100;
+    const STAGGER_MS = 90;
+    const CHARGE_MS = 520;
+    const HOLD_MS = 95;
+    const SETTLE_MS = 680;
+    const BAR_TOTAL_MS = CHARGE_MS + HOLD_MS + SETTLE_MS;
+    const TOTAL_MS = STAGGER_MS + BAR_TOTAL_MS;
+
+    const sampleGauge = (localElapsed: number, target: number): { value: number; glow: number } => {
+      if (localElapsed <= 0) return { value: 0, glow: 0 };
+      if (localElapsed < CHARGE_MS) {
+        const p = evalEaseInOutCubic(localElapsed / CHARGE_MS);
+        return { value: p * 100, glow: 0.15 + 0.85 * p };
+      }
+      if (localElapsed < CHARGE_MS + HOLD_MS) {
+        return { value: 100, glow: 1 };
+      }
+      const settleT = Math.min(1, (localElapsed - CHARGE_MS - HOLD_MS) / SETTLE_MS);
+      const p = evalEaseInOutCubic(settleT);
+      const glow = Math.max(0, 1 - evalEaseOutQuart(settleT));
+      return {
+        value: 100 + (target - 100) * p,
+        glow,
+      };
+    };
 
     let rafId = 0;
     let startDelayTimer = 0;
@@ -434,30 +469,22 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       }
 
       const targets = liveSweepTargetsRef.current;
+      const ringSample = sampleGauge(elapsed, targets.percentage);
+      const solarSample = sampleGauge(elapsed - STAGGER_MS, targets.solarPercent);
 
-      if (elapsed < SURGE_MS) {
-        const eased = evalCubicBezierOut(elapsed / SURGE_MS);
-        const val = eased * 100;
-        setSweepProgress({
-          ring: val,
-          solar: val,
-          glow: 0.25 + 0.75 * eased,
-        });
-      } else {
-        const eased = evalCubicBezierOut((elapsed - SURGE_MS) / SETTLE_MS);
-        setSweepProgress({
-          ring: 100 + (targets.percentage - 100) * eased,
-          solar: 100 + (targets.solarPercent - 100) * eased,
-          glow: Math.max(0, 1 - eased),
-        });
-      }
+      setSweepProgress({
+        ring: ringSample.value,
+        solar: solarSample.value,
+        ringGlow: ringSample.glow,
+        solarGlow: solarSample.glow,
+      });
 
       rafId = window.requestAnimationFrame(tick);
     };
 
     startDelayTimer = window.setTimeout(() => {
       setSweepPhase('sweeping');
-      setSweepProgress({ ring: 0, solar: 0, glow: 0.2 });
+      setSweepProgress({ ring: 0, solar: 0, ringGlow: 0, solarGlow: 0 });
       rafId = window.requestAnimationFrame(tick);
     }, LEAD_DELAY_MS);
 
@@ -468,7 +495,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   }, [startupReady, skipStartupSweep]);
 
   const isSweepingGauge = sweepPhase === 'sweeping' && sweepProgress !== null;
-  const sweepGlow = isSweepingGauge ? sweepProgress.glow : 0;
+  const ringSweepGlow = isSweepingGauge ? sweepProgress.ringGlow : 0;
+  const solarSweepGlow = isSweepingGauge ? sweepProgress.solarGlow : 0;
 
   const displayRingPercentage =
     sweepPhase === 'idle'
@@ -977,10 +1005,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     sweepPhase !== 'done'
                       ? 'none'
                       : 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  filter:
-                    sweepGlow > 0.02
-                      ? `url(#ringGlow) drop-shadow(0 0 ${Math.round(6 + sweepGlow * 10)}px rgba(var(--accent-rgb), ${(0.35 + sweepGlow * 0.45).toFixed(2)})) drop-shadow(0 0 ${Math.round(4 + sweepGlow * 6)}px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.55).toFixed(2)}))`
-                      : 'url(#ringGlow)',
+                  filter: 'url(#ringGlow)',
                 }}
               />
             </svg>
@@ -999,10 +1024,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               <span
                 className="text-[11px] font-bold tabular-nums mt-0.5"
                 style={{
-                  color: sweepGlow > 0.25 ? 'var(--accent-gold)' : 'var(--text-primary)',
+                  color: ringSweepGlow > 0.32 ? 'var(--accent-gold)' : 'var(--text-primary)',
                   textShadow:
-                    sweepGlow > 0.25
-                      ? `0 0 10px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.6).toFixed(2)})`
+                    ringSweepGlow > 0.32
+                      ? `0 0 10px rgba(var(--accent-gold-rgb), ${(ringSweepGlow * 0.55).toFixed(2)})`
                       : 'none',
                 }}
               >
@@ -1396,8 +1421,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             ? `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, var(--accent), var(--accent-gold))`
                             : `linear-gradient(${startsFromRight ? '270deg' : '90deg'}, #312e81 0%, #6366f1 55%, #dbeafe 100%)`,
                           boxShadow: solar.isDaylight
-                            ? `0 0 ${Math.round(16 + sweepGlow * 14)}px rgba(var(--accent-gold-rgb), ${(0.58 + sweepGlow * 0.35).toFixed(2)})`
-                            : `0 0 ${Math.round(14 + sweepGlow * 14)}px rgba(165, 180, 252, ${(0.58 + sweepGlow * 0.32).toFixed(2)})`,
+                            ? `0 0 ${Math.round(14 + solarSweepGlow * 10)}px rgba(var(--accent-gold-rgb), ${(0.52 + solarSweepGlow * 0.32).toFixed(2)})`
+                            : `0 0 ${Math.round(12 + solarSweepGlow * 10)}px rgba(165, 180, 252, ${(0.52 + solarSweepGlow * 0.3).toFixed(2)})`,
                         }}
                       />
 
@@ -1409,12 +1434,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             ? {
                                 right: `${displaySolarPercent}%`,
                                 left: 'auto',
-                                transform: `translate(50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
+                                transform: `translate(50%, -50%) scale(${(1 + solarSweepGlow * 0.1).toFixed(3)})`,
                               }
                             : {
                                 left: `${displaySolarPercent}%`,
                                 right: 'auto',
-                                transform: `translate(-50%, -50%) scale(${(1 + sweepGlow * 0.14).toFixed(3)})`,
+                                transform: `translate(-50%, -50%) scale(${(1 + solarSweepGlow * 0.1).toFixed(3)})`,
                               }),
                           transition:
                             sweepPhase !== 'done'
@@ -1424,8 +1449,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           borderColor: solar.isDaylight ? 'var(--accent-gold)' : '#C7D2FE',
                           color: solar.isDaylight ? 'var(--accent-gold)' : '#E0E7FF',
                           boxShadow: solar.isDaylight
-                            ? `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(var(--accent-gold-rgb), ${(0.62 + sweepGlow * 0.32).toFixed(2)})`
-                            : `0 0 ${Math.round(16 + sweepGlow * 12)}px ${Math.round(3 + sweepGlow * 3)}px rgba(165, 180, 252, ${(0.65 + sweepGlow * 0.28).toFixed(2)})`,
+                            ? `0 0 ${Math.round(14 + solarSweepGlow * 10)}px ${Math.round(2 + solarSweepGlow * 2)}px rgba(var(--accent-gold-rgb), ${(0.56 + solarSweepGlow * 0.28).toFixed(2)})`
+                            : `0 0 ${Math.round(14 + solarSweepGlow * 10)}px ${Math.round(2 + solarSweepGlow * 2)}px rgba(165, 180, 252, ${(0.58 + solarSweepGlow * 0.26).toFixed(2)})`,
                         }}
                         aria-label={solar.isDaylight ? t.daylightTitle : t.nighttimeTitle}
                       >
@@ -1482,13 +1507,13 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   style={{
                     color: !solar.isDaylight
                       ? '#C7D2FE'
-                      : sweepGlow > 0.25
+                      : solarSweepGlow > 0.32
                         ? 'var(--accent-gold)'
                         : 'var(--text-muted)',
                     textShadow: !solar.isDaylight
                       ? '0 0 8px rgba(165, 180, 252, 0.55)'
-                      : sweepGlow > 0.25
-                        ? `0 0 8px rgba(var(--accent-gold-rgb), ${(sweepGlow * 0.55).toFixed(2)})`
+                      : solarSweepGlow > 0.32
+                        ? `0 0 8px rgba(var(--accent-gold-rgb), ${(solarSweepGlow * 0.5).toFixed(2)})`
                         : 'none',
                   }}
                 >

@@ -645,17 +645,6 @@ public class FloatingTasbihService extends Service {
         return p;
     }
 
-    private void applyPanelBlurBehind(WindowManager.LayoutParams p) {
-        if (p == null) return;
-        if (Build.VERSION.SDK_INT >= 31) {
-            try {
-                p.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                p.setBlurBehindRadius(Math.round(30 * density));
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
     // -------------------------------------------------------------------------
     // 1. Circular Draggable Orb Mode (Matches FloatingTasbihOrb.tsx)
     // -------------------------------------------------------------------------
@@ -880,8 +869,8 @@ public class FloatingTasbihService extends Service {
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 178 : 156));
-        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x7A));
+        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 232 : 216));
+        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x80));
         card.setBackground(cardBg);
 
         // --- Header Row ---
@@ -944,7 +933,7 @@ public class FloatingTasbihService extends Service {
         previewBox.setPadding(previewPad, previewPad, previewPad, previewPad);
         GradientDrawable previewBg = new GradientDrawable();
         previewBg.setCornerRadius(16f * d);
-        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 118 : 96));
+        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 195 : 170));
         previewBg.setStroke(Math.max(1, Math.round(0.95f * d)), withAlpha(secondaryTextColor, 0x33));
         previewBox.setBackground(previewBg);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
@@ -1281,7 +1270,6 @@ public class FloatingTasbihService extends Service {
                 panelX,
                 panelY
         );
-        applyPanelBlurBehind(windowParams);
 
         floatingView = scrollWrapper;
         try {

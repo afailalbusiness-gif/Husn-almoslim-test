@@ -58,7 +58,7 @@ export const HISN_DATASET_URLS: string[] = [];
 let memoizedDataset: { chapters: Chapter[]; isComplete: boolean } | null = null;
 let cacheSyncScheduled = false;
 
-function scheduleDeferredCacheWrite(chapters: Chapter[]): void {
+function scheduleDeferredLegacyCleanup(): void {
   if (cacheSyncScheduled || typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return;
   }
@@ -66,10 +66,8 @@ function scheduleDeferredCacheWrite(chapters: Chapter[]): void {
   const run = () => {
     try {
       purgeLegacyDatasetCaches();
-      if (!localStorage.getItem(CACHE_KEY)) {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(chapters));
-        localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
-      }
+      localStorage.removeItem(CACHE_KEY);
+      localStorage.removeItem(CACHE_TIME_KEY);
     } catch {
       // Ignore storage quota issues
     }
@@ -78,9 +76,9 @@ function scheduleDeferredCacheWrite(chapters: Chapter[]): void {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
   };
   if (typeof win.requestIdleCallback === 'function') {
-    win.requestIdleCallback(run, { timeout: 2500 });
+    win.requestIdleCallback(run, { timeout: 3500 });
   } else {
-    window.setTimeout(run, 1500);
+    window.setTimeout(run, 2500);
   }
 }
 
@@ -96,7 +94,7 @@ export function getCachedChapters(): {
     chapters: verifiedChapters,
     isComplete: verifiedChapters.length >= 132,
   };
-  scheduleDeferredCacheWrite(verifiedChapters);
+  scheduleDeferredLegacyCleanup();
   return memoizedDataset;
 }
 

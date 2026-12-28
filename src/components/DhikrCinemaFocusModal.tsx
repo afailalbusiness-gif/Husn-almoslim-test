@@ -631,17 +631,24 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
     resumeAutoFollowNow,
   ]);
 
+  const wasOpenRef = useRef(false);
+
   // Apply initialRotation when opening & clean up range/word audio when closing
   useEffect(() => {
     if (isOpen) {
+      const justOpened = !wasOpenRef.current;
+      wasOpenRef.current = true;
       setRotationDeg(initialRotation);
-      setLiveRotDelta(0);
-      setZoomScale(1.12);
-      setLivePinchRatio(1);
-      setIsSceneMenuOpen(false);
+      if (justOpened) {
+        setLiveRotDelta(0);
+        setZoomScale(1.12);
+        setLivePinchRatio(1);
+        setIsSceneMenuOpen(false);
+      }
       lastFollowedLineTopRef.current = null;
       resumeAutoFollowNow();
     } else {
+      wasOpenRef.current = false;
       clearLongPressTimers();
       stopEdgeAutoScroll();
       hideLongPressRingSoon(0);
@@ -2146,8 +2153,8 @@ export const DhikrCinemaFocusModal: React.FC<DhikrCinemaFocusModalProps> = ({
                 initial={
                   slideEnterDir
                     ? {
-                        opacity: 0.25,
-                        x: slideEnterDir === 'next' ? (isRtl ? -44 : 44) : isRtl ? 44 : -44,
+                        opacity: 0.4,
+                        x: slideEnterDir === 'next' ? (isRtl ? -36 : 36) : isRtl ? 36 : -36,
                       }
                     : { opacity: 0, scale: 0.96, y: 8 }
                 }

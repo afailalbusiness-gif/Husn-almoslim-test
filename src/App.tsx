@@ -130,9 +130,7 @@ import {
   type NativeTasbihState,
 } from './services/nativeNotifications';
 import { presetToRatio, writePersistedPopupRatio } from './utils/draggablePopup';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth } from './firebase';
-import { syncChallengeScoresInBackground } from './services/challengeSync';
+import type { User } from 'firebase/auth';
 import { hexToRgbAndContrast, resolveNativeThemePalette } from './utils/themePalette';
 import {
   EMPTY_SUNNAH_RECORD,
@@ -653,6 +651,9 @@ export default function App() {
   const allDailyLogsRef = useRef(allDailyLogs);
   allDailyLogsRef.current = allDailyLogs;
   const firebaseUserRef = useRef<User | null>(null);
+  const syncChallengeFnRef = useRef<
+    typeof import('./services/challengeSync').syncChallengeScoresInBackground | null
+  >(null);
   const lastNativePaletteRef = useRef<string>('');
 
   const floatingTasbihRef = useRef(floatingTasbih);
@@ -664,11 +665,20 @@ export default function App() {
 
   useEffect(() => {
     if (isAndroidNative || hasHisnNativeBridge()) {
-      const timer = window.setTimeout(() => {
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      const runSync = () => {
         const cfg = loadAlertSoundConfig();
         saveAlertSoundConfig(cfg, '__KEEP__');
         void syncAllCustomAudioToNative();
-      }, 450);
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        const idleId = win.requestIdleCallback(runSync, { timeout: 3500 });
+        return () => win.cancelIdleCallback?.(idleId);
+      }
+      const timer = window.setTimeout(runSync, 2800);
       return () => window.clearTimeout(timer);
     }
   }, []);
@@ -708,6 +718,20 @@ export default function App() {
       return true;
     }
   });
+  const [homeContentReady, setHomeContentReady] = useState<boolean>(() => !showSplash);
+
+  useEffect(() => {
+    if (homeContentReady) return;
+    let rafId = 0;
+    let timerId = 0;
+    rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => setHomeContentReady(true), 40);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [homeContentReady]);
   const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(() => {
     if (!isAndroidNative) return false;
     try {
@@ -1127,8 +1151,8 @@ export default function App() {
 
       window.dispatchEvent(new CustomEvent('hisn-tasbih-synced', { detail: delta }));
 
-      if (firebaseUserRef.current) {
-        void syncChallengeScoresInBackground(firebaseUserRef.current, nextAllLogs, nextLog, {
+      if (firebaseUserRef.current && syncChallengeFnRef.current) {
+        void syncChallengeFnRef.current(firebaseUserRef.current, nextAllLogs, nextLog, {
           force: forceChallengeSync,
           defaultDisplayName: t.challengeYouDefaultName,
         });
@@ -1145,23 +1169,59 @@ export default function App() {
     [recordTasbih]
   );
 
-  // Subscribe to Firebase Auth globally so Challenge scores stay synced even outside ChallengeView
+  // Dynamically load Firebase Auth & background Challenge sync after startup paint/idle
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      firebaseUserRef.current = user;
-      if (user) {
-        void syncChallengeScoresInBackground(
-          user,
-          allDailyLogsRef.current,
-          tasbihLogRef.current,
-          {
-            force: true,
-            defaultDisplayName: t.challengeYouDefaultName,
-          }
-        );
-      }
-    });
-    return unsubscribe;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const bootFirebase = () => {
+      if (!active) return;
+      void Promise.all([
+        import('firebase/auth'),
+        import('./firebase'),
+        import('./services/challengeSync'),
+      ])
+        .then(([authMod, fbMod, syncMod]) => {
+          if (!active) return;
+          syncChallengeFnRef.current = syncMod.syncChallengeScoresInBackground;
+          unsubscribe = authMod.onAuthStateChanged(fbMod.auth, (user) => {
+            firebaseUserRef.current = user;
+            if (user) {
+              void syncMod.syncChallengeScoresInBackground(
+                user,
+                allDailyLogsRef.current,
+                tasbihLogRef.current,
+                {
+                  force: true,
+                  defaultDisplayName: t.challengeYouDefaultName,
+                }
+              );
+            }
+          });
+        })
+        .catch(() => {
+          // Ignore offline / deferred Firebase init errors safely
+        });
+    };
+
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(bootFirebase, { timeout: 2000 });
+    } else {
+      timerId = window.setTimeout(bootFirebase, 1200);
+    }
+
+    return () => {
+      active = false;
+      if (idleId !== null) win.cancelIdleCallback?.(idleId);
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (unsubscribe) unsubscribe();
+    };
   }, [t.challengeYouDefaultName]);
 
   // Synchronize pending Android background/floating tasbihat on mount, resume, focus, live broadcast, and network reconnect
@@ -1242,8 +1302,8 @@ export default function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         syncPendingFromAndroid(0);
-      } else if (document.visibilityState === 'hidden' && firebaseUserRef.current) {
-        void syncChallengeScoresInBackground(
+      } else if (document.visibilityState === 'hidden' && firebaseUserRef.current && syncChallengeFnRef.current) {
+        void syncChallengeFnRef.current(
           firebaseUserRef.current,
           allDailyLogsRef.current,
           tasbihLogRef.current,
@@ -1257,8 +1317,8 @@ export default function App() {
     };
 
     const onOnlineReconnect = () => {
-      if (firebaseUserRef.current) {
-        void syncChallengeScoresInBackground(
+      if (firebaseUserRef.current && syncChallengeFnRef.current) {
+        void syncChallengeFnRef.current(
           firebaseUserRef.current,
           allDailyLogsRef.current,
           tasbihLogRef.current,
@@ -1268,8 +1328,8 @@ export default function App() {
     };
 
     const onPageHide = () => {
-      if (firebaseUserRef.current) {
-        void syncChallengeScoresInBackground(
+      if (firebaseUserRef.current && syncChallengeFnRef.current) {
+        void syncChallengeFnRef.current(
           firebaseUserRef.current,
           allDailyLogsRef.current,
           tasbihLogRef.current,
@@ -1293,8 +1353,8 @@ export default function App() {
         CapacitorApp.addListener('appStateChange', ({ isActive }) => {
           if (isActive) {
             syncPendingFromAndroid(0);
-          } else if (firebaseUserRef.current) {
-            void syncChallengeScoresInBackground(
+          } else if (firebaseUserRef.current && syncChallengeFnRef.current) {
+            void syncChallengeFnRef.current(
               firebaseUserRef.current,
               allDailyLogsRef.current,
               tasbihLogRef.current,
@@ -2265,7 +2325,7 @@ export default function App() {
     setAudioJumpTarget(null);
     setSelectedChapterId(ch.id);
     setActiveScreen('chapters');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleJumpToActiveAudio = useCallback((chapterId: number, dhikrId: number) => {
@@ -2698,6 +2758,7 @@ export default function App() {
       )}
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-28">
+        {homeContentReady && (
         <div
           className={!selectedChapter && activeScreen === 'chapters' ? undefined : 'hidden'}
           aria-hidden={Boolean(selectedChapter || activeScreen !== 'chapters')}
@@ -2740,6 +2801,7 @@ export default function App() {
             isCompleteDataset={isCompleteDataset}
           />
         </div>
+        )}
 
         {(selectedChapter || activeScreen !== 'chapters') && (
           <Suspense fallback={null}>

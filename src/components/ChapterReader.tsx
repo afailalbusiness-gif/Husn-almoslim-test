@@ -752,7 +752,11 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const isHeritageReader = uiStyle === 'islamic-heritage';
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [audioPanelOpen, setAudioPanelOpen] = useState(false);
-  const [cinemaState, setCinemaState] = useState<{ index: number; initialRotation: number } | null>(null);
+  const [cinemaState, setCinemaState] = useState<{
+    chapterId: number;
+    index: number;
+    initialRotation: number;
+  } | null>(null);
   const [mediaExportIndex, setMediaExportIndex] = useState<number | null>(null);
   const [mediaExportMultiOpen, setMediaExportMultiOpen] = useState(false);
   const [ambientScene, setAmbientScene] = useState<AmbientSceneId>(() => loadAmbientScenePreference());
@@ -789,17 +793,51 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     index: number;
     rotation: number;
   } | null>(null);
+  const lastCinemaDisplayRef = useRef<{
+    chapter: Chapter;
+    index: number;
+    rotation: number;
+  } | null>(null);
+  const audioStatusRef = useRef(audio.status);
+  audioStatusRef.current = audio.status;
+  const audioActiveTrackRef = useRef(audio.activeTrack);
+  audioActiveTrackRef.current = audio.activeTrack;
 
   useEffect(() => {
     const pending = pendingCinemaTransitionRef.current;
     if (pending && pending.targetChapterId === chapter.id) {
       pendingCinemaTransitionRef.current = null;
       const safeIndex = Math.max(0, Math.min(chapter.items.length - 1, pending.index));
-      setCinemaState({ index: safeIndex, initialRotation: pending.rotation });
+      setCinemaState((prev) =>
+        prev &&
+        prev.chapterId === chapter.id &&
+        prev.index === safeIndex &&
+        prev.initialRotation === pending.rotation
+          ? prev
+          : { chapterId: chapter.id, index: safeIndex, initialRotation: pending.rotation }
+      );
       setMediaExportIndex(null);
       return;
     }
-    setCinemaState(null);
+
+    setCinemaState((prev) => {
+      if (!prev) return null;
+      if (prev.chapterId === chapter.id) return prev;
+      const activeTrack = audioActiveTrackRef.current;
+      const status = audioStatusRef.current;
+      if (
+        (status === 'playing' || status === 'loading') &&
+        activeTrack?.chapterId === chapter.id
+      ) {
+        const trackIdx = chapter.items.findIndex((it) => it.id === activeTrack.dhikrId);
+        return {
+          chapterId: chapter.id,
+          index: trackIdx >= 0 ? trackIdx : 0,
+          initialRotation: prev.initialRotation,
+        };
+      }
+      return null;
+    });
     setMediaExportIndex(null);
   }, [chapter.id, chapter.items.length]);
 
@@ -807,12 +845,15 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   useEffect(() => {
     if (
       cinemaState !== null &&
+      cinemaState.chapterId === chapter.id &&
       (audio.status === 'playing' || audio.status === 'loading') &&
       audio.activeTrack?.chapterId === chapter.id
     ) {
       const nextIdx = chapter.items.findIndex((it) => it.id === audio.activeTrack?.dhikrId);
       if (nextIdx >= 0 && nextIdx !== cinemaState.index) {
-        setCinemaState((prev) => (prev ? { ...prev, index: nextIdx } : prev));
+        setCinemaState((prev) =>
+          prev && prev.chapterId === chapter.id ? { ...prev, index: nextIdx } : prev
+        );
       }
     }
   }, [cinemaState, audio.status, audio.activeTrack?.chapterId, audio.activeTrack?.dhikrId, chapter.id, chapter.items]);
@@ -999,9 +1040,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 
   const handleOpenCinemaFocus = useCallback(
     (_item: DhikrItem, idx: number, initialRotation = 0) => {
-      setCinemaState({ index: idx, initialRotation });
+      setCinemaState({ chapterId: chapter.id, index: idx, initialRotation });
     },
-    []
+    [chapter.id]
   );
 
   const handleOpenMediaExport = useCallback((_item: DhikrItem, idx: number) => {
@@ -1620,7 +1661,6 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             type="button"
             onClick={() => {
               onSelectChapter(prevChapter);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="glass-card rounded-2xl px-3 py-2.5 flex items-center gap-2 cursor-pointer text-start h-auto min-h-[52px]"
           >
@@ -1647,7 +1687,6 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             type="button"
             onClick={() => {
               onSelectChapter(nextChapter);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="glass-card rounded-2xl px-3 py-2.5 flex items-center justify-end gap-2 cursor-pointer text-end h-auto min-h-[52px]"
           >
@@ -1669,61 +1708,121 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       </div>
 
       {/* Cinematic Full-Screen Pinch-to-Focus Dhikr Reader */}
-      {cinemaState && chapter.items[cinemaState.index] && (
-        <DhikrCinemaFocusModal
-          isOpen={Boolean(cinemaState)}
-          onClose={() => setCinemaState(null)}
-          chapter={chapter}
-          item={chapter.items[cinemaState.index]}
-          itemIndex={cinemaState.index}
-          totalItems={chapter.items.length}
-          initialRotation={cinemaState.initialRotation}
-          language={language}
-          t={t}
-          currentCount={Math.min(
-            chapter.items[cinemaState.index].count,
-            progress.counts[`${chapter.id}:${chapter.items[cinemaState.index].id}`] || 0
-          )}
-          onTapCounter={handleTapCounter}
-          onListen={handleListen}
-          onSelectIndex={(nextIdx) => {
-            const clamped = Math.max(0, Math.min(chapter.items.length - 1, nextIdx));
-            setCinemaState((prev) => (prev ? { ...prev, index: clamped } : { index: clamped, initialRotation: 0 }));
-          }}
-          prevChapterTitle={prevChapter ? getTranslatedChapterTitle(prevChapter.title, language) : undefined}
-          nextChapterTitle={nextChapter ? getTranslatedChapterTitle(nextChapter.title, language) : undefined}
-          onNavigatePrevChapter={
-            prevChapter
-              ? (currentRotation) => {
-                  pendingCinemaTransitionRef.current = {
-                    targetChapterId: prevChapter.id,
-                    index: Math.max(0, prevChapter.items.length - 1),
-                    rotation: currentRotation ?? cinemaState.initialRotation,
-                  };
-                  onSelectChapter(prevChapter);
-                }
-              : undefined
-          }
-          onNavigateNextChapter={
-            nextChapter
-              ? (currentRotation) => {
-                  pendingCinemaTransitionRef.current = {
-                    targetChapterId: nextChapter.id,
-                    index: 0,
-                    rotation: currentRotation ?? cinemaState.initialRotation,
-                  };
-                  onSelectChapter(nextChapter);
-                }
-              : undefined
-          }
-          ambientScene={ambientScene}
-          onChangeAmbientScene={handleChangeAmbientScene}
-          onOpenMediaExport={() => {
-            setMediaExportMultiOpen(false);
-            setMediaExportIndex(cinemaState.index);
-          }}
-        />
-      )}
+      {(() => {
+        if (!cinemaState) {
+          lastCinemaDisplayRef.current = null;
+          return null;
+        }
+        let displayChapter = chapter;
+        let displayIndex = Math.max(0, Math.min(Math.max(0, chapter.items.length - 1), cinemaState.index));
+        let displayRotation = cinemaState.initialRotation;
+
+        if (cinemaState.chapterId === chapter.id) {
+          lastCinemaDisplayRef.current = {
+            chapter,
+            index: displayIndex,
+            rotation: displayRotation,
+          };
+        } else if (lastCinemaDisplayRef.current && lastCinemaDisplayRef.current.chapter.id !== cinemaState.chapterId) {
+          displayChapter = lastCinemaDisplayRef.current.chapter;
+          displayIndex = Math.max(
+            0,
+            Math.min(Math.max(0, displayChapter.items.length - 1), lastCinemaDisplayRef.current.index)
+          );
+          displayRotation = lastCinemaDisplayRef.current.rotation;
+        } else if (pendingCinemaTransitionRef.current?.targetChapterId === chapter.id) {
+          displayIndex = Math.max(
+            0,
+            Math.min(Math.max(0, chapter.items.length - 1), pendingCinemaTransitionRef.current.index)
+          );
+          displayRotation = pendingCinemaTransitionRef.current.rotation;
+        } else {
+          displayIndex = 0;
+        }
+
+        const displayItem = displayChapter.items[displayIndex];
+        if (!displayItem) return null;
+
+        return (
+          <DhikrCinemaFocusModal
+            isOpen={true}
+            onClose={() => {
+              lastCinemaDisplayRef.current = null;
+              pendingCinemaTransitionRef.current = null;
+              setCinemaState(null);
+            }}
+            chapter={displayChapter}
+            item={displayItem}
+            itemIndex={displayIndex}
+            totalItems={displayChapter.items.length}
+            initialRotation={displayRotation}
+            language={language}
+            t={t}
+            currentCount={Math.min(
+              displayItem.count,
+              progress.counts[`${displayChapter.id}:${displayItem.id}`] || 0
+            )}
+            onTapCounter={handleTapCounter}
+            onListen={handleListen}
+            onSelectIndex={(nextIdx) => {
+              const clamped = Math.max(0, Math.min(displayChapter.items.length - 1, nextIdx));
+              setCinemaState((prev) =>
+                prev
+                  ? { ...prev, chapterId: displayChapter.id, index: clamped }
+                  : { chapterId: displayChapter.id, index: clamped, initialRotation: 0 }
+              );
+            }}
+            prevChapterTitle={prevChapter ? getTranslatedChapterTitle(prevChapter.title, language) : undefined}
+            nextChapterTitle={nextChapter ? getTranslatedChapterTitle(nextChapter.title, language) : undefined}
+            onNavigatePrevChapter={
+              prevChapter
+                ? (currentRotation) => {
+                    const targetIdx = Math.max(0, prevChapter.items.length - 1);
+                    const nextRot = currentRotation ?? cinemaState.initialRotation;
+                    pendingCinemaTransitionRef.current = {
+                      targetChapterId: prevChapter.id,
+                      index: targetIdx,
+                      rotation: nextRot,
+                    };
+                    setCinemaState({
+                      chapterId: prevChapter.id,
+                      index: targetIdx,
+                      initialRotation: nextRot,
+                    });
+                    setMediaExportIndex(null);
+                    onSelectChapter(prevChapter);
+                  }
+                : undefined
+            }
+            onNavigateNextChapter={
+              nextChapter
+                ? (currentRotation) => {
+                    const targetIdx = 0;
+                    const nextRot = currentRotation ?? cinemaState.initialRotation;
+                    pendingCinemaTransitionRef.current = {
+                      targetChapterId: nextChapter.id,
+                      index: targetIdx,
+                      rotation: nextRot,
+                    };
+                    setCinemaState({
+                      chapterId: nextChapter.id,
+                      index: targetIdx,
+                      initialRotation: nextRot,
+                    });
+                    setMediaExportIndex(null);
+                    onSelectChapter(nextChapter);
+                  }
+                : undefined
+            }
+            ambientScene={ambientScene}
+            onChangeAmbientScene={handleChangeAmbientScene}
+            onOpenMediaExport={() => {
+              setMediaExportMultiOpen(false);
+              setMediaExportIndex(displayIndex);
+            }}
+          />
+        );
+      })()}
 
       {/* Dhikr Image & Video Recitation Export Studio */}
       {mediaExportIndex !== null && chapter.items[mediaExportIndex] && (

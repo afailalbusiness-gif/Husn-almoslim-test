@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   FolderCheck,
@@ -26,10 +26,15 @@ import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
 import { expandSearchQuery, stemArabicText } from '../utils/arabicStemmer';
 import { ChapterIconBadge } from './ChapterIcon';
 import { ShapeRippleIcon } from './ShapeRippleIcon';
-import { ChapterPeekModal } from './ChapterPeekModal';
-import { SavedMediaLibraryModal } from './SavedMediaLibraryModal';
 import { countSavedMedia, SAVED_MEDIA_CHANGED_EVENT } from '../utils/savedMediaStore';
 import { useUiStyle } from '../contexts/UiStyleContext';
+
+const ChapterPeekModal = lazy(() =>
+  import('./ChapterPeekModal').then((m) => ({ default: m.ChapterPeekModal }))
+);
+const SavedMediaLibraryModal = lazy(() =>
+  import('./SavedMediaLibraryModal').then((m) => ({ default: m.SavedMediaLibraryModal }))
+);
 
 const CHAPTER_LONG_PRESS_DELAY_MS = 80;
 const CHAPTER_LONG_PRESS_TOTAL_MS = 700;
@@ -1292,25 +1297,33 @@ export const ChapterGrid: React.FC<ChapterGridProps> = ({
       )}
 
       {/* Blurred Quick-Peek Modal for Dhikr, Source, Tap-to-Count & Cross-Chapter Swiping */}
-      <ChapterPeekModal
-        isOpen={peekChapterId !== null}
-        chapters={filteredChapters.length > 0 ? filteredChapters : chapters}
-        initialChapterId={peekChapterId}
-        language={language}
-        progress={progress}
-        favoriteChapterIds={favoriteChapterIds}
-        onToggleFavoriteChapter={onToggleFavoriteChapter}
-        onTapDhikr={onTapDhikr}
-        onOpenChapter={onSelectChapter}
-        onClose={() => setPeekChapterId(null)}
-      />
+      {peekChapterId !== null && (
+        <Suspense fallback={null}>
+          <ChapterPeekModal
+            isOpen={true}
+            chapters={filteredChapters.length > 0 ? filteredChapters : chapters}
+            initialChapterId={peekChapterId}
+            language={language}
+            progress={progress}
+            favoriteChapterIds={favoriteChapterIds}
+            onToggleFavoriteChapter={onToggleFavoriteChapter}
+            onTapDhikr={onTapDhikr}
+            onOpenChapter={onSelectChapter}
+            onClose={() => setPeekChapterId(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Standalone Saved Videos & Images Offline Library Modal */}
-      <SavedMediaLibraryModal
-        isOpen={isSavedMediaOpen}
-        language={language}
-        onClose={() => setIsSavedMediaOpen(false)}
-      />
+      {isSavedMediaOpen && (
+        <Suspense fallback={null}>
+          <SavedMediaLibraryModal
+            isOpen={true}
+            language={language}
+            onClose={() => setIsSavedMediaOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

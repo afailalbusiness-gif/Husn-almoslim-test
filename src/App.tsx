@@ -37,9 +37,13 @@ import { DashboardHeader } from './components/DashboardHeader';
 import { ChapterGrid } from './components/ChapterGrid';
 import { DhikrAudioDock } from './components/DhikrAudioDock';
 import { useDhikrAudio } from './services/dhikrAudioPlayer';
-import { FloatingBanner, type ActiveBannerAlert } from './components/FloatingBanner';
+import type { ActiveBannerAlert } from './components/FloatingBanner';
 import type { FloatingTasbihState } from './components/FloatingTasbihOrb';
 import { SplashScreen } from './components/SplashScreen';
+
+const FloatingBanner = lazy(() =>
+  import('./components/FloatingBanner').then((m) => ({ default: m.FloatingBanner }))
+);
 
 const ChapterReader = lazy(() =>
   import('./components/ChapterReader').then((m) => ({ default: m.ChapterReader }))
@@ -2676,20 +2680,22 @@ export default function App() {
       </AnimatePresence>
 
       {!isAndroidNative && !hasHisnNativeBridge() && (
-        <FloatingBanner
-          alert={bannerAlert}
-          t={t}
-          language={settings.language}
-          popupStyle={settings.popupStyle}
-          popupAnimation={settings.popupAnimation}
-          popupColorTheme={settings.popupColorTheme || 'theme'}
-          popupIconStyle={settings.popupIconStyle || 'bell'}
-          popupPosition={settings.popupPosition || 'top'}
-          onChangePopupPosition={(pos) => handleChangePopupPosition(pos, false)}
-          onChangeTarget={handleBannerChangeTarget}
-          onDismiss={() => setBannerAlert(null)}
-          onTapTasbih={handleBannerTasbihTap}
-        />
+        <Suspense fallback={null}>
+          <FloatingBanner
+            alert={bannerAlert}
+            t={t}
+            language={settings.language}
+            popupStyle={settings.popupStyle}
+            popupAnimation={settings.popupAnimation}
+            popupColorTheme={settings.popupColorTheme || 'theme'}
+            popupIconStyle={settings.popupIconStyle || 'bell'}
+            popupPosition={settings.popupPosition || 'top'}
+            onChangePopupPosition={(pos) => handleChangePopupPosition(pos, false)}
+            onChangeTarget={handleBannerChangeTarget}
+            onDismiss={() => setBannerAlert(null)}
+            onTapTasbih={handleBannerTasbihTap}
+          />
+        </Suspense>
       )}
 
       {!nativeFloatingTasbihVisible && floatingTasbih.enabled && (

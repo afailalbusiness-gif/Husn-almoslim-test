@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronUp,
@@ -11,8 +11,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { isRtlLanguage, type LanguageCode, type UiStyleMode } from '../types/hisn';
 import { getAudioUiLabels, getReciterDisplayName } from '../data/audioLabels';
 import { dhikrAudioPlayer, useDhikrAudio } from '../services/dhikrAudioPlayer';
-import { DhikrAudioExpandedModal } from './DhikrAudioExpandedModal';
 import { MarqueeText } from './MarqueeText';
+
+const DhikrAudioExpandedModal = lazy(() =>
+  import('./DhikrAudioExpandedModal').then((m) => ({ default: m.DhikrAudioExpandedModal }))
+);
 
 function formatSeconds(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -1020,12 +1023,16 @@ export const DhikrAudioDock: React.FC<DhikrAudioDockProps> = ({
         )}
       </AnimatePresence>
 
-      <DhikrAudioExpandedModal
-        isOpen={isExpanded && visible && !audio.errorMessage}
-        onClose={() => setIsExpanded(false)}
-        language={language}
-        onJumpToTrack={onJumpToTrack}
-      />
+      {isExpanded && visible && !audio.errorMessage && (
+        <Suspense fallback={null}>
+          <DhikrAudioExpandedModal
+            isOpen={true}
+            onClose={() => setIsExpanded(false)}
+            language={language}
+            onJumpToTrack={onJumpToTrack}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

@@ -1030,10 +1030,43 @@ export default function App() {
     saveLocationSelection(loc);
   }, []);
 
-  // Register Service Worker for offline PWA (deferred)
+  // Register Service Worker for offline PWA (deferred); on native APK, purge any stale SW left by older versions
   useEffect(() => {
-    if (isNativePlatform()) return;
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof window === 'undefined') return;
+    if (isNativePlatform()) {
+      const hadController = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
+      const tasks: Promise<unknown>[] = [];
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+        tasks.push(
+          navigator.serviceWorker
+            .getRegistrations()
+            .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+            .catch(() => {})
+        );
+      }
+      if (typeof caches !== 'undefined' && caches.keys) {
+        tasks.push(
+          caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+            .catch(() => {})
+        );
+      }
+      if (hadController && tasks.length > 0) {
+        Promise.allSettled(tasks).then(() => {
+          try {
+            if (!sessionStorage.getItem('hisn_native_sw_purged')) {
+              sessionStorage.setItem('hisn_native_sw_purged', '1');
+              window.location.reload();
+            }
+          } catch {
+            // ignore storage errors
+          }
+        });
+      }
+      return;
+    }
+    if (!('serviceWorker' in navigator)) return;
 
     const idleCallback = (window as any).requestIdleCallback || ((cb: any) => window.setTimeout(cb, 2500));
     const swCancelId = idleCallback(() => {

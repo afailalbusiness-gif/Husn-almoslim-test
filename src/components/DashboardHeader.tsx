@@ -1092,9 +1092,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               </h1>
               <p className="text-[11px] sm:text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                 {t.completedToday}:{' '}
-                <bdi dir="ltr">
-                  <strong style={{ color: 'var(--accent)' }}>{completed}</strong> / {total}
-                </bdi>
+                <span
+                  dir="ltr"
+                  className="inline-flex flex-row items-center gap-0.5 tabular-nums"
+                  style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
+                >
+                  <strong style={{ color: 'var(--accent)' }}>{completed}</strong>
+                  <span>/</span>
+                  <span>{total}</span>
+                </span>
               </p>
             </div>
 

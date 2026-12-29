@@ -45,6 +45,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -321,11 +322,20 @@ public class FloatingTasbihService extends Service {
 
     // Panel live references
     private TextView panelHeaderCounterTv;
+    private MiniRingBadgeView panelRingBadgeView;
+    private View panelVibBtnView;
     private TextView panelDhikrArabicTv;
     private TextView panelDhikrMeaningTv;
+    private View panelProgressFillView;
+    private View panelProgressTrackView;
+    private LinearLayout panelCustomRow;
+    private TextView panelCustomToggleBtn;
+    private TextView panelUndoBtnTv;
     private TextView panelTapBtnTv;
+    private TextView panelTapCountTv;
     private EditText panelCustomTargetEt;
     private boolean suppressCustomInputWatcher = false;
+    private boolean customRowVisible = false;
     private final List<TextView> presetChipViews = new ArrayList<>();
     private final List<TextView> targetChipViews = new ArrayList<>();
 
@@ -863,28 +873,72 @@ public class FloatingTasbihService extends Service {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        int pad = Math.round(16f * d);
-        card.setPadding(pad, pad, pad, pad);
+        card.setPadding(0, 0, 0, 0);
 
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, themeIsLight ? 250 : 246));
-        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x80));
+        cardBg.setColor(withAlpha(surfaceStrongColor, 255));
+        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x66));
         card.setBackground(cardBg);
 
-        // --- Header Row ---
+        int dividerColor = withAlpha(secondaryTextColor, themeIsLight ? 0x2E : 0x26);
+        int sidePad = Math.round(12f * d);
+
+        // --- Header Section (minimal drag bar + title/ring + quick icons) ---
+        LinearLayout headerWrap = new LinearLayout(this);
+        headerWrap.setOrientation(LinearLayout.VERTICAL);
+        headerWrap.setPadding(sidePad, Math.round(4f * d), sidePad, Math.round(9f * d));
+
+        LinearLayout dragBar = new LinearLayout(this);
+        dragBar.setOrientation(LinearLayout.HORIZONTAL);
+        dragBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        dragBar.setGravity(Gravity.CENTER_VERTICAL);
+        dragBar.setPadding(Math.round(2f * d), Math.round(2f * d), Math.round(2f * d), Math.round(5f * d));
+
+        PanelChevronView downBtn = new PanelChevronView(d, false, secondaryTextColor);
+        downBtn.setOnClickListener(v -> {
+            if (windowParams == null || wm == null || floatingView == null) return;
+            int step = Math.round(64f * d);
+            int maxY = Math.max(Math.round(72f * d), screenHeight - Math.round(320f * d));
+            windowParams.y = Math.min(maxY, windowParams.y + step);
+            try { wm.updateViewLayout(floatingView, windowParams); } catch (Exception ignored) {}
+        });
+        dragBar.addView(downBtn, new LinearLayout.LayoutParams(Math.round(26f * d), Math.round(20f * d)));
+
+        FrameLayout gripWrap = new FrameLayout(this);
+        View gripPill = new View(this);
+        GradientDrawable gripBg = new GradientDrawable();
+        gripBg.setCornerRadius(99f * d);
+        gripBg.setColor(withAlpha(secondaryTextColor, themeIsLight ? 0x66 : 0x55));
+        gripPill.setBackground(gripBg);
+        FrameLayout.LayoutParams pillP = new FrameLayout.LayoutParams(Math.round(36f * d), Math.max(2, Math.round(3.5f * d)));
+        pillP.gravity = Gravity.CENTER;
+        gripWrap.addView(gripPill, pillP);
+        dragBar.addView(gripWrap, new LinearLayout.LayoutParams(0, Math.round(20f * d), 1f));
+
+        PanelChevronView upBtn = new PanelChevronView(d, true, secondaryTextColor);
+        upBtn.setOnClickListener(v -> {
+            if (windowParams == null || wm == null || floatingView == null) return;
+            int step = Math.round(64f * d);
+            windowParams.y = Math.max(Math.round(48f * d), windowParams.y - step);
+            try { wm.updateViewLayout(floatingView, windowParams); } catch (Exception ignored) {}
+        });
+        dragBar.addView(upBtn, new LinearLayout.LayoutParams(Math.round(26f * d), Math.round(20f * d)));
+        headerWrap.addView(dragBar);
+
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        RosaryCrestBadgeView badgeIcon = new RosaryCrestBadgeView(d);
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(Math.round(32f * d), Math.round(32f * d));
-        badgeLp.setMarginEnd(Math.round(8f * d));
-        headerRow.addView(badgeIcon, badgeLp);
+        panelRingBadgeView = new MiniRingBadgeView(d);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(Math.round(34f * d), Math.round(34f * d));
+        badgeLp.setMarginEnd(Math.round(9f * d));
+        headerRow.addView(panelRingBadgeView, badgeLp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView titleTv = new TextView(this);
         titleTv.setText(getPanelTitle());
@@ -892,22 +946,40 @@ public class FloatingTasbihService extends Service {
         titleTv.setTextSize(12.5f);
         titleTv.setTypeface(null, Typeface.BOLD);
         titleTv.setTextDirection(isRtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        titleCol.addView(titleTv);
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleCol.addView(titleTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         panelHeaderCounterTv = new TextView(this);
         panelHeaderCounterTv.setTextColor(goldColor);
         panelHeaderCounterTv.setTextSize(11f);
         panelHeaderCounterTv.setTypeface(null, Typeface.BOLD);
         panelHeaderCounterTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        panelHeaderCounterTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         if (Build.VERSION.SDK_INT >= 21) {
             panelHeaderCounterTv.setFontFeatureSettings("tnum");
         }
-        titleCol.addView(panelHeaderCounterTv);
+        LinearLayout.LayoutParams counterLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        counterLp.topMargin = Math.round(1.5f * d);
+        titleCol.addView(panelHeaderCounterTv, counterLp);
 
         headerRow.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        panelVibBtnView = createVibToggleButton(d);
+        LinearLayout.LayoutParams vibLp = new LinearLayout.LayoutParams(Math.round(32f * d), Math.round(32f * d));
+        vibLp.setMarginEnd(Math.round(6f * d));
+        panelVibBtnView.setOnClickListener(v -> {
+            setOverlayFocusable(false);
+            vibrationEnabled = !vibrationEnabled;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putBoolean("vibration_enabled", vibrationEnabled).apply();
+            updatePanelVisualState();
+        });
+        headerRow.addView(panelVibBtnView, vibLp);
+
         PanelActionIconButton minimizeBtn = new PanelActionIconButton(d, true, secondaryTextColor);
-        LinearLayout.LayoutParams minLp = new LinearLayout.LayoutParams(Math.round(36f * d), Math.round(36f * d));
+        LinearLayout.LayoutParams minLp = new LinearLayout.LayoutParams(Math.round(32f * d), Math.round(32f * d));
         minLp.setMarginEnd(Math.round(6f * d));
         minimizeBtn.setOnClickListener(v -> {
             setOverlayFocusable(false);
@@ -916,69 +988,120 @@ public class FloatingTasbihService extends Service {
         headerRow.addView(minimizeBtn, minLp);
 
         PanelActionIconButton hideBtn = new PanelActionIconButton(d, false, secondaryTextColor);
-        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(Math.round(36f * d), Math.round(36f * d));
+        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(Math.round(32f * d), Math.round(32f * d));
         hideBtn.setOnClickListener(v -> {
             setOverlayFocusable(false);
             hideAndStop();
         });
         headerRow.addView(hideBtn, hideLp);
 
-        card.addView(headerRow);
+        headerWrap.addView(headerRow);
+        card.addView(headerWrap);
 
-        // --- Active Dhikr Preview Box ---
+        View divHeader = new View(this);
+        divHeader.setBackgroundColor(dividerColor);
+        card.addView(divHeader, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(0.9f * d))));
+
+        // --- Body Section ---
+        LinearLayout bodyWrap = new LinearLayout(this);
+        bodyWrap.setOrientation(LinearLayout.VERTICAL);
+        bodyWrap.setPadding(sidePad, Math.round(10f * d), sidePad, Math.round(10f * d));
+
+        // Active Dhikr Switcher Box with < / > arrows + bottom progress bar
         LinearLayout previewBox = new LinearLayout(this);
         previewBox.setOrientation(LinearLayout.VERTICAL);
-        previewBox.setGravity(Gravity.CENTER);
-        int previewPad = Math.round(12f * d);
-        previewBox.setPadding(previewPad, previewPad, previewPad, previewPad);
         GradientDrawable previewBg = new GradientDrawable();
         previewBg.setCornerRadius(16f * d);
-        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 195 : 170));
+        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 200 : 196));
         previewBg.setStroke(Math.max(1, Math.round(0.95f * d)), withAlpha(secondaryTextColor, 0x33));
         previewBox.setBackground(previewBg);
-        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        previewLp.topMargin = Math.round(12f * d);
+
+        LinearLayout switcherRow = new LinearLayout(this);
+        switcherRow.setOrientation(LinearLayout.HORIZONTAL);
+        switcherRow.setGravity(Gravity.CENTER_VERTICAL);
+        switcherRow.setPadding(Math.round(6f * d), Math.round(10f * d), Math.round(6f * d), Math.round(9f * d));
+
+        PanelSideArrowView prevArrow = new PanelSideArrowView(d, !isRtl, secondaryTextColor);
+        prevArrow.setOnClickListener(v -> {
+            setOverlayFocusable(false);
+            cyclePreset(-1);
+        });
+        switcherRow.addView(prevArrow, new LinearLayout.LayoutParams(Math.round(28f * d), Math.round(32f * d)));
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(Gravity.CENTER);
+        textCol.setPadding(Math.round(4f * d), 0, Math.round(4f * d), 0);
 
         panelDhikrArabicTv = new TextView(this);
         panelDhikrArabicTv.setGravity(Gravity.CENTER);
         panelDhikrArabicTv.setTextDirection(View.TEXT_DIRECTION_RTL);
         panelDhikrArabicTv.setTypeface(null, Typeface.BOLD);
-        previewBox.addView(panelDhikrArabicTv);
+        textCol.addView(panelDhikrArabicTv);
 
         panelDhikrMeaningTv = new TextView(this);
         panelDhikrMeaningTv.setGravity(Gravity.CENTER);
         panelDhikrMeaningTv.setTextColor(secondaryTextColor);
-        panelDhikrMeaningTv.setTextSize(11.5f);
-        panelDhikrMeaningTv.setPadding(0, Math.round(4f * d), 0, 0);
-        previewBox.addView(panelDhikrMeaningTv);
+        panelDhikrMeaningTv.setTextSize(11f);
+        panelDhikrMeaningTv.setPadding(0, Math.round(3f * d), 0, 0);
+        textCol.addView(panelDhikrMeaningTv);
 
-        card.addView(previewBox, previewLp);
+        switcherRow.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // --- 8 Dhikr Presets Section ---
-        TextView dhikrSectionLabel = new TextView(this);
-        dhikrSectionLabel.setText(getSelectDhikrLabel());
-        dhikrSectionLabel.setTextColor(accentColor);
-        dhikrSectionLabel.setTextSize(11f);
-        dhikrSectionLabel.setTypeface(null, Typeface.BOLD);
-        dhikrSectionLabel.setTextDirection(isRtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        LinearLayout.LayoutParams dhikrLblLp = new LinearLayout.LayoutParams(
+        PanelSideArrowView nextArrow = new PanelSideArrowView(d, isRtl, secondaryTextColor);
+        nextArrow.setOnClickListener(v -> {
+            setOverlayFocusable(false);
+            cyclePreset(1);
+        });
+        switcherRow.addView(nextArrow, new LinearLayout.LayoutParams(Math.round(28f * d), Math.round(32f * d)));
+        previewBox.addView(switcherRow);
+
+        FrameLayout pbTrack = new FrameLayout(this);
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setCornerRadius(99f * d);
+        trackBg.setColor(withAlpha(secondaryTextColor, 0x24));
+        pbTrack.setBackground(trackBg);
+        panelProgressTrackView = pbTrack;
+        View pbFill = new View(this);
+        GradientDrawable fillBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{accentColor, goldColor}
+        );
+        fillBg.setCornerRadius(99f * d);
+        pbFill.setBackground(fillBg);
+        panelProgressFillView = pbFill;
+        pbTrack.addView(pbFill, new FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams pbTrackLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(3, Math.round(2.5f * d)));
+        pbTrackLp.setMargins(Math.round(12f * d), 0, Math.round(12f * d), Math.round(2f * d));
+        previewBox.addView(pbTrack, pbTrackLp);
+
+        bodyWrap.addView(previewBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // --- Horizontal Scrollable Single-Row Dhikr Presets ---
+        HorizontalScrollView presetsScroll = new HorizontalScrollView(this);
+        presetsScroll.setHorizontalScrollBarEnabled(false);
+        presetsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout.LayoutParams presetsScrollLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dhikrLblLp.topMargin = Math.round(12f * d);
-        dhikrLblLp.bottomMargin = Math.round(6f * d);
-        card.addView(dhikrSectionLabel, dhikrLblLp);
+        presetsScrollLp.topMargin = Math.round(10f * d);
 
-        FlowWrapLayout presetsWrap = new FlowWrapLayout(this, Math.round(6f * d), Math.round(6f * d));
-        presetsWrap.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LinearLayout presetsRow = new LinearLayout(this);
+        presetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetsRow.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         presetChipViews.clear();
-        for (final DhikrPreset preset : DHIKR_PRESETS) {
+        for (int i = 0; i < DHIKR_PRESETS.length; i++) {
+            final DhikrPreset preset = DHIKR_PRESETS[i];
             TextView chip = new TextView(this);
             chip.setText(preset.getShortLabel(activeLang));
             chip.setTag(preset.id);
             chip.setTextSize(11f);
             chip.setTypeface(null, Typeface.BOLD);
-            chip.setPadding(Math.round(10f * d), Math.round(7f * d), Math.round(10f * d), Math.round(7f * d));
-            chip.setMinHeight(Math.round(34f * d));
+            chip.setSingleLine(true);
+            chip.setPadding(Math.round(11f * d), Math.round(6.5f * d), Math.round(11f * d), Math.round(6.5f * d));
+            chip.setMinHeight(Math.round(32f * d));
             chip.setGravity(Gravity.CENTER);
             chip.setOnClickListener(v -> {
                 setOverlayFocusable(false);
@@ -988,72 +1111,105 @@ public class FloatingTasbihService extends Service {
                 broadcastConfigChanged();
                 updatePanelVisualState();
             });
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i < DHIKR_PRESETS.length - 1) {
+                chipLp.setMarginEnd(Math.round(6f * d));
+            }
             presetChipViews.add(chip);
-            presetsWrap.addView(chip);
+            presetsRow.addView(chip, chipLp);
         }
-        card.addView(presetsWrap, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        presetsScroll.addView(presetsRow);
+        bodyWrap.addView(presetsScroll, presetsScrollLp);
 
-        // --- Target Selector + Custom Target Input ---
+        // --- Target Header Row: Label + # Custom Toggle ---
+        LinearLayout targetHeaderRow = new LinearLayout(this);
+        targetHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        targetHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams targetHdrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        targetHdrLp.topMargin = Math.round(11f * d);
+        targetHdrLp.bottomMargin = Math.round(7f * d);
+
         TextView targetSectionLabel = new TextView(this);
         targetSectionLabel.setText(getTargetSectionLabel());
         targetSectionLabel.setTextColor(goldColor);
         targetSectionLabel.setTextSize(11f);
         targetSectionLabel.setTypeface(null, Typeface.BOLD);
         targetSectionLabel.setTextDirection(isRtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        LinearLayout.LayoutParams targetLblLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        targetLblLp.topMargin = Math.round(12f * d);
-        targetLblLp.bottomMargin = Math.round(6f * d);
-        card.addView(targetSectionLabel, targetLblLp);
+        targetHeaderRow.addView(targetSectionLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout targetContainer = new LinearLayout(this);
-        targetContainer.setOrientation(LinearLayout.VERTICAL);
-        targetContainer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        targetChipViews.clear();
-
-        int gapPx = Math.round(5f * d);
-        for (int rowStart = 0; rowStart < TARGET_PRESETS.length; rowStart += 5) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            for (int col = 0; col < 5 && (rowStart + col) < TARGET_PRESETS.length; col++) {
-                final int val = TARGET_PRESETS[rowStart + col];
-                TextView targetBtn = new TextView(this);
-                targetBtn.setText(val == 0 ? "∞" : String.valueOf(val));
-                targetBtn.setTag(val);
-                targetBtn.setTextSize(11f);
-                targetBtn.setTypeface(null, Typeface.BOLD);
-                targetBtn.setGravity(Gravity.CENTER);
-                targetBtn.setMinHeight(Math.round(34f * d));
-                if (Build.VERSION.SDK_INT >= 21) {
-                    targetBtn.setFontFeatureSettings("tnum");
-                }
-                targetBtn.setOnClickListener(v -> {
-                    setOverlayFocusable(false);
-                    targetCount = val;
-                    if (panelCustomTargetEt != null) {
-                        suppressCustomInputWatcher = true;
-                        panelCustomTargetEt.setText("");
-                        suppressCustomInputWatcher = false;
-                    }
-                    savePreferences();
-                    broadcastConfigChanged();
-                    updatePanelVisualState();
-                });
-                LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col < 4) {
-                    btnLp.rightMargin = gapPx;
-                }
-                targetChipViews.add(targetBtn);
-                row.addView(targetBtn, btnLp);
+        panelCustomToggleBtn = new TextView(this);
+        panelCustomToggleBtn.setText("#  " + getCustomShortLabel());
+        panelCustomToggleBtn.setTextSize(10.5f);
+        panelCustomToggleBtn.setTypeface(null, Typeface.BOLD);
+        panelCustomToggleBtn.setPadding(Math.round(9f * d), Math.round(4f * d), Math.round(9f * d), Math.round(4f * d));
+        panelCustomToggleBtn.setGravity(Gravity.CENTER);
+        panelCustomToggleBtn.setOnClickListener(v -> {
+            customRowVisible = !customRowVisible;
+            if (panelCustomRow != null) {
+                panelCustomRow.setVisibility(customRowVisible ? View.VISIBLE : View.GONE);
             }
-            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = gapPx;
-            targetContainer.addView(row, rowLp);
-        }
+            if (customRowVisible) {
+                enableCustomTargetKeyboard();
+            } else {
+                setOverlayFocusable(false);
+            }
+            updatePanelVisualState();
+        });
+        targetHeaderRow.addView(panelCustomToggleBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bodyWrap.addView(targetHeaderRow, targetHdrLp);
 
+        // --- Horizontal Scrollable Single-Row Target Chips ---
+        HorizontalScrollView targetsScroll = new HorizontalScrollView(this);
+        targetsScroll.setHorizontalScrollBarEnabled(false);
+        targetsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout targetsRow = new LinearLayout(this);
+        targetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        targetsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        targetChipViews.clear();
+        int[] orderedTargets = new int[]{0, 33, 100, 10, 5, 15, 20, 30, 50, 1000};
+        for (int i = 0; i < orderedTargets.length; i++) {
+            final int val = orderedTargets[i];
+            TextView targetBtn = new TextView(this);
+            targetBtn.setText(val == 0 ? "∞" : String.valueOf(val));
+            targetBtn.setTag(val);
+            targetBtn.setTextSize(11f);
+            targetBtn.setTypeface(null, Typeface.BOLD);
+            targetBtn.setGravity(Gravity.CENTER);
+            targetBtn.setMinWidth(Math.round(42f * d));
+            targetBtn.setMinHeight(Math.round(32f * d));
+            targetBtn.setPadding(Math.round(10f * d), Math.round(5f * d), Math.round(10f * d), Math.round(5f * d));
+            if (Build.VERSION.SDK_INT >= 21) {
+                targetBtn.setFontFeatureSettings("tnum");
+            }
+            targetBtn.setOnClickListener(v -> {
+                setOverlayFocusable(false);
+                targetCount = val;
+                if (panelCustomTargetEt != null) {
+                    suppressCustomInputWatcher = true;
+                    panelCustomTargetEt.setText("");
+                    suppressCustomInputWatcher = false;
+                }
+                savePreferences();
+                broadcastConfigChanged();
+                updatePanelVisualState();
+            });
+            LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i < orderedTargets.length - 1) {
+                btnLp.rightMargin = Math.round(6f * d);
+            }
+            targetChipViews.add(targetBtn);
+            targetsRow.addView(targetBtn, btnLp);
+        }
+        targetsScroll.addView(targetsRow);
+        bodyWrap.addView(targetsScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // --- Collapsible Custom Target Row ---
         panelCustomTargetEt = new EditText(this);
         panelCustomTargetEt.setHint(getCustomTargetPlaceholder());
         panelCustomTargetEt.setHintTextColor(withAlpha(secondaryTextColor, 175));
@@ -1065,21 +1221,20 @@ public class FloatingTasbihService extends Service {
         panelCustomTargetEt.setInputType(InputType.TYPE_CLASS_NUMBER);
         panelCustomTargetEt.setImeOptions(EditorInfo.IME_ACTION_DONE);
         panelCustomTargetEt.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
-        panelCustomTargetEt.setMinHeight(Math.round(36f * d));
-        panelCustomTargetEt.setPadding(Math.round(8f * d), Math.round(6f * d), Math.round(8f * d), Math.round(6f * d));
+        panelCustomTargetEt.setMinHeight(Math.round(34f * d));
+        panelCustomTargetEt.setPadding(Math.round(8f * d), Math.round(5f * d), Math.round(8f * d), Math.round(5f * d));
         if (Build.VERSION.SDK_INT >= 21) {
             panelCustomTargetEt.setFontFeatureSettings("tnum");
         }
-        if (!isPresetTarget(targetCount) && targetCount > 0) {
+        customRowVisible = !isPresetTarget(targetCount) && targetCount > 0;
+        if (customRowVisible) {
             suppressCustomInputWatcher = true;
             panelCustomTargetEt.setText(String.valueOf(targetCount));
             suppressCustomInputWatcher = false;
         }
         panelCustomTargetEt.setOnClickListener(v -> enableCustomTargetKeyboard());
         panelCustomTargetEt.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) {
-                setOverlayFocusable(false);
-            }
+            if (!hasFocus) setOverlayFocusable(false);
         });
         panelCustomTargetEt.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE
@@ -1090,16 +1245,9 @@ public class FloatingTasbihService extends Service {
             return false;
         });
         panelCustomTargetEt.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
                 if (suppressCustomInputWatcher) return;
                 String raw = s != null ? s.toString().trim() : "";
                 if (raw.isEmpty()) return;
@@ -1111,19 +1259,23 @@ public class FloatingTasbihService extends Service {
                         broadcastConfigChanged();
                         updatePanelVisualState();
                     }
-                } catch (NumberFormatException ignored) {
-                }
+                } catch (NumberFormatException ignored) {}
             }
         });
-        LinearLayout customRow = new LinearLayout(this);
-        customRow.setOrientation(LinearLayout.HORIZONTAL);
-        customRow.setGravity(Gravity.CENTER_VERTICAL);
-        customRow.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        panelCustomRow = new LinearLayout(this);
+        panelCustomRow.setOrientation(LinearLayout.HORIZONTAL);
+        panelCustomRow.setGravity(Gravity.CENTER_VERTICAL);
+        panelCustomRow.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        panelCustomRow.setVisibility(customRowVisible ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams customRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        customRowLp.topMargin = Math.round(7f * d);
 
         LinearLayout.LayoutParams customEtLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         customEtLp.setMarginEnd(Math.round(6f * d));
-        customRow.addView(panelCustomTargetEt, customEtLp);
+        panelCustomRow.addView(panelCustomTargetEt, customEtLp);
 
         TextView confirmCustomBtn = new TextView(this);
         confirmCustomBtn.setText("✓");
@@ -1131,17 +1283,15 @@ public class FloatingTasbihService extends Service {
         confirmCustomBtn.setTextSize(14f);
         confirmCustomBtn.setTypeface(null, Typeface.BOLD);
         confirmCustomBtn.setGravity(Gravity.CENTER);
-        confirmCustomBtn.setMinWidth(Math.round(42f * d));
-        confirmCustomBtn.setMinHeight(Math.round(36f * d));
+        confirmCustomBtn.setMinWidth(Math.round(40f * d));
+        confirmCustomBtn.setMinHeight(Math.round(34f * d));
         GradientDrawable confirmBg = new GradientDrawable();
-        confirmBg.setCornerRadius(12f * d);
+        confirmBg.setCornerRadius(11f * d);
         confirmBg.setColor(accentColor);
         confirmCustomBtn.setBackground(confirmBg);
-        confirmCustomBtn.setContentDescription("تأكيد العدد المخصص");
         confirmCustomBtn.setOnClickListener(v -> {
             String raw = panelCustomTargetEt.getText() != null
-                    ? panelCustomTargetEt.getText().toString().trim()
-                    : "";
+                    ? panelCustomTargetEt.getText().toString().trim() : "";
             if (!raw.isEmpty()) {
                 try {
                     int parsed = Integer.parseInt(raw);
@@ -1151,53 +1301,74 @@ public class FloatingTasbihService extends Service {
                         broadcastConfigChanged();
                         updatePanelVisualState();
                         updateTileService();
-                        if (vibrationEnabled) {
-                            try {
-                                Vibrator vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                                if (vib != null && vib.hasVibrator()) {
-                                    if (Build.VERSION.SDK_INT >= 26) {
-                                        vib.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE));
-                                    } else {
-                                        vib.vibrate(18);
-                                    }
-                                }
-                            } catch (Exception ignored) {
-                            }
-                        }
                     }
-                } catch (NumberFormatException ignored) {
-                }
+                } catch (NumberFormatException ignored) {}
             }
+            customRowVisible = false;
+            panelCustomRow.setVisibility(View.GONE);
             setOverlayFocusable(false);
         });
-        customRow.addView(confirmCustomBtn, new LinearLayout.LayoutParams(
+        panelCustomRow.addView(confirmCustomBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bodyWrap.addView(panelCustomRow, customRowLp);
+        card.addView(bodyWrap);
 
-        targetContainer.addView(customRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(targetContainer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View divFooter = new View(this);
+        divFooter.setBackgroundColor(dividerColor);
+        card.addView(divFooter, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(0.9f * d))));
 
-        // --- Actions Footer: Reset + Full-width Gradient +1 Tap Button ---
+        // --- Footer Row: -1 Undo + Reset + Wide Golden CTA ---
+        LinearLayout footerWrap = new LinearLayout(this);
+        footerWrap.setOrientation(LinearLayout.VERTICAL);
+        footerWrap.setPadding(sidePad, Math.round(9f * d), sidePad, Math.round(10f * d));
+        footerWrap.setBackgroundColor(withAlpha(canvasColor, themeIsLight ? 0x18 : 0x35));
+
         LinearLayout footerRow = new LinearLayout(this);
         footerRow.setOrientation(LinearLayout.HORIZONTAL);
         footerRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        footerLp.topMargin = Math.round(14f * d);
+
+        panelUndoBtnTv = new TextView(this);
+        panelUndoBtnTv.setText("↩  -1");
+        panelUndoBtnTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        panelUndoBtnTv.setTextColor(secondaryTextColor);
+        panelUndoBtnTv.setTextSize(11.5f);
+        panelUndoBtnTv.setTypeface(null, Typeface.BOLD);
+        panelUndoBtnTv.setGravity(Gravity.CENTER);
+        panelUndoBtnTv.setMinHeight(Math.round(40f * d));
+        panelUndoBtnTv.setPadding(Math.round(10f * d), Math.round(8f * d), Math.round(10f * d), Math.round(8f * d));
+        GradientDrawable undoBg = new GradientDrawable();
+        undoBg.setCornerRadius(12f * d);
+        undoBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 140));
+        undoBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x33));
+        panelUndoBtnTv.setBackground(undoBg);
+        panelUndoBtnTv.setOnClickListener(v -> {
+            if (currentCount <= 0) return;
+            setOverlayFocusable(false);
+            currentCount = Math.max(0, currentCount - 1);
+            savePreferences();
+            broadcastConfigChanged();
+            updatePanelVisualState();
+            updateTileService();
+        });
+        LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        undoLp.setMarginEnd(Math.round(6f * d));
+        footerRow.addView(panelUndoBtnTv, undoLp);
 
         TextView resetBtn = new TextView(this);
         resetBtn.setText("↺  " + getResetLabel());
         resetBtn.setTextColor(secondaryTextColor);
-        resetBtn.setTextSize(12f);
+        resetBtn.setTextSize(11.5f);
         resetBtn.setTypeface(null, Typeface.BOLD);
         resetBtn.setGravity(Gravity.CENTER);
-        resetBtn.setMinHeight(Math.round(44f * d));
-        resetBtn.setPadding(Math.round(14f * d), Math.round(10f * d), Math.round(14f * d), Math.round(10f * d));
+        resetBtn.setSingleLine(true);
+        resetBtn.setMinHeight(Math.round(40f * d));
+        resetBtn.setPadding(Math.round(11f * d), Math.round(8f * d), Math.round(11f * d), Math.round(8f * d));
         GradientDrawable resetBg = new GradientDrawable();
-        resetBg.setCornerRadius(14f * d);
-        resetBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 120));
-        resetBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x3A));
+        resetBg.setCornerRadius(12f * d);
+        resetBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 140));
+        resetBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x33));
         resetBtn.setBackground(resetBg);
         resetBtn.setOnClickListener(v -> {
             setOverlayFocusable(false);
@@ -1209,36 +1380,55 @@ public class FloatingTasbihService extends Service {
         });
         LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resetLp.setMarginEnd(Math.round(8f * d));
+        resetLp.setMarginEnd(Math.round(6f * d));
         footerRow.addView(resetBtn, resetLp);
 
-        panelTapBtnTv = new TextView(this);
-        panelTapBtnTv.setTextColor(accentContrastColor);
-        panelTapBtnTv.setTextSize(13f);
-        panelTapBtnTv.setTypeface(null, Typeface.BOLD);
-        panelTapBtnTv.setGravity(Gravity.CENTER);
-        panelTapBtnTv.setMinHeight(Math.round(44f * d));
-        panelTapBtnTv.setPadding(Math.round(16f * d), Math.round(10f * d), Math.round(16f * d), Math.round(10f * d));
-        if (Build.VERSION.SDK_INT >= 21) {
-            panelTapBtnTv.setFontFeatureSettings("tnum");
-        }
+        LinearLayout tapContainer = new LinearLayout(this);
+        tapContainer.setOrientation(LinearLayout.HORIZONTAL);
+        tapContainer.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        tapContainer.setGravity(Gravity.CENTER);
+        tapContainer.setMinimumHeight(Math.round(40f * d));
+        tapContainer.setPadding(Math.round(12f * d), Math.round(8f * d), Math.round(12f * d), Math.round(8f * d));
         GradientDrawable tapGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{accentColor, goldColor}
         );
-        tapGrad.setCornerRadius(14f * d);
-        panelTapBtnTv.setBackground(tapGrad);
-        panelTapBtnTv.setOnClickListener(v -> {
+        tapGrad.setCornerRadius(12f * d);
+        tapContainer.setBackground(tapGrad);
+
+        panelTapBtnTv = new TextView(this);
+        panelTapBtnTv.setText(getTapNowLabel());
+        panelTapBtnTv.setTextColor(accentContrastColor);
+        panelTapBtnTv.setTextSize(12.5f);
+        panelTapBtnTv.setTypeface(null, Typeface.BOLD);
+        panelTapBtnTv.setSingleLine(true);
+        tapContainer.addView(panelTapBtnTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        panelTapCountTv = new TextView(this);
+        panelTapCountTv.setTextColor(accentContrastColor);
+        panelTapCountTv.setTextSize(12.5f);
+        panelTapCountTv.setTypeface(null, Typeface.BOLD);
+        panelTapCountTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        if (Build.VERSION.SDK_INT >= 21) {
+            panelTapCountTv.setFontFeatureSettings("tnum");
+        }
+        LinearLayout.LayoutParams tapCntLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tapCntLp.setMarginStart(Math.round(5f * d));
+        tapContainer.addView(panelTapCountTv, tapCntLp);
+
+        tapContainer.setOnClickListener(v -> {
             setOverlayFocusable(false);
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(75)
                     .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(130).start())
                     .start();
             performTasbihClick();
         });
-        LinearLayout.LayoutParams tapLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        footerRow.addView(panelTapBtnTv, tapLp);
-        card.addView(footerRow, footerLp);
+        footerRow.addView(tapContainer, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        footerWrap.addView(footerRow);
+        card.addView(footerWrap);
 
         // Wrap card in a ScrollView capped at 76% screen height for small screens
         ScrollView scrollWrapper = new ScrollView(this) {
@@ -1334,6 +1524,32 @@ public class FloatingTasbihService extends Service {
         return false;
     }
 
+    private void cyclePreset(int delta) {
+        int idx = 0;
+        for (int i = 0; i < DHIKR_PRESETS.length; i++) {
+            if (DHIKR_PRESETS[i].id.equals(activePresetId)) {
+                idx = i;
+                break;
+            }
+        }
+        int next = (idx + delta + DHIKR_PRESETS.length) % DHIKR_PRESETS.length;
+        activePresetId = DHIKR_PRESETS[next].id;
+        activeDhikr = DHIKR_PRESETS[next].arabic;
+        savePreferences();
+        broadcastConfigChanged();
+        updatePanelVisualState();
+    }
+
+    private String getCustomShortLabel() {
+        if ("en".equals(activeLang)) return "Custom";
+        if ("fr".equals(activeLang)) return "Perso";
+        if ("es".equals(activeLang)) return "Pers.";
+        if ("tr".equals(activeLang)) return "Özel";
+        if ("ur".equals(activeLang)) return "مخصوص";
+        if ("id".equals(activeLang)) return "Kustom";
+        return "مخصص";
+    }
+
     private void updatePanelVisualState() {
         if (!isPanelExpanded) return;
         float d = density;
@@ -1343,13 +1559,39 @@ public class FloatingTasbihService extends Service {
                     ? (currentCount + " / " + targetCount)
                     : (currentCount + " · ∞"));
         }
+        if (panelRingBadgeView != null) {
+            panelRingBadgeView.update(currentCount, targetCount);
+        }
+        if (panelVibBtnView != null) {
+            GradientDrawable vbg = new GradientDrawable();
+            vbg.setCornerRadius(10f * d);
+            vbg.setColor(vibrationEnabled ? withAlpha(goldColor, 48) : withAlpha(surfaceColor, 175));
+            vbg.setStroke(Math.max(1, Math.round(1f * d)),
+                    vibrationEnabled ? withAlpha(goldColor, 0xA6) : withAlpha(secondaryTextColor, 0x26));
+            panelVibBtnView.setBackground(vbg);
+            panelVibBtnView.setAlpha(vibrationEnabled ? 1f : 0.65f);
+            panelVibBtnView.invalidate();
+        }
+        if (panelProgressTrackView != null && panelProgressFillView != null) {
+            final float ratio = targetCount > 0
+                    ? Math.min(1f, (float) (currentCount % Math.max(1, targetCount) == 0 && currentCount > 0 ? targetCount : (currentCount % Math.max(1, targetCount))) / (float) targetCount)
+                    : 0f;
+            panelProgressTrackView.post(() -> {
+                if (panelProgressTrackView == null || panelProgressFillView == null) return;
+                int tw = panelProgressTrackView.getWidth();
+                if (tw <= 0) return;
+                ViewGroup.LayoutParams lp = panelProgressFillView.getLayoutParams();
+                lp.width = Math.round(tw * ratio);
+                panelProgressFillView.setLayoutParams(lp);
+            });
+        }
 
         DhikrPreset activePreset = findPresetById(activePresetId);
         if (panelDhikrArabicTv != null && panelDhikrMeaningTv != null) {
             if (!activePreset.arabic.isEmpty()) {
                 panelDhikrArabicTv.setText(activePreset.arabic);
                 panelDhikrArabicTv.setTextColor(primaryTextColor);
-                panelDhikrArabicTv.setTextSize(17.5f);
+                panelDhikrArabicTv.setTextSize(16.5f);
                 panelDhikrArabicTv.setTextDirection(View.TEXT_DIRECTION_RTL);
                 if (!"ar".equals(activeLang)) {
                     panelDhikrMeaningTv.setText(activePreset.getMeaning(activeLang));
@@ -1401,6 +1643,17 @@ public class FloatingTasbihService extends Service {
             btn.setTextColor(active ? goldColor : secondaryTextColor);
         }
 
+        if (panelCustomToggleBtn != null) {
+            boolean customActive = customRowVisible || (!isPresetTarget(targetCount) && targetCount > 0);
+            GradientDrawable tbg = new GradientDrawable();
+            tbg.setCornerRadius(10f * d);
+            tbg.setColor(customActive ? withAlpha(goldColor, 42) : withAlpha(surfaceColor, 165));
+            tbg.setStroke(Math.max(1, Math.round(1f * d)),
+                    customActive ? goldColor : withAlpha(secondaryTextColor, 0x33));
+            panelCustomToggleBtn.setBackground(tbg);
+            panelCustomToggleBtn.setTextColor(customActive ? goldColor : secondaryTextColor);
+        }
+
         if (panelCustomTargetEt != null) {
             boolean customActive = !isPresetTarget(targetCount) && targetCount > 0;
             GradientDrawable bg = new GradientDrawable();
@@ -1413,8 +1666,14 @@ public class FloatingTasbihService extends Service {
             panelCustomTargetEt.setBackground(bg);
         }
 
+        if (panelUndoBtnTv != null) {
+            panelUndoBtnTv.setAlpha(currentCount > 0 ? 1f : 0.45f);
+        }
         if (panelTapBtnTv != null) {
-            panelTapBtnTv.setText("✓  " + getTapNowLabel() + "  (" + currentCount + ")");
+            panelTapBtnTv.setText(getTapNowLabel());
+        }
+        if (panelTapCountTv != null) {
+            panelTapCountTv.setText("(" + currentCount + ")");
         }
     }
 
@@ -1861,6 +2120,149 @@ public class FloatingTasbihService extends Service {
         }
     }
 
+    private class MiniRingBadgeView extends View {
+        private final float d;
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF arcBounds = new RectF();
+        private float sweepDeg = 0f;
+
+        MiniRingBadgeView(float density) {
+            super(FloatingTasbihService.this);
+            this.d = density;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(withAlpha(canvasColor, themeIsLight ? 185 : 210));
+            bg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(goldColor, 0x44));
+            setBackground(bg);
+
+            trackPaint.setStyle(Paint.Style.STROKE);
+            trackPaint.setStrokeWidth(2.4f * d);
+            trackPaint.setColor(withAlpha(secondaryTextColor, 0x30));
+
+            arcPaint.setStyle(Paint.Style.STROKE);
+            arcPaint.setStrokeCap(Paint.Cap.ROUND);
+            arcPaint.setStrokeWidth(2.6f * d);
+            arcPaint.setColor(goldColor);
+        }
+
+        void update(int count, int target) {
+            if (target > 0) {
+                int rem = (count > 0 && count % target == 0) ? target : (count % target);
+                sweepDeg = Math.min(360f, (rem / (float) target) * 360f);
+            } else {
+                sweepDeg = count > 0 ? 120f : 0f;
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float r = Math.min(cx, cy) - 5.2f * d;
+            if (r <= 0f) return;
+            arcBounds.set(cx - r, cy - r, cx + r, cy + r);
+            canvas.drawCircle(cx, cy, r, trackPaint);
+            if (sweepDeg > 0.5f) {
+                canvas.drawArc(arcBounds, -90f, sweepDeg, false, arcPaint);
+            }
+        }
+    }
+
+    private View createVibToggleButton(final float d) {
+        return new View(this) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF box = new RectF();
+            {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                p.setStrokeWidth(1.5f * d);
+            }
+            @Override
+            protected void onDraw(Canvas canvas) {
+                p.setColor(vibrationEnabled ? goldColor : secondaryTextColor);
+                float cx = getWidth() / 2f;
+                float cy = getHeight() / 2f;
+                box.set(cx - 3.6f * d, cy - 5.6f * d, cx + 3.6f * d, cy + 5.6f * d);
+                canvas.drawRoundRect(box, 1.4f * d, 1.4f * d, p);
+                canvas.drawLine(cx - 6.6f * d, cy - 2.6f * d, cx - 6.6f * d, cy + 2.6f * d, p);
+                canvas.drawLine(cx + 6.6f * d, cy - 2.6f * d, cx + 6.6f * d, cy + 2.6f * d, p);
+            }
+        };
+    }
+
+    private class PanelChevronView extends View {
+        private final float d;
+        private final boolean pointUp;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        PanelChevronView(float density, boolean pointUp, int color) {
+            super(FloatingTasbihService.this);
+            this.d = density;
+            this.pointUp = pointUp;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(1.6f * d);
+            p.setColor(withAlpha(color, 0xA8));
+        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float dx = 4.2f * d;
+            float dy = 2.1f * d;
+            path.reset();
+            if (pointUp) {
+                path.moveTo(cx - dx, cy + dy);
+                path.lineTo(cx, cy - dy);
+                path.lineTo(cx + dx, cy + dy);
+            } else {
+                path.moveTo(cx - dx, cy - dy);
+                path.lineTo(cx, cy + dy);
+                path.lineTo(cx + dx, cy - dy);
+            }
+            canvas.drawPath(path, p);
+        }
+    }
+
+    private class PanelSideArrowView extends View {
+        private final float d;
+        private final boolean pointRight;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        PanelSideArrowView(float density, boolean pointRight, int color) {
+            super(FloatingTasbihService.this);
+            this.d = density;
+            this.pointRight = pointRight;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(1.75f * d);
+            p.setColor(withAlpha(color, 0xCC));
+        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float dx = 2.8f * d;
+            float dy = 5.0f * d;
+            path.reset();
+            if (pointRight) {
+                path.moveTo(cx - dx, cy - dy);
+                path.lineTo(cx + dx, cy);
+                path.lineTo(cx - dx, cy + dy);
+            } else {
+                path.moveTo(cx + dx, cy - dy);
+                path.lineTo(cx - dx, cy);
+                path.lineTo(cx + dx, cy + dy);
+            }
+            canvas.drawPath(path, p);
+        }
+    }
+
     private class RosaryCrestBadgeView extends View {
         private final float d;
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2070,9 +2472,17 @@ public class FloatingTasbihService extends Service {
         orbCanvasView = null;
         settingsTriggerView = null;
         panelHeaderCounterTv = null;
+        panelRingBadgeView = null;
+        panelVibBtnView = null;
         panelDhikrArabicTv = null;
         panelDhikrMeaningTv = null;
+        panelProgressFillView = null;
+        panelProgressTrackView = null;
+        panelCustomRow = null;
+        panelCustomToggleBtn = null;
+        panelUndoBtnTv = null;
         panelTapBtnTv = null;
+        panelTapCountTv = null;
         panelCustomTargetEt = null;
         presetChipViews.clear();
         targetChipViews.clear();

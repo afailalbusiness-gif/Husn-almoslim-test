@@ -8,4 +8,5 @@ coverage/
 !.env.example
 .tts-cache/
 .audio-cache/
-
+android/
+capacitor.config.json

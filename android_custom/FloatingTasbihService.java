@@ -12,13 +12,17 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
@@ -875,14 +879,11 @@ public class FloatingTasbihService extends Service {
         card.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         card.setPadding(0, 0, 0, 0);
 
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(24f * d);
-        cardBg.setColor(withAlpha(surfaceStrongColor, 255));
-        cardBg.setStroke(Math.max(2, Math.round(1.25f * d)), withAlpha(accentColor, 0x66));
-        card.setBackground(cardBg);
+        card.setBackground(new FrostedPanelDrawable(
+                24f, d, surfaceStrongColor, canvasColor, accentColor, goldColor, themeIsLight
+        ));
 
-        int dividerColor = withAlpha(secondaryTextColor, themeIsLight ? 0x2E : 0x26);
+        int dividerColor = themeIsLight ? withAlpha(secondaryTextColor, 0x2E) : Color.argb(0x28, 255, 255, 255);
         int sidePad = Math.round(12f * d);
 
         // --- Header Section (minimal drag bar + title/ring + quick icons) ---
@@ -1011,10 +1012,16 @@ public class FloatingTasbihService extends Service {
         // Active Dhikr Switcher Box with < / > arrows + bottom progress bar
         LinearLayout previewBox = new LinearLayout(this);
         previewBox.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable previewBg = new GradientDrawable();
+        GradientDrawable previewBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x18, 255, 255, 255),
+                        withAlpha(canvasColor, themeIsLight ? 0x62 : 0x5E)
+                }
+        );
         previewBg.setCornerRadius(16f * d);
-        previewBg.setColor(withAlpha(canvasColor, themeIsLight ? 200 : 196));
-        previewBg.setStroke(Math.max(1, Math.round(0.95f * d)), withAlpha(secondaryTextColor, 0x33));
+        previewBg.setStroke(Math.max(1, Math.round(0.95f * d)),
+                themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x34, 255, 255, 255));
         previewBox.setBackground(previewBg);
 
         LinearLayout switcherRow = new LinearLayout(this);
@@ -1120,6 +1127,9 @@ public class FloatingTasbihService extends Service {
             presetsRow.addView(chip, chipLp);
         }
         presetsScroll.addView(presetsRow);
+        if (isRtl) {
+            presetsScroll.post(() -> presetsScroll.fullScroll(View.FOCUS_RIGHT));
+        }
         bodyWrap.addView(presetsScroll, presetsScrollLp);
 
         // --- Target Header Row: Label + # Custom Toggle ---
@@ -1322,7 +1332,7 @@ public class FloatingTasbihService extends Service {
         LinearLayout footerWrap = new LinearLayout(this);
         footerWrap.setOrientation(LinearLayout.VERTICAL);
         footerWrap.setPadding(sidePad, Math.round(9f * d), sidePad, Math.round(10f * d));
-        footerWrap.setBackgroundColor(withAlpha(canvasColor, themeIsLight ? 0x18 : 0x35));
+        footerWrap.setBackgroundColor(themeIsLight ? Color.argb(0x22, 255, 255, 255) : Color.argb(0x0D, 255, 255, 255));
 
         LinearLayout footerRow = new LinearLayout(this);
         footerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1339,8 +1349,9 @@ public class FloatingTasbihService extends Service {
         panelUndoBtnTv.setPadding(Math.round(10f * d), Math.round(8f * d), Math.round(10f * d), Math.round(8f * d));
         GradientDrawable undoBg = new GradientDrawable();
         undoBg.setCornerRadius(12f * d);
-        undoBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 140));
-        undoBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x33));
+        undoBg.setColor(themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255));
+        undoBg.setStroke(Math.max(1, Math.round(0.95f * d)),
+                themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x36, 255, 255, 255));
         panelUndoBtnTv.setBackground(undoBg);
         panelUndoBtnTv.setOnClickListener(v -> {
             if (currentCount <= 0) return;
@@ -1367,8 +1378,9 @@ public class FloatingTasbihService extends Service {
         resetBtn.setPadding(Math.round(11f * d), Math.round(8f * d), Math.round(11f * d), Math.round(8f * d));
         GradientDrawable resetBg = new GradientDrawable();
         resetBg.setCornerRadius(12f * d);
-        resetBg.setColor(withAlpha(surfaceColor, themeIsLight ? 140 : 140));
-        resetBg.setStroke(Math.max(1, Math.round(1f * d)), withAlpha(secondaryTextColor, 0x33));
+        resetBg.setColor(themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255));
+        resetBg.setStroke(Math.max(1, Math.round(0.95f * d)),
+                themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x36, 255, 255, 255));
         resetBtn.setBackground(resetBg);
         resetBtn.setOnClickListener(v -> {
             setOverlayFocusable(false);
@@ -1395,6 +1407,11 @@ public class FloatingTasbihService extends Service {
         );
         tapGrad.setCornerRadius(12f * d);
         tapContainer.setBackground(tapGrad);
+
+        PanelCheckIconView checkIcon = new PanelCheckIconView(d, accentContrastColor);
+        LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(Math.round(15f * d), Math.round(15f * d));
+        checkLp.setMarginEnd(Math.round(5f * d));
+        tapContainer.addView(checkIcon, checkLp);
 
         panelTapBtnTv = new TextView(this);
         panelTapBtnTv.setText(getTapNowLabel());
@@ -1565,11 +1582,13 @@ public class FloatingTasbihService extends Service {
         if (panelVibBtnView != null) {
             GradientDrawable vbg = new GradientDrawable();
             vbg.setCornerRadius(10f * d);
-            vbg.setColor(vibrationEnabled ? withAlpha(goldColor, 48) : withAlpha(surfaceColor, 175));
-            vbg.setStroke(Math.max(1, Math.round(1f * d)),
-                    vibrationEnabled ? withAlpha(goldColor, 0xA6) : withAlpha(secondaryTextColor, 0x26));
+            vbg.setColor(vibrationEnabled
+                    ? withAlpha(goldColor, 48)
+                    : (themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255)));
+            vbg.setStroke(Math.max(1, Math.round(0.95f * d)),
+                    vibrationEnabled ? withAlpha(goldColor, 0xA6) : (themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x36, 255, 255, 255)));
             panelVibBtnView.setBackground(vbg);
-            panelVibBtnView.setAlpha(vibrationEnabled ? 1f : 0.65f);
+            panelVibBtnView.setAlpha(vibrationEnabled ? 1f : 0.72f);
             panelVibBtnView.invalidate();
         }
         if (panelProgressTrackView != null && panelProgressFillView != null) {
@@ -1620,10 +1639,12 @@ public class FloatingTasbihService extends Service {
             boolean selected = chipId.equals(activePreset.id);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(selected ? withAlpha(accentColor, 46) : withAlpha(surfaceColor, 175));
+            bg.setColor(selected
+                    ? withAlpha(accentColor, 48)
+                    : (themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255)));
             bg.setStroke(
-                    Math.max(1, Math.round((selected ? 1.3f : 1f) * d)),
-                    selected ? accentColor : withAlpha(secondaryTextColor, 0x33)
+                    Math.max(1, Math.round((selected ? 1.3f : 0.95f) * d)),
+                    selected ? accentColor : (themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x34, 255, 255, 255))
             );
             chip.setBackground(bg);
             chip.setTextColor(selected ? accentColor : secondaryTextColor);
@@ -1634,10 +1655,12 @@ public class FloatingTasbihService extends Service {
             boolean active = (targetCount == val);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(12f * d);
-            bg.setColor(active ? withAlpha(goldColor, 51) : withAlpha(surfaceColor, 175));
+            bg.setColor(active
+                    ? withAlpha(goldColor, 52)
+                    : (themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255)));
             bg.setStroke(
-                    Math.max(1, Math.round((active ? 1.3f : 1f) * d)),
-                    active ? goldColor : withAlpha(secondaryTextColor, 0x33)
+                    Math.max(1, Math.round((active ? 1.3f : 0.95f) * d)),
+                    active ? goldColor : (themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x34, 255, 255, 255))
             );
             btn.setBackground(bg);
             btn.setTextColor(active ? goldColor : secondaryTextColor);
@@ -1647,9 +1670,11 @@ public class FloatingTasbihService extends Service {
             boolean customActive = customRowVisible || (!isPresetTarget(targetCount) && targetCount > 0);
             GradientDrawable tbg = new GradientDrawable();
             tbg.setCornerRadius(10f * d);
-            tbg.setColor(customActive ? withAlpha(goldColor, 42) : withAlpha(surfaceColor, 165));
-            tbg.setStroke(Math.max(1, Math.round(1f * d)),
-                    customActive ? goldColor : withAlpha(secondaryTextColor, 0x33));
+            tbg.setColor(customActive
+                    ? withAlpha(goldColor, 44)
+                    : (themeIsLight ? Color.argb(0x80, 255, 255, 255) : Color.argb(0x14, 255, 255, 255)));
+            tbg.setStroke(Math.max(1, Math.round(0.95f * d)),
+                    customActive ? goldColor : (themeIsLight ? withAlpha(secondaryTextColor, 0x35) : Color.argb(0x34, 255, 255, 255)));
             panelCustomToggleBtn.setBackground(tbg);
             panelCustomToggleBtn.setTextColor(customActive ? goldColor : secondaryTextColor);
         }
@@ -2260,6 +2285,146 @@ public class FloatingTasbihService extends Service {
                 path.lineTo(cx + dx, cy + dy);
             }
             canvas.drawPath(path, p);
+        }
+    }
+
+    private static int blendGlassRgb(int c1, int c2, float ratio) {
+        float inv = 1f - ratio;
+        return Color.rgb(
+                Math.min(255, Math.max(0, Math.round(Color.red(c1) * inv + Color.red(c2) * ratio))),
+                Math.min(255, Math.max(0, Math.round(Color.green(c1) * inv + Color.green(c2) * ratio))),
+                Math.min(255, Math.max(0, Math.round(Color.blue(c1) * inv + Color.blue(c2) * ratio)))
+        );
+    }
+
+    private static class FrostedPanelDrawable extends Drawable {
+        private final float cornerRadiusPx;
+        private final float d;
+        private final int topColor;
+        private final int midColor;
+        private final int botColor;
+        private final int accentGlowColor;
+        private final int goldGlowColor;
+        private final boolean isLight;
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mistPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint goldMistPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clipPath = new Path();
+        private final RectF boundsF = new RectF();
+        private final RectF rimF = new RectF();
+
+        FrostedPanelDrawable(
+                float cornerRadiusDp, float density,
+                int surfaceColor, int canvasColor,
+                int accentColor, int goldColor, boolean isLight
+        ) {
+            this.d = density;
+            this.cornerRadiusPx = cornerRadiusDp * density;
+            this.isLight = isLight;
+
+            int topRgb = blendGlassRgb(surfaceColor, Color.WHITE, isLight ? 0.35f : 0.14f);
+            this.topColor = Color.argb(isLight ? 0xEB : 0xE6, Color.red(topRgb), Color.green(topRgb), Color.blue(topRgb));
+            this.midColor = Color.argb(isLight ? 0xE5 : 0xE1, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
+            this.botColor = Color.argb(isLight ? 0xEE : 0xEA, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
+            this.accentGlowColor = Color.argb(isLight ? 0x26 : 0x2C, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor));
+            this.goldGlowColor = Color.argb(isLight ? 0x1A : 0x1E, Color.red(goldColor), Color.green(goldColor), Color.blue(goldColor));
+
+            bgPaint.setStyle(Paint.Style.FILL);
+            mistPaint.setStyle(Paint.Style.FILL);
+            goldMistPaint.setStyle(Paint.Style.FILL);
+            sheenPaint.setStyle(Paint.Style.FILL);
+
+            int rimRgb = blendGlassRgb(accentColor, Color.WHITE, 0.38f);
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(1.15f * density);
+            borderPaint.setColor(Color.argb(isLight ? 0x99 : 0x85, Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb)));
+
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(1.1f * density);
+        }
+
+        @Override
+        protected void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            boundsF.set(bounds);
+            boundsF.inset(0.6f * d, 0.6f * d);
+            float r = Math.min(cornerRadiusPx, Math.min(boundsF.width(), boundsF.height()) / 2f);
+            clipPath.reset();
+            clipPath.addRoundRect(boundsF, r, r, Path.Direction.CW);
+
+            float w = Math.max(1f, boundsF.width());
+            float h = Math.max(1f, boundsF.height());
+            bgPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.right, boundsF.bottom,
+                    new int[]{topColor, midColor, botColor},
+                    new float[]{0f, 0.44f, 1f},
+                    Shader.TileMode.CLAMP
+            ));
+            mistPaint.setShader(new RadialGradient(
+                    boundsF.left + w * 0.14f, boundsF.top + h * 0.08f, w * 0.72f,
+                    accentGlowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            ));
+            goldMistPaint.setShader(new RadialGradient(
+                    boundsF.right - w * 0.12f, boundsF.bottom - h * 0.05f, w * 0.58f,
+                    goldGlowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            ));
+            sheenPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + h * 0.40f,
+                    Color.argb(isLight ? 0x58 : 0x26, 255, 255, 255),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+            ));
+            rimPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + h * 0.48f,
+                    Color.argb(isLight ? 0xA8 : 0x4A, 255, 255, 255),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+            ));
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (boundsF.isEmpty()) return;
+            canvas.drawPath(clipPath, bgPaint);
+            canvas.save();
+            canvas.clipPath(clipPath);
+            canvas.drawRect(boundsF, mistPaint);
+            canvas.drawRect(boundsF, goldMistPaint);
+            canvas.drawRect(boundsF, sheenPaint);
+            rimF.set(boundsF);
+            rimF.inset(1.0f * d, 1.0f * d);
+            float rr = Math.max(2f, Math.min(cornerRadiusPx, Math.min(rimF.width(), rimF.height()) / 2f) - 1.0f * d);
+            canvas.drawRoundRect(rimF, rr, rr, rimPaint);
+            canvas.restore();
+            canvas.drawPath(clipPath, borderPaint);
+        }
+
+        @Override public void setAlpha(int alpha) { bgPaint.setAlpha(alpha); borderPaint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter cf) { bgPaint.setColorFilter(cf); borderPaint.setColorFilter(cf); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    private class PanelCheckIconView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        PanelCheckIconView(float density, int color) {
+            super(FloatingTasbihService.this);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(1.55f * density);
+            p.setColor(color);
+        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float r = Math.min(getWidth(), getHeight()) * 0.42f;
+            canvas.drawCircle(cx, cy, r, p);
+            canvas.drawLine(cx - r * 0.42f, cy + r * 0.02f, cx - r * 0.08f, cy + r * 0.36f, p);
+            canvas.drawLine(cx - r * 0.08f, cy + r * 0.36f, cx + r * 0.44f, cy - r * 0.28f, p);
         }
     }
 

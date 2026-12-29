@@ -20,6 +20,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -1171,23 +1172,39 @@ public class FloatingCapsuleService extends Service {
      * Translucent frosted glass surface synced to active theme colors with 1.2dp luminous border
      * and subtle Islamic Rub el Hizb + geometric arch filigree behind text.
      */
+    private static int blendRgb(int c1, int c2, float ratio) {
+        float inv = 1f - ratio;
+        return Color.rgb(
+                Math.min(255, Math.max(0, Math.round(Color.red(c1) * inv + Color.red(c2) * ratio))),
+                Math.min(255, Math.max(0, Math.round(Color.green(c1) * inv + Color.green(c2) * ratio))),
+                Math.min(255, Math.max(0, Math.round(Color.blue(c1) * inv + Color.blue(c2) * ratio)))
+        );
+    }
+
     private static class IslamicGeometricGlassDrawable extends Drawable {
         private final float cornerRadiusPx;
         private final float d;
         private final String templateStyle;
         private final int topSurfaceColor;
+        private final int midSurfaceColor;
         private final int bottomCanvasColor;
+        private final int accentGlowColor;
+        private final int goldGlowColor;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mistPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint goldMistPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint patternPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint archPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint innerAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clipPath = new Path();
         private final RectF boundsF = new RectF();
         private final RectF innerBoundsF = new RectF();
         private final RectF arcF = new RectF();
         private final boolean isLightSurface;
+        private final boolean isFrosted;
 
         IslamicGeometricGlassDrawable(
                 float cornerRadiusDp,
@@ -1203,20 +1220,25 @@ public class FloatingCapsuleService extends Service {
             this.cornerRadiusPx = cornerRadiusDp * density;
             this.templateStyle = templateStyle != null ? templateStyle : "glass-card";
             this.isLightSurface = isLight;
+            this.isFrosted = "frosted-mist".equals(this.templateStyle);
 
-            boolean isFrosted = "frosted-mist".equals(this.templateStyle);
-            // Solid opaque tinted glass completely eliminates sharp text bleed
-            // on Android WindowManager overlays without full-screen blur.
-            int bgAlphaTop = 0xFF;
-            int bgAlphaBot = 0xFF;
-            this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
+            int frostedTopRgb = blendRgb(surfaceColor, Color.WHITE, isLight ? 0.35f : 0.14f);
+            int bgAlphaTop = isFrosted ? (isLight ? 0xEB : 0xE6) : (isLight ? 0xF0 : 0xEC);
+            int bgAlphaMid = isFrosted ? (isLight ? 0xE5 : 0xE1) : (isLight ? 0xEC : 0xE8);
+            int bgAlphaBot = isFrosted ? (isLight ? 0xEE : 0xEA) : (isLight ? 0xF2 : 0xEE);
+            this.topSurfaceColor = Color.argb(bgAlphaTop, Color.red(frostedTopRgb), Color.green(frostedTopRgb), Color.blue(frostedTopRgb));
+            this.midSurfaceColor = Color.argb(bgAlphaMid, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
             this.bottomCanvasColor = Color.argb(bgAlphaBot, Color.red(canvasColor), Color.green(canvasColor), Color.blue(canvasColor));
+            this.accentGlowColor = Color.argb(isLight ? 0x26 : 0x2C, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor));
+            this.goldGlowColor = Color.argb(isLight ? 0x1A : 0x1E, Color.red(goldColor), Color.green(goldColor), Color.blue(goldColor));
 
             bgPaint.setStyle(Paint.Style.FILL);
+            mistPaint.setStyle(Paint.Style.FILL);
+            goldMistPaint.setStyle(Paint.Style.FILL);
             sheenPaint.setStyle(Paint.Style.FILL);
 
-            int patAlpha = isFrosted ? (isLight ? 18 : 15) : (isLight ? 24 : 19);
-            int archAlpha = isFrosted ? (isLight ? 16 : 13) : (isLight ? 22 : 18);
+            int patAlpha = isFrosted ? (isLight ? 16 : 12) : (isLight ? 24 : 19);
+            int archAlpha = isFrosted ? (isLight ? 14 : 10) : (isLight ? 22 : 18);
             patternPaint.setStyle(Paint.Style.STROKE);
             patternPaint.setStrokeWidth(0.85f * density);
             patternPaint.setColor(Color.argb(patAlpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
@@ -1225,9 +1247,14 @@ public class FloatingCapsuleService extends Service {
             archPaint.setStrokeWidth(0.8f * density);
             archPaint.setColor(Color.argb(archAlpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
 
+            int rimRgb = blendRgb(accentColor, Color.WHITE, isFrosted ? 0.38f : 0.16f);
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(("royal-banner".equals(this.templateStyle) ? 1.55f : 1.2f) * density);
-            borderPaint.setColor(Color.argb(isLight ? 0x8C : 0x70, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            borderPaint.setStrokeWidth(("royal-banner".equals(this.templateStyle) ? 1.55f : 1.15f) * density);
+            borderPaint.setColor(Color.argb(isLight ? 0x99 : 0x85, Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb)));
+
+            topHighlightPaint.setStyle(Paint.Style.STROKE);
+            topHighlightPaint.setStrokeWidth(1.1f * density);
+            topHighlightPaint.setColor(Color.argb(isLight ? 0x90 : 0x42, 255, 255, 255));
 
             innerAccentPaint.setStyle(Paint.Style.STROKE);
             innerAccentPaint.setStrokeWidth(0.95f * density);
@@ -1248,13 +1275,29 @@ public class FloatingCapsuleService extends Service {
 
             bgPaint.setShader(new LinearGradient(
                     boundsF.left, boundsF.top, boundsF.right, boundsF.bottom,
-                    topSurfaceColor,
-                    bottomCanvasColor,
+                    new int[]{topSurfaceColor, midSurfaceColor, bottomCanvasColor},
+                    new float[]{0f, 0.44f, 1f},
                     Shader.TileMode.CLAMP
             ));
+            float w = Math.max(1f, boundsF.width());
+            float h = Math.max(1f, boundsF.height());
+            mistPaint.setShader(new RadialGradient(
+                    boundsF.left + w * 0.14f, boundsF.top + h * 0.08f, w * 0.72f,
+                    accentGlowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            ));
+            goldMistPaint.setShader(new RadialGradient(
+                    boundsF.right - w * 0.12f, boundsF.bottom - h * 0.05f, w * 0.58f,
+                    goldGlowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            ));
             sheenPaint.setShader(new LinearGradient(
-                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + boundsF.height() * 0.42f,
-                    Color.argb(isLightSurface ? 0x28 : 0x0E, 255, 255, 255),
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + h * 0.42f,
+                    Color.argb(isLightSurface ? 0x58 : 0x26, 255, 255, 255),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+            ));
+            topHighlightPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.top + h * 0.48f,
+                    Color.argb(isLightSurface ? 0xA8 : 0x4A, 255, 255, 255),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP
             ));
@@ -1280,6 +1323,8 @@ public class FloatingCapsuleService extends Service {
 
             canvas.save();
             canvas.clipPath(clipPath);
+            canvas.drawRect(boundsF, mistPaint);
+            canvas.drawRect(boundsF, goldMistPaint);
             canvas.drawRect(boundsF, sheenPaint);
 
             float w = boundsF.width();
@@ -1301,7 +1346,7 @@ public class FloatingCapsuleService extends Service {
                 canvas.drawRoundRect(innerBoundsF, ir, ir, innerAccentPaint);
             }
 
-            if (!"frosted-mist".equals(templateStyle)) {
+            if (!isFrosted) {
                 float archStep = 58f * d;
                 for (float x = boundsF.left - archStep * 0.5f; x <= boundsF.right + archStep; x += archStep) {
                     arcF.set(x - archStep * 0.65f, boundsF.top - 10f * d, x + archStep * 0.65f, boundsF.bottom + 10f * d);
@@ -1315,6 +1360,11 @@ public class FloatingCapsuleService extends Service {
                     drawRubElHizb(canvas, boundsF.right - 26f * d, cy, starSize * 0.78f);
                 }
             }
+
+            RectF rimF = new RectF(boundsF);
+            rimF.inset(1.0f * d, 1.0f * d);
+            float rimR = Math.max(2f, Math.min(cornerRadiusPx, Math.min(rimF.width(), rimF.height()) / 2f) - 1.0f * d);
+            canvas.drawRoundRect(rimF, rimR, rimR, topHighlightPaint);
 
             canvas.restore();
             canvas.drawPath(clipPath, borderPaint);
@@ -1732,8 +1782,8 @@ public class FloatingCapsuleService extends Service {
         targetToggleBtn.setPadding((int) (10 * d), (int) (6 * d), (int) (10 * d), (int) (6 * d));
         GradientDrawable toggleBg = new GradientDrawable();
         toggleBg.setCornerRadius(11f * d);
-        toggleBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x45 : 0x80));
-        toggleBg.setStroke(Math.max(1, Math.round(0.9f * d)), withAlpha(themeTextSecondaryColor, 0x38));
+        toggleBg.setColor(themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255));
+        toggleBg.setStroke(Math.max(1, Math.round(0.95f * d)), themeIsLight ? withAlpha(themeTextSecondaryColor, 0x35) : Color.argb(0x36, 255, 255, 255));
         targetToggleBtn.setBackground(wrapWithGoldRipple(toggleBg));
         LinearLayout.LayoutParams ttP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1760,10 +1810,15 @@ public class FloatingCapsuleService extends Service {
         bodyStage.setGravity(Gravity.CENTER);
         if (isFrosted) {
             bodyStage.setPadding(0, 0, 0, 0);
-            GradientDrawable stageBg = new GradientDrawable();
+            GradientDrawable stageBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{
+                            themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x18, 255, 255, 255),
+                            withAlpha(themeCanvasColor, themeIsLight ? 0x62 : 0x5E)
+                    }
+            );
             stageBg.setCornerRadius(16f * d);
-            stageBg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x80 : 0xB8));
-            stageBg.setStroke(Math.max(1, Math.round(0.9f * d)), withAlpha(themeTextSecondaryColor, 0x33));
+            stageBg.setStroke(Math.max(1, Math.round(0.95f * d)), themeIsLight ? withAlpha(themeTextSecondaryColor, 0x35) : Color.argb(0x34, 255, 255, 255));
             bodyStage.setBackground(stageBg);
         } else {
             bodyStage.setPadding((int) (10 * d), (int) (10 * d), (int) (10 * d), (int) (10 * d));
@@ -1891,7 +1946,7 @@ public class FloatingCapsuleService extends Service {
                 LinearLayout footerWrap = new LinearLayout(this);
                 footerWrap.setOrientation(LinearLayout.VERTICAL);
                 footerWrap.setPadding((int) (12 * d), (int) (9 * d), (int) (12 * d), (int) (10 * d));
-                footerWrap.setBackgroundColor(withAlpha(themeCanvasColor, themeIsLight ? 0x18 : 0x35));
+                footerWrap.setBackgroundColor(themeIsLight ? Color.argb(0x22, 255, 255, 255) : Color.argb(0x0D, 255, 255, 255));
                 footerWrap.addView(botRow);
                 card.addView(footerWrap);
             }
@@ -3277,8 +3332,8 @@ public class FloatingCapsuleService extends Service {
         };
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(10f * d);
-        bg.setColor(withAlpha(themeCanvasColor, themeIsLight ? 0x45 : 0x80));
-        bg.setStroke(Math.max(1, Math.round(0.9f * d)), withAlpha(themeTextSecondaryColor, 0x33));
+        bg.setColor(themeIsLight ? Color.argb(0x88, 255, 255, 255) : Color.argb(0x16, 255, 255, 255));
+        bg.setStroke(Math.max(1, Math.round(0.95f * d)), themeIsLight ? withAlpha(themeTextSecondaryColor, 0x35) : Color.argb(0x36, 255, 255, 255));
         v.setBackground(wrapWithLightGoldRipple(bg));
         attachTactileFeedback(v);
         return v;

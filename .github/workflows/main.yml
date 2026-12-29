@@ -14,9 +14,13 @@ jobs:
           java-version: '21'
       - name: Build Complete Production App
         run: |
+          set -e
+          echo "=== Workspace Root Contents (commit ${GITHUB_SHA:0:7}, run #${GITHUB_RUN_NUMBER}) ==="
+          ls -la
+          echo "=== Cleaning any stale generated folders ==="
+          rm -rf dist build android capacitor.config.json
           npm install --legacy-peer-deps
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/local-notifications@6 @capacitor/assets --legacy-peer-deps
-          rm -rf dist android capacitor.config.json
           npm run build
           WEB_DIR="dist"
           if [ ! -d "dist" ] && [ -d "build" ]; then WEB_DIR="build"; fi
@@ -27,41 +31,57 @@ jobs:
           cp -f android_custom/*.java android/app/src/main/java/com/hisn/muslim/app/
           node -e '
             const fs = require("fs");
+            const base = "android/app/src/main/java/com/hisn/muslim/app";
 
-            // 1. إصلاح ملف FloatingCapsuleService.java
-            const fc = "android/app/src/main/java/com/hisn/muslim/app/FloatingCapsuleService.java";
-            if (fs.existsSync(fc)) {
-              let c = fs.readFileSync(fc, "utf8");
-              if (!c.includes("android.os.PowerManager")) {
-                c = c.replace(/(package\s+[\w.]+;)/, "$1\nimport android.os.PowerManager;");
+            // 1. Verify all expected native Java files are present and contain the latest frosted-glass updates
+            const requiredFiles = [
+              "AlertSoundPlayer.java",
+              "ExactAlarmReceiver.java",
+              "FloatingCapsuleService.java",
+              "FloatingTasbihService.java",
+              "MainActivity.java",
+              "MediaPlaybackService.java",
+              "TasbihTileService.java"
+            ];
+            for (const f of requiredFiles) {
+              if (!fs.existsSync(base + "/" + f)) {
+                throw new Error("Missing required native file: " + f);
               }
-              fs.writeFileSync(fc, c);
             }
 
-            // 2. إصلاح ملف FloatingTasbihService.java
-            const ft = "android/app/src/main/java/com/hisn/muslim/app/FloatingTasbihService.java";
+            const fc = base + "/FloatingCapsuleService.java";
+            let c = fs.readFileSync(fc, "utf8");
+            if (!c.includes("blendRgb") || !c.includes("topHighlightPaint") || !c.includes("mistPaint")) {
+              throw new Error("Outdated FloatingCapsuleService.java detected — latest frosted-glass code is missing!");
+            }
+            if (!c.includes("android.os.PowerManager")) {
+              c = c.replace(/(package\s+[\w.]+;)/, "$1\nimport android.os.PowerManager;");
+            }
+            fs.writeFileSync(fc, c);
+
+            const ft = base + "/FloatingTasbihService.java";
             let t = fs.readFileSync(ft, "utf8");
+            if (!t.includes("FrostedPanelDrawable") || !t.includes("PanelCheckIconView")) {
+              throw new Error("Outdated FloatingTasbihService.java detected — latest frosted-glass code is missing!");
+            }
             if (!t.includes("android.service.quicksettings.TileService")) {
               t = t.replace(/(package\s+[\w.]+;)/, "$1\nimport android.service.quicksettings.TileService;");
             }
-            t = t.replace(/private final Interpolator rippleInterpolator/g, "private final android.view.animation.Interpolator rippleInterpolator");
-            t = t.replace(/,\s*headerIconBox/g, "").replace(/LinearLayout\s+headerIconBox\s*;/g, "");
-            t = t.replace("public class FloatingTasbihService extends Service {", "public class FloatingTasbihService extends Service {\n    private android.widget.FrameLayout headerIconBox;");
             fs.writeFileSync(ft, t);
 
-            // 3. إنشاء أيقونة المسبحة السريعة
+            // 2. Create Quick Settings Tasbih tile icon
             const ns = ["http://schemas", "android", "com/apk/res/android"].join(".");
             const svg = `<vector xmlns:android="${ns}" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,2.2A1.7,1.7 0 1,0 12,5.6A1.7,1.7 0 1,0 12,2.2ZM7.4,3.8A1.7,1.7 0 1,0 7.4,7.2A1.7,1.7 0 1,0 7.4,3.8ZM16.6,3.8A1.7,1.7 0 1,0 16.6,7.2A1.7,1.7 0 1,0 16.6,3.8ZM4.4,7.8A1.7,1.7 0 1,0 4.4,11.2A1.7,1.7 0 1,0 4.4,7.8ZM19.6,7.8A1.7,1.7 0 1,0 19.6,11.2A1.7,1.7 0 1,0 19.6,7.8ZM4.8,12.8A1.7,1.7 0 1,0 4.8,16.2A1.7,1.7 0 1,0 4.8,12.8ZM19.2,12.8A1.7,1.7 0 1,0 19.2,16.2A1.7,1.7 0 1,0 19.2,12.8ZM8.2,16.6A1.7,1.7 0 1,0 8.2,20A1.7,1.7 0 1,0 8.2,16.6ZM15.8,16.6A1.7,1.7 0 1,0 15.8,20A1.7,1.7 0 1,0 15.8,16.6ZM11.2,18h1.6v4.8h-1.6z"/></vector>`;
             fs.writeFileSync("android/app/src/main/res/drawable/ic_tasbih_tile.xml", svg);
 
-            // 4. تحديث AndroidManifest.xml
+            // 3. Update AndroidManifest.xml
             let x = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
             const p = `<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>`;
             const authIntent = `<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="hisnmuslim" android:host="auth"/></intent-filter>`;
             const s = `<receiver android:name=".ExactAlarmReceiver" android:exported="false"/><service android:name=".FloatingTasbihService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".FloatingCapsuleService" android:foregroundServiceType="specialUse" android:exported="false"/><service android:name=".MediaPlaybackService" android:foregroundServiceType="mediaPlayback" android:exported="false"/><service android:name=".TasbihTileService" android:label="مسبحة" android:icon="@drawable/ic_tasbih_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>`;
             fs.writeFileSync("android/app/src/main/AndroidManifest.xml", x.replace("</intent-filter>", "</intent-filter>" + authIntent).replace("<application", p + "<application").replace("</application>", s + "</application>"));
 
-            // 4b. التأكد من إتاحة مجلد shared_media داخل FileProvider لمشاركة الصور والفيديو في APK
+            // 4. Ensure shared_media is available inside FileProvider for sharing media in APK
             const xmlDir = "android/app/src/main/res/xml";
             const fpPath = xmlDir + "/file_paths.xml";
             fs.mkdirSync(xmlDir, { recursive: true });
@@ -75,22 +95,33 @@ jobs:
               fs.writeFileSync(fpPath, `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <cache-path name="shared_media" path="shared_media/" />\n</paths>\n`);
             }
 
-            // 5. إضافة حزمة Google Sign-In الأصلية ورفع رقم الإصدار تلقائياً في build.gradle
+            // 5. Add Google Sign-In dependency and auto-bump versionCode / versionName in build.gradle
+            const runNum = Math.max(2, parseInt(process.env.GITHUB_RUN_NUMBER || "2", 10) || 2);
+            const versionName = "1.0." + runNum;
             const gradlePath = "android/app/build.gradle";
             if (fs.existsSync(gradlePath)) {
               let g = fs.readFileSync(gradlePath, "utf8");
               if (!g.includes("play-services-auth")) {
                 g = g.replace("dependencies {", "dependencies {\n    implementation \x27com.google.android.gms:play-services-auth:20.7.0\x27");
               }
-              const runNum = Math.max(2, parseInt(process.env.GITHUB_RUN_NUMBER || "2", 10) || 2);
               g = g.replace(/versionCode\s+\d+/, "versionCode " + runNum);
-              g = g.replace(/versionName\s+"[^"]+"/, "versionName \"1.0." + runNum + "\"");
+              g = g.replace(/versionName\s+"[^"]+"/, "versionName \"" + versionName + "\"");
               fs.writeFileSync(gradlePath, g);
             }
+
+            console.log("VERIFIED OK — versionCode=" + runNum + ", versionName=" + versionName);
           '
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cd ..
+          APP_VER="1.0.${GITHUB_RUN_NUMBER:-2}"
+          echo "### Hisn al-Muslim APK Built" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Version**: \`${APP_VER}\` (versionCode: \`${GITHUB_RUN_NUMBER:-2}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit**: \`${GITHUB_SHA:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Frosted-Glass Overlays**: Verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Built At (UTC)**: \`$(date -u '+%Y-%m-%d %H:%M:%S')\`" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Hisn-Almuslim-APK
+          name: Hisn-Almuslim-APK-v1.0.${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
